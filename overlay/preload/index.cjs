@@ -20,6 +20,7 @@ const archiveApi={
   useSystem:()=>e.ipcRenderer.invoke('archive:system'),
   openExternal:value=>e.ipcRenderer.invoke('archive:open-external',value),
   torChoose:()=>e.ipcRenderer.invoke('archive:tor-choose'),
+  proxifierProfile:()=>e.ipcRenderer.invoke('archive:proxifier-profile'),
   autoWarpGet:()=>e.ipcRenderer.invoke('archive:auto-warp-get'),
   autoWarpSet:value=>e.ipcRenderer.invoke('archive:auto-warp-set',value),
   speechStatus:()=>e.ipcRenderer.invoke('archive:speech-status'),

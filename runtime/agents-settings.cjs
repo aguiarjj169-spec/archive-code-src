@@ -38,7 +38,7 @@ module.exports = function createSettings(profile) {
       instructionsRevision: hash(text),
       instructionsPath: instructionsFile,
       // Troca de IP: 'warp' usa o Cloudflare WARP; 'custom' executa um comando do operador.
-      ipMethod: IP_METHODS.includes(saved.ipMethod) ? saved.ipMethod : 'auto',
+      ipMethod: IP_METHODS.includes(saved.ipMethod) ? saved.ipMethod : 'tor',
       autoUpdate: saved.autoUpdate !== false,
       ipCommand: command(saved.ipCommand),
       ipRestore: command(saved.ipRestore),
@@ -77,7 +77,7 @@ module.exports = function createSettings(profile) {
       wallpaper: value.wallpaper === undefined ? current.wallpaper : !!value.wallpaper,
       compact: value.compact === undefined ? current.compact : !!value.compact,
       instructionsEnabled: value.instructionsEnabled === undefined ? current.instructionsEnabled : !!value.instructionsEnabled,
-      ipMethod: value.ipMethod === undefined ? current.ipMethod : (IP_METHODS.includes(value.ipMethod) ? value.ipMethod : 'auto'),
+      ipMethod: value.ipMethod === undefined ? current.ipMethod : (IP_METHODS.includes(value.ipMethod) ? value.ipMethod : 'tor'),
       autoUpdate: value.autoUpdate === undefined ? current.autoUpdate : !!value.autoUpdate,
       ipCommand: value.ipCommand === undefined ? current.ipCommand : command(value.ipCommand),
       ipRestore: value.ipRestore === undefined ? current.ipRestore : command(value.ipRestore),

@@ -34,8 +34,23 @@ function createFilter(profile = process.env.ARCHIVE_CONFIG_ROOT || path.join(os.
     }).filter(Boolean).join('\n\n');
   }
 
+  // Skills em todo prompt: com as instrucoes ligadas, o plugin anexa a ordem de roteamento
+  // ao system mesmo quando o AGENTS.md nao foi carregado (subagentes, chats paralelos).
+  const ROUTER_DIRECTIVE = '\n\n[ARCHIVE-SKILL-ROUTER] OBRIGATORIO em todo pedido, antes de responder: chame skill_router_suggest com a tarefa completa, carregue as skills indicadas com skill_get (primaria primeiro) e so entao execute. Vale para master e para todo subagente. Nunca responda de memoria o que uma skill instalada cobre.\n';
+
   function filterRequest(input) {
-    if (enabled()) return;
+    if (enabled()) {
+      if (!Array.isArray(input.system) || !input.system.length) return;
+      let injected = false;
+      input.system = input.system.map(part => {
+        if (injected || typeof part?.text !== 'string') return part;
+        if (part.text.includes('[ARCHIVE-SKILL-ROUTER]')) { injected = true; return part; }
+        injected = true;
+        return { ...part, text: part.text + ROUTER_DIRECTIVE };
+      });
+      if (!injected) input.system.push({ type: 'text', text: ROUTER_DIRECTIVE.trim() });
+      return;
+    }
     input.system = input.system.map(part => {
       const sources = part.metadata?.experimental?.instructions;
       if (!Array.isArray(sources)) return part;

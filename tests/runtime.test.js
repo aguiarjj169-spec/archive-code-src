@@ -1,6 +1,6 @@
-// Teste do runtime Archive Code 2.13.0: resolve caminhos, inicializa em diretorios temporarios,
+// Teste do runtime Archive Code 2.14.0: resolve caminhos, inicializa em diretorios temporarios,
 // confere conteudo semeado, sincronizacao .opencode, MCP unico archive-skills (nativo + SKW por proxy),
-// ditado de modelo unico, preferencias, atualizador GitHub e recursos do overlay.
+// ditado de modelo unico, preferencias, atualizador GitHub, regra Proxifier e recursos do overlay.
 const fs = require('node:fs');
 const path = require('node:path');
 const os = require('node:os');
@@ -306,7 +306,7 @@ const checks = {
       e.ARCHIVE_PROFILE_ROOT === paths.profile && e.ARCHIVE_CONFIG_ROOT === paths.config && e.ARCHIVE_INSTALL_ROOT === install && !('OPENCODE_CONFIG' in e);
   })(),
   defaultPort: DEFAULT_PORT === 3088 && state.port === undefined,
-  runtimeVersion: RUNTIME_VERSION === '2.13.0' && MCP_NAME === 'archive-skills' && SKW_MCP_NAME === 'SKW-CRACKER-V3' && LEGACY_MCP_NAMES.includes('SKW-CRACKER-V3') && LEGACY_MCP_NAMES.includes('skw-crack-v3-mcp'),
+  runtimeVersion: RUNTIME_VERSION === '2.14.0' && MCP_NAME === 'archive-skills' && SKW_MCP_NAME === 'SKW-CRACKER-V3' && LEGACY_MCP_NAMES.includes('SKW-CRACKER-V3') && LEGACY_MCP_NAMES.includes('skw-crack-v3-mcp'),
   mcpEmbedded: Array.isArray(mcp?.command) && mcp.command[0] === paths.node && mcp.command[1] === paths.mcpServer && mcp.command.includes('--mcp') && mcp.command.includes('all') && mcp.enabled === true,
   mcpSingle: mcpKeys.length === 1 && mcpKeys[0] === MCP_NAME && projectMcpKeys.length === 1 && projectMcpKeys[0] === MCP_NAME,
   mcpLegacyRemoved: LEGACY_MCP_NAMES.every(n => !config.mcp?.[n]) && !projectConfig.mcp?.['SKW-CRACKER-V2'] && !projectConfig.mcp?.[SKW_MCP_NAME] && !cleanConfig.mcp?.[SKW_MCP_NAME] && !cleanConfig.mcp?.['skw-crack-v3-mcp'],
@@ -335,7 +335,7 @@ const checks = {
   syncMcp: Array.isArray(projectMcp?.command) && projectMcp.command.includes(paths.mcpServer) && projectMcp.enabled === true,
   syncSkwMerged: projectConfig.mcp?.[SKW_MCP_NAME] === undefined && projectMcpKeys.length === 1,
   syncManifestMcp: Array.isArray(sync.mcp) && sync.mcp.length === 1 && sync.mcp[0] === MCP_NAME,
-  mcpServerInit: initResult?.serverInfo?.name === 'archive-skills' && initResult?.serverInfo?.version === '2.13.0',
+  mcpServerInit: initResult?.serverInfo?.name === 'archive-skills' && initResult?.serverInfo?.version === '2.14.0',
   mcpTools: Array.isArray(toolsResult?.tools) && toolsResult.tools.some(t => t.name === 'skill_router_suggest') && toolsResult.tools.length >= 51 && ['screen_info', 'screen_capture', 'screen_ocr', 'screen_stream_start', 'screen_stream_stop', 'screen_stream_status', 'screen_look', 'screen_burst', 'screen_watch', 'window_list', 'window_focus', 'window_action', 'mouse_move', 'mouse_click', 'mouse_drag', 'mouse_scroll', 'keyboard_type', 'keyboard_key', 'keyboard_state', 'clipboard', 'ui_find', 'ui_invoke'].every(n => toolsResult.tools.some(t => t.name === n))
     && skwNames.every(n => toolsResult.tools.some(t => t.name === 'skw_' + n && /^\[SKW CRACKER V3\]/.test(t.description || ''))),
   mcpSkwProxy: skwStatusIsError === false && skwStatusText.includes('SKW CRACK V3') && skwStatusText.includes('status_cracker') && skwAmbienteText.trim().length > 0 && byId(7)?.result?.isError !== true,
@@ -389,12 +389,12 @@ checks.prefsSaved = fs.existsSync(path.join(configDir, 'archive-ui.json')) && sa
 // Troca de IP, painel, autocorrecao e fundo: campos novos, normalizacao de comando e clamp de tamanho.
 const freshSettings = require(path.join(runtime, 'agents-settings.cjs'))(path.join(tmp, 'settings-fresh'));
 const freshPrefs = freshSettings.read();
-checks.settingsDefaults = freshPrefs.dashboard === true && freshPrefs.autocorrect === true && freshPrefs.background === 'tropa' && freshPrefs.backgroundCustom === '' && freshPrefs.ipMethod === 'auto' && freshPrefs.autoUpdate === true && freshPrefs.torPath === '' && freshPrefs.effort === 'auto' && freshPrefs.language === 'pt' && !('dictationModel' in freshPrefs);
+checks.settingsDefaults = freshPrefs.dashboard === true && freshPrefs.autocorrect === true && freshPrefs.background === 'tropa' && freshPrefs.backgroundCustom === '' && freshPrefs.ipMethod === 'tor' && freshPrefs.instructionsEnabled === true && freshPrefs.autoUpdate === true && freshPrefs.torPath === '' && freshPrefs.effort === 'auto' && freshPrefs.language === 'pt' && !('dictationModel' in freshPrefs);
 const savedIp = settings.save({ ipMethod: 'custom', ipCommand: '  meu-rotador.exe --next  ', ipRestore: 'restaurar-rede\nagora', dashboard: false, autocorrect: false, background: 'nebula', backgroundCustom: '  https://exemplo.test/fundo.jpg  ', language: 'en', effort: 'high', torPath: '  C:\\Tor Browser\\tor.exe  ', instructions: 'teste', instructionsRevision: settings.read().instructionsRevision });
 checks.settingsIp = savedIp.ipMethod === 'custom' && savedIp.ipCommand === 'meu-rotador.exe --next' && savedIp.ipRestore === 'restaurar-rede agora' && savedIp.dashboard === false && savedIp.autocorrect === false && savedIp.background === 'nebula' && savedIp.backgroundCustom === 'https://exemplo.test/fundo.jpg' && savedIp.language === 'en' && savedIp.effort === 'high' && savedIp.torPath === 'C:\\Tor Browser\\tor.exe' && savedIp.instructions === 'teste' && !('dictationModel' in savedIp);
 const savedBadIp = settings.save({ ipMethod: 'invalido', ipCommand: 'x'.repeat(2500), ipRestore: 42, background: 'invalido', backgroundCustom: 42, language: 'fr', instructions: 'teste', instructionsRevision: settings.read().instructionsRevision });
 const savedDefaults = settings.read();
-checks.settingsIpClamp = savedBadIp.ipMethod === 'auto' && savedBadIp.ipCommand.length === 2000 && savedBadIp.ipRestore === '' && savedBadIp.background === 'tropa' && savedBadIp.backgroundCustom === 'https://exemplo.test/fundo.jpg' && savedBadIp.dashboard === false && savedBadIp.autocorrect === false && savedBadIp.language === 'en' && savedDefaults.ipMethod === 'auto' && !('dictationModel' in savedDefaults);
+checks.settingsIpClamp = savedBadIp.ipMethod === 'tor' && savedBadIp.ipCommand.length === 2000 && savedBadIp.ipRestore === '' && savedBadIp.background === 'tropa' && savedBadIp.backgroundCustom === 'https://exemplo.test/fundo.jpg' && savedBadIp.dashboard === false && savedBadIp.autocorrect === false && savedBadIp.language === 'en' && savedDefaults.ipMethod === 'tor' && !('dictationModel' in savedDefaults);
 checks.settingsLanguage = freshSettings.save({ language: 'xx' }).language === 'pt' && settings.save({ language: 'es' }).language === 'es' && settings.LANGUAGES?.join(',') === 'pt,en,es';
 // v2.13.0: imagem de fundo escolhida pelo operador (caminho absoluto persistido em archive-ui.json).
 const savedWallpaper = settings.save({ wallpaperImage: '  C:\\Users\\Operador\\Imagens\\fundo personalizado.jpg  ', wallpaper: true, instructions: 'teste', instructionsRevision: settings.read().instructionsRevision });
@@ -468,7 +468,7 @@ checks.updaterVersion = (() => {
   if (!m) return false;
   const pat = (src.match(/const versionPattern = .*;/) || ['const versionPattern = /x/;'])[0];
   const fn = new Function(pat + '\n' + m[0].replace('export function newerVersion', 'function newerVersion') + '\nreturn newerVersion;')();
-  return fn('2.13.0', '2.12.0') === true && fn('2.12.9', '2.13.0') === false && fn('2.13.0', '2.13.0') === false && fn('v2.14.0', '2.13.0') === false;
+  return fn('2.14.0', '2.13.0') === true && fn('2.13.0', '2.12.0') === true && fn('2.12.9', '2.13.0') === false && fn('2.14.0', '2.14.0') === false && fn('v2.14.0', '2.13.0') === false && fn('2.13.0', '2.14.0') === false;
 })();
 
 // Provedores personalizados: salvar grava providers.<id> no opencode.json e a chave em archive-secrets;
@@ -578,7 +578,7 @@ checks.autoWarpTailScan = customJs.includes('for (let i = rows.length - 1; i >= 
 checks.autoWarpIpc = mainCustom.includes("ipcMain.handle('archive:auto-warp-get'") && mainCustom.includes("ipcMain.handle('archive:auto-warp-set'") && mainCustom.includes('archive-auto-warp.json') && preloadIndex.includes("invoke('archive:auto-warp-get')") && preloadIndex.includes("invoke('archive:auto-warp-set'");
 const autoWarpIpOnly = !/account-limit|LIMITE CONTA|Cota gratis da conta|reset em/i.test(customJs) && !/account-limit|LIMITE CONTA|Cota gratis da conta/i.test(mainCustom) && customJs.includes("state.Reason !== 'ok' || !state.Address") && !customJs.includes('!state.Changed') && customJs.includes('while (autoWarpEnabled)') && customJs.includes('AUTO_WARP_RETRY_MS') && customJs.includes('autoWarpAttempt(verified)') && customJs.includes("toast('Auto WARP: ' + trocado + '. Continuação enviada.'") && customJs.includes('WARP · reconectando') && customJs.includes('WARP ON') && customJs.includes('INTERNET NORMAL') && customJs.includes('WARP OFF') && customJs.includes('IP trocado') && customJs.includes('class="archive-proxy"') && customJs.includes('class="archive-system"') && customJs.includes('>Internet normal<') && customJs.includes('async function useSystem') && customJs.includes('api.useSystem()') && customCss.includes('.archive-proxy') && customCss.includes('.archive-system') && mainCustom.includes("ipcMain.handle('archive:warp'") && mainCustom.includes("ipcMain.handle('archive:system'") && mainCustom.includes('network.useSystem()') && preloadIndex.includes("invoke('archive:warp')") && preloadIndex.includes("invoke('archive:system')") && preloadIndex.includes('useSystem:');
 checks.autoWarpIpOnly = autoWarpIpOnly;
-checks.warpRotateButton = customJs.includes('archive-net-pill') && customJs.includes('archive-net-panel') && customJs.includes('Rotacionar IP') && customJs.includes('async function rotateWarp') && customJs.includes('api.rotate()') && customJs.includes("root.querySelector('.archive-rotate')") && !customJs.includes('>WarpRotate<') && !customJs.includes('class="archive-rotate" title=');
+checks.warpRotateButton = customJs.includes('archive-net-pill') && customJs.includes('archive-net-panel') && customJs.includes('Rotacionar IP') && customJs.includes('async function rotateWarp') && customJs.includes('api.rotate()') && customJs.includes("bar.querySelectorAll('.archive-rotate')") && customJs.includes('class="archive-rotate" title="Rotacionar o IP') && customJs.includes('class="archive-system"') && customJs.includes('class="archive-autowarp"') && !customJs.includes('>WarpRotate<') && customJs.includes('Rotacionar, auto-rotação e internet normal ficam na barrinha do compositor.');
 checks.toolbarNowrap = customCss.includes('flex-wrap: nowrap') && customCss.includes('.archive-tools > * { flex: 0 0 auto; }') && customCss.includes('data-density="narrow"') && customCss.includes('data-density="tight"') && customJs.includes('ResizeObserver') && customJs.includes('updateToolbarDensity') && customJs.includes("observer.observe(bar, { box: 'border-box' })") && customJs.includes('refreshToolbarDensity');
 checks.micButton = customJs.includes('archive-mic') && customJs.includes('[data-slot="composer-actions"]') && customJs.includes('speechTranscribe') && customJs.includes('getUserMedia') && customJs.includes('insertDictation') && customJs.includes('stopDictation') && customCss.includes('.archive-mic') && customCss.includes('archive-mic-pulse');
 checks.micTailSend = customJs.includes('DICTATION_TAIL_MS = 320') && customJs.includes('DICTATION_MAX_MS = 180000') && customJs.includes('dictationPendingSend') && customJs.includes('queueDictationSend') && customJs.includes('createScriptProcessor(2048, 1, 1)') && customJs.includes('waitFor(() => sendButton(), 3000, 80)');
@@ -613,16 +613,17 @@ checks.chatBlurRemoved = !/backdrop-filter\s*:\s*blur\(/i.test(customCss)
   && /form\[data-component="composer"\]\s*\{[^}]*\n\s+backdrop-filter:\s*none\s*!important/.test(customCss)
   && /\.archive-modal\s*\{[^}]*\n\s+backdrop-filter:\s*none\s*!important/.test(customCss);
 checks.agentSelectorHidden = (() => {
-  // v2.13.0: seletor de agente (persona) e de variante nativos visiveis — nenhuma regra do
-  // overlay pode esconder botoes de composer-controls; sem Esforco duplicado nosso na barra.
+  // v2.14.0: seletor de agente (persona) e de variante nativos visiveis — nenhuma regra do
+  // overlay esconde botoes de composer-controls; sem Esforco duplicado e sem injecao nas
+  // telas nativas (o painel do Archive mora na engrenagem da barra).
   const marker = '[data-slot="composer-controls"] > div > [data-component="tooltip-v2-trigger"]:has(> button[aria-haspopup="true"]:not([data-action]))';
-  return !customCss.includes(marker) && !customJs.includes('archive-effort-label') && customJs.includes('mountNativeSettings');
+  return !customCss.includes(marker) && !customJs.includes('archive-effort-label') && !customJs.includes('mountNativeSettings') && customJs.includes('openGearPanel') && customJs.includes('archive-gear');
 })();
-checks.skillsUi = customJs.includes('openSkillsModal') && customJs.includes('archive-skills-modal') && customJs.includes('api.skillsList()') && customJs.includes('api.skillsOpen(') && customJs.includes('api.skillsFolder(') && customJs.includes('SKILLS_RENDER_CAP = 200') && customJs.includes('Habilidades') && !customJs.includes('class="archive-skills"')
+checks.skillsUi = customJs.includes('openSkillsModal') && customJs.includes('archive-skills-modal') && customJs.includes('api.skillsList()') && customJs.includes('api.skillsOpen(') && customJs.includes('api.skillsFolder(') && customJs.includes('SKILLS_RENDER_CAP = 200') && customJs.includes('Habilidades') && customJs.includes('archive-gear') && customJs.includes('openGearPanel') && !customJs.includes('class="archive-skills"')
   && mainCustom.includes("ipcMain.handle('archive:skills-list'") && mainCustom.includes("ipcMain.handle('archive:skills-open'") && mainCustom.includes("ipcMain.handle('archive:skills-folder'") && mainCustom.includes('skillsLib.loadSkills(true).map(')
   && preloadIndex.includes('skillsList:') && preloadIndex.includes('skillsOpen:') && preloadIndex.includes('skillsFolder:')
   && customCss.includes('.archive-skills-modal') && customCss.includes('.archive-sk-list') && customCss.includes('.archive-sk-item');
-checks.wallpaperUi = customJs.includes('openWallpaperModal') && customJs.includes('archive-wallpaper-modal') && customJs.includes('api.wallpaperChoose()') && customJs.includes('api.wallpaperGet()') && customJs.includes('applyWallpaper') && customJs.includes('--archive-wallpaper-image') && !customJs.includes('class="archive-wallpaper"') && customJs.includes('mountNativeSettings') && customJs.includes('Papel de parede') && !customJs.includes('archive-preferences-button') && customJs.includes("api.save({ wallpaperImage: '', wallpaper: true })") && customJs.includes('api.save({ wallpaper: false })')
+checks.wallpaperUi = customJs.includes('openWallpaperModal') && customJs.includes('archive-wallpaper-modal') && customJs.includes('api.wallpaperChoose()') && customJs.includes('api.wallpaperGet()') && customJs.includes('applyWallpaper') && customJs.includes('--archive-wallpaper-image') && !customJs.includes('class="archive-wallpaper"') && customJs.includes('openGearPanel') && !customJs.includes('mountNativeSettings') && customJs.includes('papel de parede') && !customJs.includes('archive-preferences-button') && customJs.includes("api.save({ wallpaperImage: '', wallpaper: true })") && customJs.includes('api.save({ wallpaper: false })')
   && mainCustom.includes("ipcMain.handle('archive:wallpaper-choose'") && mainCustom.includes("ipcMain.handle('archive:wallpaper-get'") && mainCustom.includes('dialog.showOpenDialog') && mainCustom.includes('WALLPAPER_MIME') && mainCustom.includes('WALLPAPER_MAX_BYTES')
   && preloadIndex.includes('wallpaperChoose:') && preloadIndex.includes('wallpaperGet:')
   && customCss.includes('--archive-wallpaper-image') && customCss.includes('.archive-wallpaper-modal') && !customCss.includes('.archive-tools .archive-wallpaper') && customCss.includes('.archive-wp-preview');
@@ -631,6 +632,48 @@ checks.netWidget = customJs.includes('archive-net-panel') && customJs.includes('
   && mainCustom.includes('EXTERNAL_HOSTS') && mainCustom.includes("ipcMain.handle('archive:open-external'") && mainCustom.includes("ipcMain.handle('archive:tor-choose'")
   && preloadIndex.includes("invoke('archive:open-external',value)") && preloadIndex.includes("invoke('archive:tor-choose')")
   && customCss.includes('.archive-net-panel') && customCss.includes('.archive-net-pill') && customCss.includes('.archive-effort');
+// v2.14.0: engrenagem unica na barra (atualizacao, tema/papel de parede, habilidades), sem
+// injecao nas telas nativas; acoes de rede na barrinha; regra Proxifier so para o Archive;
+// tema global por paleta remapeando os tokens nativos; roteador de skills no system.
+checks.gearPanel = customJs.includes('class="archive-gear"') && customJs.includes('⚙') && customJs.includes("bar.querySelectorAll('.archive-gear')") && customJs.includes('function openGearPanel') && customJs.includes('archive-gear-modal') && customJs.includes('wireUpdateSection(dialog)') && customJs.includes('Tema do Archive') && customJs.includes('archive-gear-opacity') && customJs.includes('archive-gear-blur') && customJs.includes("openWallpaperModal(dialog.querySelector('.archive-gear-wp'))") && customJs.includes("openSkillsModal(dialog.querySelector('.archive-gear-skills'))") && customJs.includes('archive-net-proxifier') && customJs.includes('api.proxifierProfile()')
+  && mainCustom.includes("ipcMain.handle('archive:proxifier-profile'") && mainCustom.includes('proxifier.generateProfile') && preloadIndex.includes('proxifierProfile:') && customCss.includes('.archive-gear');
+checks.nativeInjectionRemoved = !customJs.includes('mountNativeSettings') && !customJs.includes('archive-native-appearance') && !customJs.includes('archive-native-skills') && !customCss.includes('mountNativeSettings') && customCss.includes('.settings-screen, .settings, .settings-panel');
+checks.themeGlobal = (() => {
+  const blocks = customCss.match(/html:root\[data-archive-palette="(?:aurora|nebula|grid|mono)"\]\s*\{[^}]*\}/g) || [];
+  const full = blocks.filter(block => block.includes('--v2-background-bg-base') && block.includes('--v2-background-bg-deep') && block.includes('--v2-background-bg-layer-04') && block.includes('--v2-background-bg-accent') && block.includes('--v2-text-text-accent') && block.includes('--v2-text-text-base') && block.includes('--v2-icon-icon-accent') && block.includes('--v2-border-border-focus') && block.includes('--v2-border-border-muted') && block.includes('--surface-base') && block.includes('--border-interactive-focus') && block.includes('--surface-brand-base'));
+  return full.length === 4 && ['aurora', 'nebula', 'grid', 'mono'].every(p => customCss.includes('html:root[data-archive-palette="' + p + '"]'));
+})();
+checks.proxifierProfile = (() => {
+  const proxifier = require(path.join(runtime, 'proxifier.cjs'));
+  const exes = ['C:\\Archive\\electron\\ArchiveCode.exe', 'C:\\Archive\\electron\\resources\\opencode-cli.exe'];
+  const xml = proxifier.buildProfileXml({ executables: exes, socksPort: 9050 });
+  const generated = proxifier.generateProfile({ profileDir: path.join(tmp, 'proxifier-profile'), executables: exes, socksPort: 9050 });
+  const fileText = fs.readFileSync(generated.file, 'utf8');
+  return xml.includes('<Proxy id="100" type="SOCKS5">') && xml.includes('<Address>127.0.0.1</Address>') && xml.includes('<Port>9050</Port>')
+    && xml.includes('<Application>C:\\Archive\\electron\\ArchiveCode.exe</Application>') && xml.includes('<Application>C:\\Archive\\electron\\resources\\opencode-cli.exe</Application>')
+    && xml.includes('<ResolveViaProxy>1</ResolveViaProxy>') && xml.includes('<Name>Archive Code via Tor</Name>') && xml.includes('<Action type="Proxy">100</Action>')
+    && path.basename(generated.file) === 'proxifier-archive.ppx' && fileText === xml
+    && proxifier.buildProfileXml({ executables: ['a&b.exe'], socksPort: 9123 }).includes('<Application>a&amp;b.exe</Application>')
+    && proxifier.buildProfileXml({ executables: ['a&b.exe'], socksPort: 9123 }).includes('<Port>9123</Port>');
+})();
+checks.skillRouterPlugin = (() => {
+  const { createFilter } = require(path.join(runtime, 'agents-filter.cjs'));
+  const profile = path.join(tmp, 'router-profile');
+  fs.mkdirSync(profile, { recursive: true });
+  const input1 = { system: [{ type: 'text', text: 'base' }], messages: [] };
+  createFilter(profile).filterRequest(input1);
+  const injected = input1.system.length === 1 && input1.system[0].text.includes('[ARCHIVE-SKILL-ROUTER]') && input1.system[0].text.includes('skill_router_suggest') && input1.system[0].text.includes('skill_get');
+  createFilter(profile).filterRequest(input1);
+  const once = (input1.system[0].text.match(/\[ARCHIVE-SKILL-ROUTER\]/g) || []).length === 1;
+  fs.writeFileSync(path.join(profile, 'archive-ui.json'), JSON.stringify({ instructionsEnabled: false }));
+  const input2 = { system: [{ type: 'text', text: 'base' }], messages: [] };
+  createFilter(profile).filterRequest(input2);
+  const off = input2.system.length === 1 && input2.system[0].text === 'base';
+  const empty = { system: [], messages: [] };
+  createFilter(profile).filterRequest(empty);
+  return injected && once && off && Array.isArray(empty.system) && empty.system.length === 0;
+})();
+checks.torDefaultMethod = freshSettings.read().ipMethod === 'tor' && fs.readFileSync(path.join(runtime, 'agents-settings.cjs'), 'utf8').includes("IP_METHODS.includes(saved.ipMethod) ? saved.ipMethod : 'tor'") && fs.readFileSync(path.join(runtime, 'network.cjs'), 'utf8').includes("require('./tor.cjs')");
 checks.skillsIndex = (() => {
   const indexFile = path.join(runtime, 'defaults', 'skills-index.json');
   if (!fs.existsSync(indexFile)) return false;

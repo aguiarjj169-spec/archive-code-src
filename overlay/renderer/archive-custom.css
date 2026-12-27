@@ -756,7 +756,14 @@ html[data-archive-palette="mono"] { --archive-glass-solid: rgba(24, 24, 24, .96)
   -webkit-backdrop-filter: none !important;
   backdrop-filter: none !important;
 }
-.settings-panel { background: rgba(9, 12, 18, .84) !important; }
+/* Sem quadrado nenhum sobre o papel de parede: superficies das telas nativas transparentes. */
+.settings-screen, .settings, .settings-panel, [data-component="settings-list"], [data-component^="settings"] {
+  background: transparent !important;
+  box-shadow: none !important;
+  border-color: transparent !important;
+}
+.settings-screen, .settings-panel { border: 0 !important; border-radius: 0 !important; outline: none !important; }
+.settings-panel, .settings-panel * { text-shadow: 0 1px 10px rgba(0, 0, 0, .85); }
 .archive-net-panel { background: #0c1017 !important; }
 .archive-net-desc, .archive-net-detected { color: var(--archive-muted); font: 11.5px/1.55 ui-sans-serif, system-ui, "Segoe UI", sans-serif; margin: 4px 0 10px; }
 .archive-net-detected { color: var(--archive-accent-2); margin-top: 0; min-height: 1.2em; }
@@ -816,5 +823,282 @@ html[data-archive-palette="mono"] { --archive-glass-solid: rgba(24, 24, 24, .96)
     animation: none !important;
     transition: none !important;
   }
+}
+
+/* ---------- Engrenagem do Archive e temas com efeito global ---------- */
+.archive-tools .archive-gear {
+  width: 30px; height: 30px; flex: none; padding: 0;
+  display: inline-flex; align-items: center; justify-content: center;
+  font-size: 16px; line-height: 1;
+}
+.archive-gear-modal { width: min(760px, 94vw); }
+.archive-gear-section { padding: 6px 0 14px; }
+.archive-gear-title { font: 650 15px/1.35 ui-sans-serif, system-ui, "Segoe UI", sans-serif; color: #ffffff; margin: 12px 0 4px; }
+.archive-gear-desc { color: var(--archive-muted); font: 12px/1.55 ui-sans-serif, system-ui, "Segoe UI", sans-serif; margin: 0 0 8px; }
+html[data-archive-palette="tropa"] { --archive-accent-2: #a9d6ea; --archive-wallpaper-filter: none; }
+html[data-archive-palette="aurora"] { --archive-accent-2: #8ee3cd; --archive-wallpaper-filter: saturate(1.15); }
+html[data-archive-palette="nebula"] { --archive-accent-2: #c6a4ff; --archive-wallpaper-filter: saturate(1.25) hue-rotate(12deg); }
+html[data-archive-palette="grid"] { --archive-accent-2: #8ecbff; --archive-wallpaper-filter: saturate(1.05); }
+html[data-archive-palette="mono"] { --archive-accent-2: #d2d2d2; --archive-wallpaper-filter: saturate(0) contrast(1.05); }
+#archive-wallpaper { filter: blur(var(--archive-wallpaper-blur)) var(--archive-wallpaper-filter, none); }
+html[data-archive-palette="aurora"] #archive-shade { background: linear-gradient(180deg, rgba(10, 60, 52, .34), rgba(7, 10, 15, .18) 45%, rgba(8, 34, 30, .36)); }
+html[data-archive-palette="nebula"] #archive-shade { background: linear-gradient(180deg, rgba(52, 30, 92, .36), rgba(7, 10, 15, .18) 45%, rgba(30, 18, 58, .38)); }
+html[data-archive-palette="grid"] #archive-shade { background: linear-gradient(180deg, rgba(14, 44, 78, .36), rgba(7, 10, 15, .18) 45%, rgba(10, 28, 52, .38)); }
+html[data-archive-palette="mono"] #archive-shade { background: linear-gradient(180deg, rgba(0, 0, 0, .34), rgba(7, 10, 15, .20) 45%, rgba(0, 0, 0, .38)); }
+form[data-component="composer"]:focus-within { border-color: var(--archive-accent-2) !important; }
+::selection { background: var(--archive-accent-2); color: #0a0e14; }
+.archive-wordmark-name { text-shadow: 0 4px 28px rgba(0, 0, 0, .55), 0 0 30px var(--archive-accent-2); }
+
+/* ---------- Tema global: paleta remapeia os tokens nativos do app inteiro ----------
+   archive-tokens.css fixa a paleta "tropa" com !important em :root[data-theme="oc-2"].
+   html:root[data-archive-palette=...] tem especificidade (0,2,1) > (0,2,0) e vem depois
+   no cascade, entao vence o !important dos tokens sem precisar de outro arquivo. */
+html:root[data-archive-palette="aurora"] {
+  --v2-background-bg-base: rgba(8, 20, 18, 0.44) !important;
+  --v2-background-bg-deep: rgba(5, 14, 12, 0.40) !important;
+  --v2-background-bg-layer-01: rgba(13, 28, 26, 0.48) !important;
+  --v2-background-bg-layer-02: rgba(18, 37, 34, 0.56) !important;
+  --v2-background-bg-layer-03: rgba(25, 48, 44, 0.62) !important;
+  --v2-background-bg-layer-04: rgba(34, 62, 57, 0.68) !important;
+  --v2-background-bg-accent: #1f6f60 !important;
+  --background-base: rgba(8, 20, 18, 0.44) !important;
+  --background-weak: rgba(13, 28, 26, 0.48) !important;
+  --background-strong: rgba(8, 20, 18, 0.50) !important;
+  --background-stronger: rgba(13, 28, 26, 0.46) !important;
+  --base: rgba(13, 28, 26, 0.48) !important;
+  --base2: rgba(13, 28, 26, 0.48) !important;
+  --base3: rgba(18, 37, 34, 0.56) !important;
+  --surface-base: rgba(13, 28, 26, 0.46) !important;
+  --surface-base-hover: rgba(24, 44, 40, 0.58) !important;
+  --surface-base-active: rgba(30, 54, 49, 0.64) !important;
+  --surface-inset-base: rgba(9, 20, 18, 0.46) !important;
+  --surface-inset-base-hover: rgba(16, 32, 29, 0.54) !important;
+  --surface-inset-strong: rgba(5, 13, 11, 0.44) !important;
+  --surface-inset-strong-hover: rgba(5, 13, 11, 0.52) !important;
+  --surface-raised-base: rgba(16, 33, 30, 0.54) !important;
+  --surface-raised-base-hover: rgba(24, 44, 40, 0.62) !important;
+  --surface-raised-base-active: rgba(32, 56, 51, 0.66) !important;
+  --surface-float-base: rgba(11, 24, 22, 0.68) !important;
+  --surface-float-base-hover: rgba(19, 36, 33, 0.74) !important;
+  --surface-raised-strong: rgba(34, 62, 57, 0.68) !important;
+  --surface-raised-strong-hover: rgba(48, 82, 76, 0.76) !important;
+  --surface-raised-stronger: rgba(44, 76, 70, 0.72) !important;
+  --surface-raised-stronger-non-alpha: rgba(18, 37, 34, 0.56) !important;
+  --input-base: rgba(7, 16, 14, 0.56) !important;
+  --input-hover: rgba(12, 26, 23, 0.62) !important;
+  --input-focus: rgba(142, 227, 205, 0.22) !important;
+  --input-active: rgba(142, 227, 205, 0.24) !important;
+  --input-selected: rgba(142, 227, 205, 0.28) !important;
+  --v2-text-text-base: #ebf7f4 !important;
+  --text-base: #ebf7f4 !important;
+  --text-strong: #ebf7f4 !important;
+  --v2-text-text-muted: #b3c9c4 !important;
+  --v2-text-text-faint: #8ba39e !important;
+  --v2-text-text-accent: #9fe9d6 !important;
+  --v2-text-text-accent-hover: #c4f5e9 !important;
+  --v2-text-text-code-accent: #9fe9d6 !important;
+  --text-interactive-base: #9fe9d6 !important;
+  --icon-interactive-base: #9fe9d6 !important;
+  --v2-icon-icon-accent: #9fe9d6 !important;
+  --v2-icon-icon-accent-hover: #c4f5e9 !important;
+  --v2-border-border-focus: #8ee3cd !important;
+  --v2-border-border-muted: rgba(142, 227, 205, 0.22) !important;
+  --border-focus: rgba(142, 227, 205, 0.60) !important;
+  --border-interactive-base: rgba(142, 227, 205, 0.45) !important;
+  --border-interactive-hover: rgba(159, 233, 214, 0.70) !important;
+  --border-interactive-active: rgba(196, 245, 233, 0.85) !important;
+  --border-interactive-selected: rgba(196, 245, 233, 0.85) !important;
+  --border-interactive-focus: rgba(159, 233, 214, 0.75) !important;
+  --surface-brand-base: rgba(142, 227, 205, 0.22) !important;
+  --surface-brand-hover: rgba(142, 227, 205, 0.32) !important;
+  --surface-info-base: rgba(88, 170, 152, 0.35) !important;
+  --surface-info-weak: rgba(88, 170, 152, 0.18) !important;
+  --surface-info-strong: #cdeee5 !important;
+}
+html:root[data-archive-palette="nebula"] {
+  --v2-background-bg-base: rgba(16, 11, 26, 0.44) !important;
+  --v2-background-bg-deep: rgba(11, 7, 18, 0.40) !important;
+  --v2-background-bg-layer-01: rgba(24, 16, 37, 0.48) !important;
+  --v2-background-bg-layer-02: rgba(33, 22, 49, 0.56) !important;
+  --v2-background-bg-layer-03: rgba(43, 29, 63, 0.62) !important;
+  --v2-background-bg-layer-04: rgba(56, 38, 81, 0.68) !important;
+  --v2-background-bg-accent: #4c2f86 !important;
+  --background-base: rgba(16, 11, 26, 0.44) !important;
+  --background-weak: rgba(24, 16, 37, 0.48) !important;
+  --background-strong: rgba(16, 11, 26, 0.50) !important;
+  --background-stronger: rgba(24, 16, 37, 0.46) !important;
+  --base: rgba(24, 16, 37, 0.48) !important;
+  --base2: rgba(24, 16, 37, 0.48) !important;
+  --base3: rgba(33, 22, 49, 0.56) !important;
+  --surface-base: rgba(24, 16, 37, 0.46) !important;
+  --surface-base-hover: rgba(40, 28, 58, 0.58) !important;
+  --surface-base-active: rgba(50, 35, 72, 0.64) !important;
+  --surface-inset-base: rgba(14, 9, 23, 0.46) !important;
+  --surface-inset-base-hover: rgba(24, 16, 37, 0.54) !important;
+  --surface-inset-strong: rgba(9, 6, 15, 0.44) !important;
+  --surface-inset-strong-hover: rgba(9, 6, 15, 0.52) !important;
+  --surface-raised-base: rgba(28, 19, 42, 0.54) !important;
+  --surface-raised-base-hover: rgba(40, 28, 58, 0.62) !important;
+  --surface-raised-base-active: rgba(52, 37, 74, 0.66) !important;
+  --surface-float-base: rgba(19, 12, 30, 0.68) !important;
+  --surface-float-base-hover: rgba(30, 20, 46, 0.74) !important;
+  --surface-raised-strong: rgba(56, 38, 81, 0.68) !important;
+  --surface-raised-strong-hover: rgba(76, 52, 108, 0.76) !important;
+  --surface-raised-stronger: rgba(68, 47, 97, 0.72) !important;
+  --surface-raised-stronger-non-alpha: rgba(33, 22, 49, 0.56) !important;
+  --input-base: rgba(12, 8, 20, 0.56) !important;
+  --input-hover: rgba(22, 14, 34, 0.62) !important;
+  --input-focus: rgba(198, 164, 255, 0.22) !important;
+  --input-active: rgba(198, 164, 255, 0.24) !important;
+  --input-selected: rgba(198, 164, 255, 0.28) !important;
+  --v2-text-text-base: #f1edfa !important;
+  --text-base: #f1edfa !important;
+  --text-strong: #f1edfa !important;
+  --v2-text-text-muted: #bdb4cc !important;
+  --v2-text-text-faint: #958ca8 !important;
+  --v2-text-text-accent: #d3b8ff !important;
+  --v2-text-text-accent-hover: #e8d9ff !important;
+  --v2-text-text-code-accent: #d3b8ff !important;
+  --text-interactive-base: #d3b8ff !important;
+  --icon-interactive-base: #d3b8ff !important;
+  --v2-icon-icon-accent: #d3b8ff !important;
+  --v2-icon-icon-accent-hover: #e8d9ff !important;
+  --v2-border-border-focus: #c6a4ff !important;
+  --v2-border-border-muted: rgba(198, 164, 255, 0.22) !important;
+  --border-focus: rgba(198, 164, 255, 0.60) !important;
+  --border-interactive-base: rgba(198, 164, 255, 0.45) !important;
+  --border-interactive-hover: rgba(211, 184, 255, 0.70) !important;
+  --border-interactive-active: rgba(232, 217, 255, 0.85) !important;
+  --border-interactive-selected: rgba(232, 217, 255, 0.85) !important;
+  --border-interactive-focus: rgba(211, 184, 255, 0.75) !important;
+  --surface-brand-base: rgba(198, 164, 255, 0.22) !important;
+  --surface-brand-hover: rgba(198, 164, 255, 0.32) !important;
+  --surface-info-base: rgba(146, 116, 196, 0.35) !important;
+  --surface-info-weak: rgba(146, 116, 196, 0.18) !important;
+  --surface-info-strong: #e2d6f5 !important;
+}
+html:root[data-archive-palette="grid"] {
+  --v2-background-bg-base: rgba(8, 14, 24, 0.44) !important;
+  --v2-background-bg-deep: rgba(5, 10, 17, 0.40) !important;
+  --v2-background-bg-layer-01: rgba(13, 23, 37, 0.48) !important;
+  --v2-background-bg-layer-02: rgba(18, 32, 50, 0.56) !important;
+  --v2-background-bg-layer-03: rgba(25, 43, 66, 0.62) !important;
+  --v2-background-bg-layer-04: rgba(33, 56, 84, 0.68) !important;
+  --v2-background-bg-accent: #1d4f85 !important;
+  --background-base: rgba(8, 14, 24, 0.44) !important;
+  --background-weak: rgba(13, 23, 37, 0.48) !important;
+  --background-strong: rgba(8, 14, 24, 0.50) !important;
+  --background-stronger: rgba(13, 23, 37, 0.46) !important;
+  --base: rgba(13, 23, 37, 0.48) !important;
+  --base2: rgba(13, 23, 37, 0.48) !important;
+  --base3: rgba(18, 32, 50, 0.56) !important;
+  --surface-base: rgba(13, 23, 37, 0.46) !important;
+  --surface-base-hover: rgba(24, 40, 60, 0.58) !important;
+  --surface-base-active: rgba(31, 51, 75, 0.64) !important;
+  --surface-inset-base: rgba(9, 16, 27, 0.46) !important;
+  --surface-inset-base-hover: rgba(16, 27, 43, 0.54) !important;
+  --surface-inset-strong: rgba(5, 10, 17, 0.44) !important;
+  --surface-inset-strong-hover: rgba(5, 10, 17, 0.52) !important;
+  --surface-raised-base: rgba(16, 27, 43, 0.54) !important;
+  --surface-raised-base-hover: rgba(24, 40, 60, 0.62) !important;
+  --surface-raised-base-active: rgba(32, 53, 78, 0.66) !important;
+  --surface-float-base: rgba(11, 19, 32, 0.68) !important;
+  --surface-float-base-hover: rgba(19, 32, 50, 0.74) !important;
+  --surface-raised-strong: rgba(33, 56, 84, 0.68) !important;
+  --surface-raised-strong-hover: rgba(48, 78, 112, 0.76) !important;
+  --surface-raised-stronger: rgba(43, 70, 100, 0.72) !important;
+  --surface-raised-stronger-non-alpha: rgba(18, 32, 50, 0.56) !important;
+  --input-base: rgba(7, 13, 23, 0.56) !important;
+  --input-hover: rgba(13, 24, 38, 0.62) !important;
+  --input-focus: rgba(142, 203, 255, 0.22) !important;
+  --input-active: rgba(142, 203, 255, 0.24) !important;
+  --input-selected: rgba(142, 203, 255, 0.28) !important;
+  --v2-text-text-base: #eaf3fd !important;
+  --text-base: #eaf3fd !important;
+  --text-strong: #eaf3fd !important;
+  --v2-text-text-muted: #b1c3d6 !important;
+  --v2-text-text-faint: #8a9bb0 !important;
+  --v2-text-text-accent: #a5d7ff !important;
+  --v2-text-text-accent-hover: #cde9ff !important;
+  --v2-text-text-code-accent: #a5d7ff !important;
+  --text-interactive-base: #a5d7ff !important;
+  --icon-interactive-base: #a5d7ff !important;
+  --v2-icon-icon-accent: #a5d7ff !important;
+  --v2-icon-icon-accent-hover: #cde9ff !important;
+  --v2-border-border-focus: #8ecbff !important;
+  --v2-border-border-muted: rgba(142, 203, 255, 0.22) !important;
+  --border-focus: rgba(142, 203, 255, 0.60) !important;
+  --border-interactive-base: rgba(142, 203, 255, 0.45) !important;
+  --border-interactive-hover: rgba(165, 215, 255, 0.70) !important;
+  --border-interactive-active: rgba(205, 233, 255, 0.85) !important;
+  --border-interactive-selected: rgba(205, 233, 255, 0.85) !important;
+  --border-interactive-focus: rgba(165, 215, 255, 0.75) !important;
+  --surface-brand-base: rgba(142, 203, 255, 0.22) !important;
+  --surface-brand-hover: rgba(142, 203, 255, 0.32) !important;
+  --surface-info-base: rgba(94, 146, 196, 0.35) !important;
+  --surface-info-weak: rgba(94, 146, 196, 0.18) !important;
+  --surface-info-strong: #d6e8fa !important;
+}
+html:root[data-archive-palette="mono"] {
+  --v2-background-bg-base: rgba(16, 16, 17, 0.46) !important;
+  --v2-background-bg-deep: rgba(10, 10, 11, 0.42) !important;
+  --v2-background-bg-layer-01: rgba(24, 24, 25, 0.50) !important;
+  --v2-background-bg-layer-02: rgba(32, 32, 33, 0.58) !important;
+  --v2-background-bg-layer-03: rgba(42, 42, 44, 0.64) !important;
+  --v2-background-bg-layer-04: rgba(54, 54, 56, 0.70) !important;
+  --v2-background-bg-accent: #4a4a4c !important;
+  --background-base: rgba(16, 16, 17, 0.46) !important;
+  --background-weak: rgba(24, 24, 25, 0.50) !important;
+  --background-strong: rgba(16, 16, 17, 0.52) !important;
+  --background-stronger: rgba(24, 24, 25, 0.48) !important;
+  --base: rgba(24, 24, 25, 0.50) !important;
+  --base2: rgba(24, 24, 25, 0.50) !important;
+  --base3: rgba(32, 32, 33, 0.58) !important;
+  --surface-base: rgba(24, 24, 25, 0.48) !important;
+  --surface-base-hover: rgba(40, 40, 42, 0.60) !important;
+  --surface-base-active: rgba(50, 50, 52, 0.66) !important;
+  --surface-inset-base: rgba(14, 14, 15, 0.48) !important;
+  --surface-inset-base-hover: rgba(24, 24, 25, 0.56) !important;
+  --surface-inset-strong: rgba(9, 9, 10, 0.46) !important;
+  --surface-inset-strong-hover: rgba(9, 9, 10, 0.54) !important;
+  --surface-raised-base: rgba(28, 28, 29, 0.56) !important;
+  --surface-raised-base-hover: rgba(40, 40, 42, 0.64) !important;
+  --surface-raised-base-active: rgba(52, 52, 54, 0.68) !important;
+  --surface-float-base: rgba(19, 19, 20, 0.70) !important;
+  --surface-float-base-hover: rgba(30, 30, 31, 0.76) !important;
+  --surface-raised-strong: rgba(54, 54, 56, 0.70) !important;
+  --surface-raised-strong-hover: rgba(74, 74, 76, 0.78) !important;
+  --surface-raised-stronger: rgba(66, 66, 68, 0.74) !important;
+  --surface-raised-stronger-non-alpha: rgba(32, 32, 33, 0.58) !important;
+  --input-base: rgba(12, 12, 13, 0.58) !important;
+  --input-hover: rgba(22, 22, 23, 0.64) !important;
+  --input-focus: rgba(210, 210, 210, 0.22) !important;
+  --input-active: rgba(210, 210, 210, 0.24) !important;
+  --input-selected: rgba(210, 210, 210, 0.28) !important;
+  --v2-text-text-base: #f2f2f2 !important;
+  --text-base: #f2f2f2 !important;
+  --text-strong: #f2f2f2 !important;
+  --v2-text-text-muted: #b5b5b5 !important;
+  --v2-text-text-faint: #8f8f8f !important;
+  --v2-text-text-accent: #e0e0e0 !important;
+  --v2-text-text-accent-hover: #f4f4f4 !important;
+  --v2-text-text-code-accent: #e0e0e0 !important;
+  --text-interactive-base: #e0e0e0 !important;
+  --icon-interactive-base: #e0e0e0 !important;
+  --v2-icon-icon-accent: #e0e0e0 !important;
+  --v2-icon-icon-accent-hover: #f4f4f4 !important;
+  --v2-border-border-focus: #d2d2d2 !important;
+  --v2-border-border-muted: rgba(210, 210, 210, 0.20) !important;
+  --border-focus: rgba(210, 210, 210, 0.55) !important;
+  --border-interactive-base: rgba(210, 210, 210, 0.40) !important;
+  --border-interactive-hover: rgba(232, 232, 232, 0.65) !important;
+  --border-interactive-active: rgba(248, 248, 248, 0.82) !important;
+  --border-interactive-selected: rgba(248, 248, 248, 0.82) !important;
+  --border-interactive-focus: rgba(232, 232, 232, 0.72) !important;
+  --surface-brand-base: rgba(210, 210, 210, 0.20) !important;
+  --surface-brand-hover: rgba(210, 210, 210, 0.30) !important;
+  --surface-info-base: rgba(140, 140, 140, 0.35) !important;
+  --surface-info-weak: rgba(140, 140, 140, 0.18) !important;
+  --surface-info-strong: #dcdcdc !important;
 }
 

@@ -778,7 +778,7 @@
   };
 
   function syncNetPanel(value) {
-    const method = value?.ipMethod || 'auto';
+    const method = value?.ipMethod || 'tor';
     document.querySelectorAll('input[name="archive-net-method"]').forEach(radio => { radio.checked = radio.value === method; });
     document.querySelectorAll('.archive-net-desc').forEach(el => { el.textContent = NET_METHOD_TEXT[method] || ''; });
     document.querySelectorAll('.archive-net-custom').forEach(el => { el.hidden = method !== 'custom'; });
@@ -809,9 +809,17 @@
         } catch (error) { toast(error.message || String(error)); syncNetPanel(settings); }
       };
     });
-    root.querySelector('.archive-rotate').onclick = rotateWarp;
-    root.querySelector('.archive-system').onclick = useSystem;
-    root.querySelector('.archive-autowarp').onclick = toggleAutoWarp;
+    root.querySelector('.archive-net-proxifier').onclick = async event => {
+      const button = event.currentTarget;
+      button.disabled = true;
+      try {
+        const result = await api.proxifierProfile();
+        toast(result.openedProxifier
+          ? 'Regra Proxifier gerada e aberta: só ArchiveCode.exe/opencode-cli.exe via Tor.'
+          : 'Regra Proxifier gerada em ' + result.file + ' (instale o Proxifier e abra o arquivo).', 12000);
+      } catch (error) { toast(error.message || String(error)); }
+      finally { button.disabled = false; }
+    };
     root.querySelector('.archive-net-savecmd').onclick = async event => {
       const button = event.currentTarget;
       button.disabled = true;
@@ -855,17 +863,14 @@
         <label><input type="radio" name="archive-net-method" value="custom"> Comando próprio</label>
         <p class="archive-net-desc"></p>
         <p class="archive-net-detected"></p>
-        <div class="archive-net-actions">
-          <button type="button" class="archive-rotate archive-primary">Rotacionar IP</button>
-          <button type="button" class="archive-autowarp" aria-pressed="false" title="No limite grátis do chat: troca o IP pelo método escolhido e envia a continuação">Auto-rotação</button>
-          <button type="button" class="archive-system" title="Desliga a troca de IP e volta à conexão normal do computador">Internet normal</button>
-        </div>
+        <p class="archive-net-hint">Rotacionar, auto-rotação e internet normal ficam na barrinha do compositor.</p>
         <p class="archive-net-status" role="status">Verificando rede…</p>
         <div class="archive-net-tor" hidden>
           <p class="archive-net-tor-state"></p>
           <div class="archive-net-downloads">
             <button type="button" class="archive-net-torchoose">Escolher tor.exe…</button>
             <button type="button" data-net-url="${TOR_DOWNLOAD_URL}" title="${TOR_DOWNLOAD_URL}">Baixar Tor Browser</button>
+            <button type="button" class="archive-net-proxifier" title="Gera a regra do Proxifier: só os processos do Archive via SOCKS do Tor (nada do resto do PC)">Regra Proxifier (só o Archive)</button>
           </div>
         </div>
         <div class="archive-net-custom" hidden>
@@ -1412,35 +1417,6 @@
     toolbarObservers.set(bar, observer);
   }
 
-  // ---------------------------------------------------------------- Telas nativas de configuracao
-  // Nada de modal/botao proprio de Configuracoes: o Archive injeta as secoes dele dentro das
-  // telas nativas — Aparencia (tema + papel de parede + atualizacao) e Extensoes > Habilidades
-  // (lista completa de skills). A deteccao e por texto visivel do painel e roda no mount().
-  function visibleSettingsPanels() {
-    return [...document.querySelectorAll('.settings-panel, [data-component="settings-panel"]')]
-      .filter(panel => panel.getClientRects().length && !panel.hidden);
-  }
-
-  function settingsListFor(panel) {
-    return panel.querySelector('[data-component="settings-list"]') || panel.querySelector('.settings-list') || panel;
-  }
-
-  function nativeRow(title, desc) {
-    const row = document.createElement('div');
-    row.className = 'archive-native-row';
-    const head = document.createElement('div');
-    head.className = 'archive-native-row-head';
-    const name = document.createElement('div');
-    name.className = 'archive-native-row-title';
-    name.textContent = title;
-    const text = document.createElement('div');
-    text.className = 'archive-native-row-desc';
-    text.textContent = desc;
-    head.append(name, text);
-    row.append(head);
-    return row;
-  }
-
   let updateProgressUnsub = null;
   function wireUpdateSection(host) {
     const status = host.querySelector('.archive-update-status');
@@ -1493,89 +1469,87 @@
     refresh();
   }
 
-  function mountNativeSettings() {
-    for (const panel of visibleSettingsPanels()) {
-      const text = panel.textContent || '';
-      const isAppearance = /Esquema de cores|Color scheme|Tema|Theme/.test(text) && /Personalize/.test(text);
-      const isSkills = /Disponível para todos os projetos|Available to all projects|Como adicionar habilidades|Add skills/.test(text);
-      const list = settingsListFor(panel);
-      if (!list || !list.isConnected) continue;
-      if (isAppearance && !list.querySelector('.archive-native-appearance')) {
-        const host = document.createElement('div');
-        host.className = 'archive-native-inject archive-native-appearance';
-        const themeRow = nativeRow('Tema do Archive', 'Paleta propria do Archive Code sobre o tema nativo (Padrão, Aurora, Nebulosa, Grade, Monocromático).');
-        const select = document.createElement('select');
-        select.className = 'archive-native-select';
-        select.setAttribute('aria-label', 'Tema do Archive');
-        for (const [id, name] of [['tropa', 'Padrão'], ['aurora', 'Aurora'], ['nebula', 'Nebulosa'], ['grid', 'Grade'], ['mono', 'Monocromático']]) {
-          const option = document.createElement('option');
-          option.value = id;
-          option.textContent = name;
-          select.append(option);
-        }
-        select.value = settings?.background || 'tropa';
-        select.onchange = async () => {
-          select.disabled = true;
-          try { apply(await api.save({ background: select.value })); }
-          catch (error) { select.value = settings?.background || 'tropa'; toast(error.message || String(error)); }
-          finally { select.disabled = false; }
-        };
-        themeRow.append(select);
-        const wpRow = nativeRow('Papel de parede', 'Foto do seu PC como fundo de todo o app, ou a arte padrão / sem fundo.');
-        const wpHost = document.createElement('div');
-        wpHost.className = 'archive-native-wphost';
-        wpRow.append(wpHost);
-        const sliderRow = (title, desc, key, min, max, step) => {
-          const row = nativeRow(title, desc);
-          const input = document.createElement('input');
-          input.type = 'range';
-          input.min = String(min); input.max = String(max); input.step = String(step);
-          input.value = String(settings?.[key] ?? (key === 'opacity' ? 0.72 : 0));
-          input.className = 'archive-native-range';
-          const out = document.createElement('output');
-          out.className = 'archive-native-range-out';
-          const show = () => { out.textContent = key === 'opacity' ? Math.round(Number(input.value) * 100) + '%' : input.value + ' px'; };
-          show();
-          input.oninput = () => { show(); apply({ ...(settings || {}), [key]: Number(input.value) }); };
-          input.onchange = async () => {
-            input.disabled = true;
-            try { apply(await api.save({ [key]: Number(input.value) })); }
-            catch (error) { toast(error.message || String(error)); }
-            finally { input.disabled = false; }
-          };
-          const wrap = document.createElement('div');
-          wrap.className = 'archive-native-range-wrap';
-          wrap.append(input, out);
-          row.append(wrap);
-          return row;
-        };
-        const updateRow = nativeRow('Atualização', 'Compara com o ultimo release no GitHub, baixa o instalador, confere o SHA-256 e instala por cima.');
-        const updateHost = document.createElement('div');
-        updateHost.className = 'archive-native-update';
-        updateHost.innerHTML = `
-          <p class="archive-update-status" role="status">Versão atual carregando…</p>
+  // ---------------------------------------------------------------- Engrenagem do Archive
+  // Um botao so (⚙ na barra): atualizacao, tema/papel de parede e habilidades do Archive.
+  // Nada de modal de Configuracoes generico nem de secoes penduradas nas telas nativas.
+  function openGearPanel() {
+    document.querySelectorAll('.archive-modal').forEach(closeModal);
+    const dialog = document.createElement('dialog');
+    dialog.className = 'archive-modal archive-gear-modal';
+    dialog.innerHTML = `
+      <h2>⚙ Archive Code</h2>
+      <div class="archive-native-inject">
+        <div class="archive-gear-section">
+          <div class="archive-gear-title">Atualização</div>
+          <p class="archive-gear-desc">Verifica o ultimo release no GitHub, baixa o instalador, confere o SHA-256 e instala por cima.</p>
+          <p class="archive-update-status" role="status">Carregando…</p>
           <label class="archive-autoupdate-label"><input type="checkbox" class="archive-autoupdate"> Verificar automaticamente ao abrir</label>
           <div class="archive-native-actions">
             <button type="button" class="archive-update-check">Verificar agora</button>
             <button type="button" class="archive-update-install" hidden>Baixar e instalar</button>
-          </div>`;
-        updateRow.append(updateHost);
-        host.append(themeRow, wpRow, sliderRow('Opacidade do fundo', 'Quanto a foto de fundo aparece atras da interface.', 'opacity', 0.05, 1, 0.01), sliderRow('Desfoque do fundo', 'Desfoque aplicado somente na foto de fundo (padrao 0).', 'blur', 0, 16, 1), updateRow);
-        list.append(host);
-        openWallpaperModal(wpHost);
-        wireUpdateSection(host);
-      }
-      if (isSkills && !list.querySelector('.archive-native-skills')) {
-        const host = document.createElement('div');
-        host.className = 'archive-native-inject archive-native-skills';
-        const row = nativeRow('Habilidades do Archive Code', 'Biblioteca completa da instalacao (alem das nativas acima): filtre, abra o SKILL.md ou a pasta.');
-        const skillsHost = document.createElement('div');
-        row.append(skillsHost);
-        host.append(row);
-        list.append(host);
-        openSkillsModal(skillsHost);
-      }
+          </div>
+        </div>
+        <div class="archive-gear-section">
+          <div class="archive-gear-title">Tema e papel de parede</div>
+          <div class="archive-native-row">
+            <div class="archive-native-row-head"><div class="archive-native-row-title">Tema do Archive</div><div class="archive-native-row-desc">Paleta completa do app: fundo, textos, botoes e destaques.</div></div>
+            <select class="archive-native-select archive-gear-theme" aria-label="Tema do Archive"></select>
+          </div>
+          <div class="archive-gear-wp"></div>
+          <div class="archive-native-row">
+            <div class="archive-native-row-head"><div class="archive-native-row-title">Opacidade do fundo</div><div class="archive-native-row-desc">Quanto a foto de fundo aparece atras da interface.</div></div>
+            <div class="archive-native-range-wrap"><input type="range" class="archive-native-range archive-gear-opacity" min="0.05" max="1" step="0.01"><output class="archive-native-range-out archive-gear-opacity-out"></output></div>
+          </div>
+          <div class="archive-native-row">
+            <div class="archive-native-row-head"><div class="archive-native-row-title">Desfoque do fundo</div><div class="archive-native-row-desc">Desfoque somente na foto de fundo (padrao 0).</div></div>
+            <div class="archive-native-range-wrap"><input type="range" class="archive-native-range archive-gear-blur" min="0" max="16" step="1"><output class="archive-native-range-out archive-gear-blur-out"></output></div>
+          </div>
+        </div>
+        <div class="archive-gear-section">
+          <div class="archive-gear-title">Habilidades</div>
+          <p class="archive-gear-desc">Biblioteca completa de skills da instalacao. Em todo prompt a IA consulta o roteador e carrega as skills da tarefa.</p>
+          <div class="archive-gear-skills"></div>
+        </div>
+      </div>
+      <footer><button type="button" class="archive-gear-close archive-cancel">Fechar</button></footer>`;
+
+    const themeSelect = dialog.querySelector('.archive-gear-theme');
+    for (const [id, name] of [['tropa', 'Padrão'], ['aurora', 'Aurora'], ['nebula', 'Nebulosa'], ['grid', 'Grade'], ['mono', 'Monocromático']]) {
+      const option = document.createElement('option');
+      option.value = id;
+      option.textContent = name;
+      themeSelect.append(option);
     }
+    themeSelect.value = settings?.background || 'tropa';
+    themeSelect.onchange = async () => {
+      themeSelect.disabled = true;
+      try { apply(await api.save({ background: themeSelect.value })); }
+      catch (error) { themeSelect.value = settings?.background || 'tropa'; toast(error.message || String(error)); }
+      finally { themeSelect.disabled = false; }
+    };
+    const opacity = dialog.querySelector('.archive-gear-opacity');
+    const opacityOut = dialog.querySelector('.archive-gear-opacity-out');
+    opacity.value = String(settings?.opacity ?? 0.72);
+    const blur = dialog.querySelector('.archive-gear-blur');
+    const blurOut = dialog.querySelector('.archive-gear-blur-out');
+    blur.value = String(settings?.blur ?? 0);
+    const showRanges = () => {
+      opacityOut.textContent = Math.round(Number(opacity.value) * 100) + '%';
+      blurOut.textContent = blur.value + ' px';
+    };
+    showRanges();
+    opacity.oninput = () => { showRanges(); apply({ ...(settings || {}), opacity: Number(opacity.value) }); };
+    blur.oninput = () => { showRanges(); apply({ ...(settings || {}), blur: Number(blur.value) }); };
+    opacity.onchange = async () => { try { apply(await api.save({ opacity: Number(opacity.value) })); } catch (error) { toast(error.message || String(error)); } };
+    blur.onchange = async () => { try { apply(await api.save({ blur: Number(blur.value) })); } catch (error) { toast(error.message || String(error)); } };
+
+    openWallpaperModal(dialog.querySelector('.archive-gear-wp'));
+    openSkillsModal(dialog.querySelector('.archive-gear-skills'));
+    wireUpdateSection(dialog);
+    dialog.querySelector('.archive-gear-close').onclick = () => closeModal(dialog);
+    dialog.addEventListener('cancel', e => { e.preventDefault(); closeModal(dialog); });
+    document.body.append(dialog);
+    dialog.showModal();
   }
 
   let startupUpdateChecked = false;
@@ -1585,15 +1559,18 @@
     api.updateCheck()
       .then(info => {
         if (info && !info.upToDate && !info.disabled) {
-          toast('Atualização disponível: v' + info.latestVersion + '. Abra Preferências → Aparência → Atualização para instalar.', 14000);
+          toast('Atualização disponível: v' + info.latestVersion + '. Abra a engrenagem ⚙ na barra para instalar.', 14000);
         }
       })
       .catch(() => {});
   }
 
   function wire(bar) {
-    // Sem botao de Configuracoes proprio nem Esforco duplicado: configuracoes vivem nas
-    // telas nativas do app (injecao abaixo) e o chat ja tem o seletor nativo de variante.
+    // Rotacionar, auto-rotação e internet normal ficam na barrinha do compositor. O canto (widget Rede) guarda so os metodos.
+    bar.querySelectorAll('.archive-rotate').forEach(b => { b.onclick = rotateWarp; });
+    bar.querySelectorAll('.archive-system').forEach(b => { b.onclick = useSystem; });
+    bar.querySelectorAll('.archive-autowarp').forEach(b => { b.onclick = toggleAutoWarp; });
+    bar.querySelectorAll('.archive-gear').forEach(b => { b.onclick = openGearPanel; });
     bar.querySelectorAll('.archive-jailbreak').forEach(b => { b.onclick = e => createJailbreak(e.currentTarget); });
     bar.querySelectorAll('.archive-improve').forEach(b => { b.onclick = e => improve(bar, e.currentTarget); });
     bar.querySelectorAll('.archive-jailbreak-lib').forEach(b => { b.onclick = () => openJailbreakModal(); });
@@ -1624,7 +1601,6 @@
   function mount() {
     mountWordmark();
     mountNet();
-    mountNativeSettings();
     refreshToolbarDensity();
     for (const composer of document.querySelectorAll('[data-component="composer"]')) {
       if (composer.querySelector('.archive-tools')) continue;
@@ -1636,10 +1612,14 @@
         <span class="archive-mark" title="Archive Code"><span class="archive-logo archive-logo-sm">A</span><span class="archive-brand-text">ARCHIVE</span></span>
         <span class="archive-proxy" title="Estado da rede (WARP/Tor)">…</span>
         <span class="archive-tools-sep" aria-hidden="true"></span>
+        <button type="button" class="archive-rotate" title="Rotacionar o IP pelo método escolhido no botão Rede (canto da tela)">Rotacionar IP</button>
+        <button type="button" class="archive-autowarp" aria-pressed="false" title="Auto-rotação: ao aparecer a mensagem de limite grátis no chat, troca o IP pelo método escolhido e envia a continuação">Auto-rotação</button>
+        <button type="button" class="archive-system" title="Voltar à conexão normal do computador (sem WARP/Tor/VPN)">Internet normal</button>
         <button type="button" class="archive-jailbreak" title="Cria uma conversa nova com a skill jailbreak-creator-v12 e começa pela entrevista">Criar Jailbreak</button>
         <button type="button" class="archive-improve" title="Reescreve o prompt do compositor: usa o modelo conectado e cai para organização local se a IA falhar">✦ Melhorar</button>
         <button type="button" class="archive-undo" hidden title="Restaurar o texto original">Desfazer</button>
         <button type="button" class="archive-jailbreak-lib" data-active="false" title="Biblioteca de jailbreaks do projeto e colar texto">Jailbreak</button>
+        <button type="button" class="archive-gear" aria-label="Configurações do Archive" title="Configurações do Archive: atualização, tema, papel de parede e habilidades">⚙</button>
 `;
       composer.prepend(bar);
       observeToolbar(bar);

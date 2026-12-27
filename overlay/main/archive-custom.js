@@ -265,6 +265,33 @@ ipcMain.handle('archive:open-external', async (event, request) => {
 });
 
 // Tor: escolhe o tor.exe do Tor Browser (ou um tor.exe qualquer) e grava em archive-ui.json.
+// Proxifier: gera o perfil .ppx com regra so para ArchiveCode.exe + opencode-cli.exe via
+// SOCKS do Tor (9050) e abre no Proxifier se ele estiver instalado. Garante o tor no ar.
+ipcMain.handle('archive:proxifier-profile', async (event) => {
+  check(event);
+  const proxifier = require(path.join(root,'runtime','proxifier.cjs'));
+  const torLib = require(path.join(root,'runtime','tor.cjs'));
+  let torStarted = false;
+  try {
+    const tor = torLib.createTorController({ profile: paths.profile, settings: () => settings.read() });
+    await tor.start();
+    torStarted = true;
+  } catch {}
+  const executables = [
+    path.join(root, 'electron', 'ArchiveCode.exe'),
+    paths.cli || path.join(root, 'electron', 'resources', 'opencode-cli.exe'),
+    path.join(root, 'runtime', 'node.exe')
+  ].filter(file => fs.existsSync(file));
+  const generated = proxifier.generateProfile({ profileDir: paths.profile, executables, socksPort: 9050 });
+  let openedProxifier = false;
+  if (generated.proxifier) {
+    const { spawn } = await import('node:child_process');
+    spawn(generated.proxifier, [generated.file], { detached: true, windowsHide: false, stdio: 'ignore' }).unref();
+    openedProxifier = true;
+  }
+  return { ...generated, openedProxifier, torStarted };
+});
+
 ipcMain.handle('archive:tor-choose', async (event) => {
   check(event);
   const options = {

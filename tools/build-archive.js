@@ -305,7 +305,7 @@ const appPkg = JSON.parse(fs.readFileSync(appPkgPath, 'utf8'));
 // `name` e identidade interna (userData/atalhos do Electron); o nome visivel e productName.
 appPkg.name = 'archive-desktop';
 appPkg.productName = 'Archive Code';
-appPkg.version = '2.13.0';
+appPkg.version = '2.14.0';
 appPkg.desktopName = 'ai.archive.desktop.desktop';
 appPkg.author = { name: 'Archive' };
 delete appPkg.homepage;
@@ -358,7 +358,7 @@ for (const old of [OLD_LOWER + '-injector', OLD_LEGACY + '-mcp.cjs', OLD_LEGACY 
 }
 fs.writeFileSync(path.join(runtimeDst, 'package.json'), JSON.stringify({
   name: 'archive-runtime',
-  version: '2.13.0',
+  version: '2.14.0',
   private: true,
   type: 'commonjs',
   dependencies: { 'jsonc-parser': '3.3.1' }
@@ -425,8 +425,8 @@ for (const skillName of ['skw-master-orchestrator', 'anti-tamper-patcher', 'auto
 }
 if (!fs.readFileSync(path.join(runtimeDst, 'archive-skills.cjs'), 'utf8').includes('archive-skills')) fail('archive-skills.cjs sem MCP archive-skills');
 const pathsFinal = fs.readFileSync(path.join(runtimeDst, 'paths.cjs'), 'utf8');
-if (!pathsFinal.includes("const VERSION = '2.13.0'") || !pathsFinal.includes("ARCHIVE-BOOT:8") || !pathsFinal.includes('normalizeAgentModes') || !pathsFinal.includes("normalizeAgentModes(paths)") || !pathsFinal.includes('STAGE_AGENTS') || !pathsFinal.includes("entry.mode = 'all'") || !pathsFinal.includes('applyEffort') || !pathsFinal.includes("'SKW-CRACKER-V3'") || !pathsFinal.includes("'SKW-CRACKER-V2'") || !pathsFinal.includes("'skw-crack-v3-mcp'") || !pathsFinal.includes('skw-cracker')) {
-  fail('paths.cjs sem VERSION 2.13.0, boot v8, seletor de agentes (mode all), applyEffort ou limpeza dos MCPs SKW legados');
+if (!pathsFinal.includes("const VERSION = '2.14.0'") || !pathsFinal.includes("ARCHIVE-BOOT:8") || !pathsFinal.includes('normalizeAgentModes') || !pathsFinal.includes("normalizeAgentModes(paths)") || !pathsFinal.includes('STAGE_AGENTS') || !pathsFinal.includes("entry.mode = 'all'") || !pathsFinal.includes('applyEffort') || !pathsFinal.includes("'SKW-CRACKER-V3'") || !pathsFinal.includes("'SKW-CRACKER-V2'") || !pathsFinal.includes("'skw-crack-v3-mcp'") || !pathsFinal.includes('skw-cracker')) {
+  fail('paths.cjs sem VERSION 2.14.0, boot v8, seletor de agentes (mode all), applyEffort ou limpeza dos MCPs SKW legados');
 }
 if (pathsFinal.includes("mcp:{'archive-skills':")) fail('paths.cjs ainda grava bloco mcp duplicado legado');
 const skillsModuleFinal = fs.readFileSync(path.join(runtimeDst, 'archive-skills.cjs'), 'utf8');
@@ -552,28 +552,39 @@ for (const marker of ['archive:providers-list', 'archive:free-apis', 'archive:hu
 for (const marker of ['[data-component="progress-circle"]', 'div:has(> [data-component="progress-circle"])', 'button:has([data-component="progress-circle"])', 'display: none !important;']) {
   if (!customCssFinal.includes(marker)) fail('CSS sem ocultacao do indicador nativo de tokens: ' + marker);
 }
-// v2.13.0: nada de modal/botao proprio de Configuracoes nem Esforco duplicado — secoes do
-// Archive injetadas nas telas nativas (Aparencia com tema/foto/atualizacao; Extensoes >
-// Habilidades com a biblioteca), seletor de agente e variante nativos visiveis e widget
-// flutuante de Rede (auto-detect VPN/WARP/Tor/manual) fora da barra.
-for (const marker of ['openSkillsModal', 'archive-skills-modal', 'api.skillsList()', 'api.skillsOpen(', 'api.skillsFolder(', 'openWallpaperModal', 'archive-wallpaper-modal', 'api.wallpaperChoose(', 'api.wallpaperGet(', 'applyWallpaper', '--archive-wallpaper-image', 'mountNativeSettings', 'archive-native-appearance', 'archive-native-skills', 'archive-update-check', 'checkUpdateOnStartup', 'archive-net-pill', 'archive-net-panel', 'mountNet', 'archive-net-detected', 'value="auto"', 'api.torChoose', 'api.openExternal', 'https://www.torproject.org/download/']) {
-  if (!customRendererFinal.includes(marker)) fail('renderer 2.13.0 sem recurso esperado: ' + marker);
+// v2.13.0: nada de modal/botao proprio de Configuracoes nem Esforco duplicado; seletor de
+// agente e variante nativos visiveis e widget flutuante de Rede (auto-detect VPN/WARP/Tor/manual).
+// v2.14.0: acoes de rede (Rotacionar IP, Auto-rotacao, Internet normal) de volta a barrinha;
+// engrenagem unica na barra abre o painel do Archive (atualizacao, tema, papel de parede,
+// habilidades) sem nada pendurado nas telas nativas; regra Proxifier so para o Archive;
+// tema global por paleta remapeando os tokens nativos.
+for (const marker of ['openSkillsModal', 'archive-skills-modal', 'api.skillsList()', 'api.skillsOpen(', 'api.skillsFolder(', 'openWallpaperModal', 'archive-wallpaper-modal', 'api.wallpaperChoose(', 'api.wallpaperGet(', 'applyWallpaper', '--archive-wallpaper-image', 'archive-update-check', 'checkUpdateOnStartup', 'archive-net-pill', 'archive-net-panel', 'mountNet', 'archive-net-detected', 'value="auto"', 'api.torChoose', 'api.openExternal', 'https://www.torproject.org/download/', 'archive-gear', 'openGearPanel', 'archive-gear-modal', 'wireUpdateSection(dialog)', 'Tema do Archive', 'archive-gear-opacity', 'archive-gear-blur', 'archive-net-proxifier', 'api.proxifierProfile()', 'class="archive-rotate"', 'class="archive-autowarp"', 'class="archive-system"']) {
+  if (!customRendererFinal.includes(marker)) fail('renderer 2.14.0 sem recurso esperado: ' + marker);
 }
-for (const banned of ['>WarpRotate<', 'class="archive-skills"', 'class="archive-wallpaper"', 'class="archive-rotate" title=', 'archive-preferences-button', 'archive-effort-label', 'protonvpn.com/download']) {
-  if (customRendererFinal.includes(banned)) fail('renderer 2.13.0 ainda com botao removido da barra: ' + banned);
+for (const banned of ['>WarpRotate<', 'class="archive-skills"', 'class="archive-wallpaper"', 'mountNativeSettings', 'archive-native-appearance', 'archive-native-skills', 'archive-preferences-button', 'archive-effort-label', 'protonvpn.com/download']) {
+  if (customRendererFinal.includes(banned)) fail('renderer 2.14.0 ainda com recurso removido: ' + banned);
 }
-for (const marker of ["ipcMain.handle('archive:skills-list'", "ipcMain.handle('archive:skills-open'", "ipcMain.handle('archive:skills-folder'", "ipcMain.handle('archive:wallpaper-choose'", "ipcMain.handle('archive:wallpaper-get'", "ipcMain.handle('archive:open-external'", "ipcMain.handle('archive:tor-choose'", 'dialog.showOpenDialog', 'WALLPAPER_MIME', 'EXTERNAL_HOSTS', 'applyEffort(profile, next.effort)']) {
-  if (!customMainFinal.includes(marker)) fail('main 2.13.0 sem IPC esperado: ' + marker);
+for (const marker of ["ipcMain.handle('archive:skills-list'", "ipcMain.handle('archive:skills-open'", "ipcMain.handle('archive:skills-folder'", "ipcMain.handle('archive:wallpaper-choose'", "ipcMain.handle('archive:wallpaper-get'", "ipcMain.handle('archive:open-external'", "ipcMain.handle('archive:tor-choose'", "ipcMain.handle('archive:proxifier-profile'", 'dialog.showOpenDialog', 'WALLPAPER_MIME', 'EXTERNAL_HOSTS', 'applyEffort(profile, next.effort)']) {
+  if (!customMainFinal.includes(marker)) fail('main 2.14.0 sem IPC esperado: ' + marker);
 }
-for (const marker of ['skillsList:', 'skillsOpen:', 'skillsFolder:', 'wallpaperChoose:', 'wallpaperGet:', 'openExternal:', 'torChoose:', 'updateCheck:', 'updateDownload:', 'updateInstall:', 'onUpdateProgress:']) {
-  if (!customPreloadFinal.includes(marker)) fail('preload 2.13.0 sem ponte esperada: ' + marker);
+for (const marker of ['skillsList:', 'skillsOpen:', 'skillsFolder:', 'wallpaperChoose:', 'wallpaperGet:', 'openExternal:', 'torChoose:', 'proxifierProfile:', 'updateCheck:', 'updateDownload:', 'updateInstall:', 'onUpdateProgress:']) {
+  if (!customPreloadFinal.includes(marker)) fail('preload 2.14.0 sem ponte esperada: ' + marker);
 }
-for (const marker of ['data-archive-palette', '--archive-wallpaper-image', ".archive-skills-modal", '.archive-wallpaper-modal', '.archive-wp-preview', '.archive-net-panel', '.archive-net-pill', '.archive-native-inject', '.archive-native-row', '.settings-panel']) {
-  if (!customCssFinal.includes(marker)) fail('CSS 2.13.0 sem regra esperada: ' + marker);
+for (const marker of ['data-archive-palette', '--archive-wallpaper-image', ".archive-skills-modal", '.archive-wallpaper-modal', '.archive-wp-preview', '.archive-net-panel', '.archive-net-pill', '.archive-native-inject', '.archive-native-row', '.settings-panel', '.settings-screen, .settings, .settings-panel', '.archive-gear-modal', 'html:root[data-archive-palette="aurora"]', 'html:root[data-archive-palette="nebula"]', 'html:root[data-archive-palette="grid"]', 'html:root[data-archive-palette="mono"]', '--v2-background-bg-layer-04']) {
+  if (!customCssFinal.includes(marker)) fail('CSS 2.14.0 sem regra esperada: ' + marker);
 }
-if (customCssFinal.includes('.archive-tools .archive-wallpaper')) fail('CSS 2.13.0 ainda com regra do botao Fundo da barra');
-if (/backdrop-filter\s*:\s*blur\(/i.test(customCssFinal)) fail('CSS 2.13.0 ainda com blur (backdrop-filter) no overlay');
-if (!customCssFinal.includes("background-image: var(--archive-wallpaper-image, url('./archive-bg.jpg'))")) fail('CSS 2.13.0 sem fallback do fundo padrao');
+if (customCssFinal.includes('.archive-tools .archive-wallpaper')) fail('CSS 2.14.0 ainda com regra do botao Fundo da barra');
+if (/backdrop-filter\s*:\s*blur\(/i.test(customCssFinal)) fail('CSS 2.14.0 ainda com blur (backdrop-filter) no overlay');
+if (!customCssFinal.includes("background-image: var(--archive-wallpaper-image, url('./archive-bg.jpg'))")) fail('CSS 2.14.0 sem fallback do fundo padrao');
+// v2.14.0 runtime: regra Proxifier por processo, roteador de skills no system de todo prompt e
+// Tor como metodo de rede padrao.
+if (!fs.existsSync(path.join(runtimeDst, 'proxifier.cjs'))) fail('runtime/proxifier.cjs ausente (regra Proxifier do Archive)');
+const proxifierFinal = fs.readFileSync(path.join(runtimeDst, 'proxifier.cjs'), 'utf8');
+if (!proxifierFinal.includes('buildProfileXml') || !proxifierFinal.includes('SOCKS5') || !proxifierFinal.includes('proxifier-archive.ppx') || !proxifierFinal.includes('Archive Code via Tor') || !proxifierFinal.includes('ResolveViaProxy')) fail('proxifier.cjs incompleto (SOCKS5 por processo, DNS no proxy, .ppx)');
+const filterFinal = fs.readFileSync(path.join(runtimeDst, 'agents-filter.cjs'), 'utf8');
+if (!filterFinal.includes('ROUTER_DIRECTIVE') || !filterFinal.includes('ARCHIVE-SKILL-ROUTER') || !filterFinal.includes('skill_router_suggest') || !filterFinal.includes('skill_get')) fail('agents-filter.cjs sem o roteador de skills obrigatorio no system');
+if (!settingsFinal.includes("IP_METHODS.includes(saved.ipMethod) ? saved.ipMethod : 'tor'") || !settingsFinal.includes("IP_METHODS.includes(value.ipMethod) ? value.ipMethod : 'tor'")) fail('agents-settings.cjs sem Tor como metodo de rede padrao');
+if (!customMainFinal.includes('proxifier.generateProfile') || !customMainFinal.includes('ArchiveCode.exe') || !customMainFinal.includes('opencode-cli.exe')) fail('main sem IPC do perfil Proxifier com os executaveis do Archive');
 const providersRendererFinal = fs.readFileSync(path.join(outDir, 'renderer', 'archive-providers.js'), 'utf8');
 for (const marker of ['Adicionar provedor customizado', 'archive-provider-dialog', 'api.detectModels', 'api.saveProvider']) {
   if (!providersRendererFinal.includes(marker)) fail('archive-providers.js sem o modal 2.5.4 de provedor customizado: ' + marker);
@@ -604,9 +615,9 @@ for (const marker of ['new Set(AUTO_WARP_DISMISS', 'runAutoWarpCycle(key)']) {
   if (!customRendererFinal.includes(marker)) fail('renderer sem ciclo do Auto WARP: ' + marker);
 }
 const finalPkgCheck = JSON.parse(fs.readFileSync(appPkgPath, 'utf8'));
-if (finalPkgCheck.version !== '2.13.0') fail('package.json do app com versao ' + finalPkgCheck.version + ' (esperado 2.13.0)');
+if (finalPkgCheck.version !== '2.14.0') fail('package.json do app com versao ' + finalPkgCheck.version + ' (esperado 2.14.0)');
 const runtimePkgCheck = JSON.parse(fs.readFileSync(path.join(runtimeDst, 'package.json'), 'utf8'));
-if (runtimePkgCheck.version !== '2.13.0') fail('runtime/package.json com versao ' + runtimePkgCheck.version + ' (esperado 2.13.0)');
+if (runtimePkgCheck.version !== '2.14.0') fail('runtime/package.json com versao ' + runtimePkgCheck.version + ' (esperado 2.14.0)');
 const rendererFinal = fs.readFileSync(rendererEntry, 'utf8');
 if (!rendererFinal.includes('archiveHomeProject(e)') || !rendererFinal.includes('function archiveHomeProject(')) fail('filtro do projeto home ausente na store project do renderer');
 if (!rendererFinal.includes('I(zK,{children:`Archive Code`})')) fail('titulo da janela (solid-meta) sem Archive Code no renderer');
