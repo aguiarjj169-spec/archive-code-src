@@ -250,9 +250,6 @@ ipcMain.handle('archive:save', async (event, value) => {
 // Downloads oficiais abertos pelo painel Rede: so estes hosts, nada de URL arbitraria do renderer.
 const EXTERNAL_HOSTS = new Set([
   'www.torproject.org', 'torproject.org',
-  'protonvpn.com', 'www.protonvpn.com',
-  'mullvad.net', 'www.mullvad.net',
-  'ivpn.net', 'www.ivpn.net',
   'one.one.one.one', 'www.cloudflare.com', 'cloudflare.com', 'developers.cloudflare.com'
 ]);
 

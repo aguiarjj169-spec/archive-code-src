@@ -2,10 +2,12 @@ const { initialize, resolvePaths, environment } = require('./paths.cjs');
 const createSettings = require('./agents-settings.cjs');
 const warpLib = require('./warp.cjs');
 const torLib = require('./tor.cjs');
+const vpnLib = require('./vpn.cjs');
 
 const proxyKeys = ['HTTP_PROXY', 'HTTPS_PROXY', 'http_proxy', 'https_proxy', 'ALL_PROXY', 'all_proxy'];
 let warpController = null;
 let torController = null;
+let vpnController = null;
 let configDir = '';
 let ipOptions = { ipMethod: 'warp', ipCommand: '', ipRestore: '', torPath: '', effort: 'auto' };
 
@@ -19,7 +21,8 @@ function readIpOptions() {
       ipCommand: saved.ipCommand,
       ipRestore: saved.ipRestore,
       torPath: saved.torPath,
-      effort: saved.effort
+      effort: saved.effort,
+      autoUpdate: saved.autoUpdate
     };
   } catch {}
   return ipOptions;
@@ -35,9 +38,16 @@ function tor() {
   return torController;
 }
 
+function vpn() {
+  if (!vpnController) vpnController = vpnLib.createVpnController({ warp: warp() });
+  return vpnController;
+}
+
 function active(options) {
   const method = (options && options.ipMethod) || readIpOptions().ipMethod;
-  return method === 'tor' ? tor() : warp();
+  if (method === 'tor') return tor();
+  if (method === 'auto') return vpn();
+  return warp();
 }
 
 function configure(profile, options = {}) {
@@ -45,6 +55,7 @@ function configure(profile, options = {}) {
   if (options.ipOptions) Object.assign(ipOptions, options.ipOptions);
   warpController = warpLib.createController({ profile, ipOptions: () => readIpOptions() });
   torController = torLib.createTorController({ profile, settings: () => readIpOptions() });
+  vpnController = vpnLib.createVpnController({ warp: warpController });
   return warpController;
 }
 

@@ -3,7 +3,7 @@ const path = require('node:path');
 const crypto = require('node:crypto');
 
 const DEFAULT_OPACITY = 0.72;
-const IP_METHODS = ['warp', 'tor', 'custom'];
+const IP_METHODS = ['auto', 'warp', 'tor', 'custom'];
 const EFFORTS = ['auto', 'low', 'medium', 'high', 'max'];
 const BACKGROUNDS = ['tropa', 'aurora', 'nebula', 'grid', 'mono', 'custom'];
 const LANGUAGES = ['pt', 'en', 'es'];
@@ -38,7 +38,8 @@ module.exports = function createSettings(profile) {
       instructionsRevision: hash(text),
       instructionsPath: instructionsFile,
       // Troca de IP: 'warp' usa o Cloudflare WARP; 'custom' executa um comando do operador.
-      ipMethod: IP_METHODS.includes(saved.ipMethod) ? saved.ipMethod : 'warp',
+      ipMethod: IP_METHODS.includes(saved.ipMethod) ? saved.ipMethod : 'auto',
+      autoUpdate: saved.autoUpdate !== false,
       ipCommand: command(saved.ipCommand),
       ipRestore: command(saved.ipRestore),
       torPath: typeof saved.torPath === 'string' ? saved.torPath.trim().slice(0, 1000) : '',
@@ -76,7 +77,8 @@ module.exports = function createSettings(profile) {
       wallpaper: value.wallpaper === undefined ? current.wallpaper : !!value.wallpaper,
       compact: value.compact === undefined ? current.compact : !!value.compact,
       instructionsEnabled: value.instructionsEnabled === undefined ? current.instructionsEnabled : !!value.instructionsEnabled,
-      ipMethod: value.ipMethod === undefined ? current.ipMethod : (IP_METHODS.includes(value.ipMethod) ? value.ipMethod : 'warp'),
+      ipMethod: value.ipMethod === undefined ? current.ipMethod : (IP_METHODS.includes(value.ipMethod) ? value.ipMethod : 'auto'),
+      autoUpdate: value.autoUpdate === undefined ? current.autoUpdate : !!value.autoUpdate,
       ipCommand: value.ipCommand === undefined ? current.ipCommand : command(value.ipCommand),
       ipRestore: value.ipRestore === undefined ? current.ipRestore : command(value.ipRestore),
       torPath: value.torPath === undefined ? current.torPath : (typeof value.torPath === 'string' ? value.torPath.trim().slice(0, 1000) : ''),

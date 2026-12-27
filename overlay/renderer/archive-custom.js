@@ -79,7 +79,6 @@
       b.dataset.active = active ? 'true' : 'false';
       b.title = active ? 'Jailbreak ativo: ' + active + ' · abrir biblioteca' : 'Biblioteca de jailbreaks do projeto e colar texto';
     });
-    document.querySelectorAll('.archive-effort').forEach(sel => { if (sel.value !== (value.effort || 'auto')) sel.value = value.effort || 'auto'; });
     syncNetPanel(value);
     const image = typeof value.wallpaperImage === 'string' ? value.wallpaperImage : '';
     if (image !== wallpaperFile) {
@@ -719,6 +718,13 @@
     }
   }
 
+  function friendlyNetMessage(state) {
+    const raw = String(state?.Message || '');
+    if (/Status update:\s*Connected/i.test(raw)) return 'WARP conectado';
+    if (/Status update:\s*Disconnected/i.test(raw) && state?.Mode === 'system') return 'Internet normal (sem WARP)';
+    return raw || 'Sem estado da rede';
+  }
+
   function netMethodLabel(state) {
     const method = state?.Method || settings?.ipMethod || 'warp';
     if (method === 'tor') return 'TOR';
@@ -742,8 +748,12 @@
       document.querySelectorAll('.archive-net-state').forEach(el => { el.textContent = netMethodLabel(state); });
       document.querySelectorAll('.archive-net-status').forEach(el => {
         const ip = state?.Address ? ' · IP ' + state.Address : '';
-        el.textContent = state.Busy ? 'Rotacionando…' : ((state.Message || 'Sem estado') + ip);
+        let text = state.Busy ? 'Rotacionando…' : friendlyNetMessage(state);
+        el.textContent = text + ip;
         el.dataset.state = state.Connected ? 'on' : state.Mode === 'system' ? 'system' : 'off';
+      });
+      document.querySelectorAll('.archive-net-detected').forEach(el => {
+        el.textContent = state?.Detected ? ('Detectado agora: ' + state.Detected + ' (' + (state.DetectedMethod || '') + ')') : '';
       });
       document.querySelectorAll('.archive-net-tor-state').forEach(el => {
         el.textContent = tor || state?.TorFound ? (state?.TorPath ? ('tor.exe: ' + state.TorPath) : '') : 'Tor não encontrado neste PC — baixe o Tor Browser ou escolha o tor.exe.';
@@ -759,21 +769,16 @@
   // A troca de IP nao fica mais na barra do compositor: um botao Rede no canto abre o painel
   // para escolher WARP, Tor, comando proprio ou internet normal, rotacionar na hora e ligar
   // a auto-rotacao no limite gratis. Downloads sao paginas oficiais (allowlist no main).
-  const NET_DOWNLOADS = [
-    ['Baixar Tor Browser', 'https://www.torproject.org/download/'],
-    ['Baixar Proton VPN', 'https://protonvpn.com/download'],
-    ['Baixar Mullvad', 'https://mullvad.net/en/download'],
-    ['Baixar IVPN', 'https://www.ivpn.net/en/download/'],
-    ['Baixar Cloudflare WARP', 'https://developers.cloudflare.com/warp-client/get-started/']
-  ];
+  const TOR_DOWNLOAD_URL = 'https://www.torproject.org/download/';
   const NET_METHOD_TEXT = {
+    auto: 'Detecta a VPN em uso no sistema (WARP, Mullvad, IVPN, Proton) e rotaciona pelo metodo dela. Sem VPN detectada, usa o WARP se instalado.',
     warp: 'Cloudflare WARP: cliente oficial, IP novo a cada reconexao. Precisa do WARP instalado.',
     tor: 'Rede Tor: usa o tor.exe do Tor Browser, rotaciona o circuito (NEWNYM) e confirma o IP de saida. Trocar para Tor com o app aberto pede reiniciar o Archive Code para o servico nascer com o proxy SOCKS.',
     custom: 'Comando proprio: o operador informa um comando que troca o IP na ferramenta dele e um de restauracao.'
   };
 
   function syncNetPanel(value) {
-    const method = value?.ipMethod || 'warp';
+    const method = value?.ipMethod || 'auto';
     document.querySelectorAll('input[name="archive-net-method"]').forEach(radio => { radio.checked = radio.value === method; });
     document.querySelectorAll('.archive-net-desc').forEach(el => { el.textContent = NET_METHOD_TEXT[method] || ''; });
     document.querySelectorAll('.archive-net-custom').forEach(el => { el.hidden = method !== 'custom'; });
@@ -841,15 +846,15 @@
     const root = document.createElement('div');
     root.className = 'archive-net';
     root.dataset.open = 'false';
-    const downloads = NET_DOWNLOADS.map(([label, url]) =>
-      `<button type="button" data-net-url="${url}" title="${url}">${label}</button>`).join('');
     root.innerHTML = `
       <div class="archive-net-panel" hidden role="dialog" aria-label="Troca de IP">
         <div class="archive-net-title">Trocar IP</div>
+        <label><input type="radio" name="archive-net-method" value="auto"> Detectar VPN automaticamente</label>
         <label><input type="radio" name="archive-net-method" value="warp"> Cloudflare WARP</label>
         <label><input type="radio" name="archive-net-method" value="tor"> Rede Tor</label>
         <label><input type="radio" name="archive-net-method" value="custom"> Comando próprio</label>
         <p class="archive-net-desc"></p>
+        <p class="archive-net-detected"></p>
         <div class="archive-net-actions">
           <button type="button" class="archive-rotate archive-primary">Rotacionar IP</button>
           <button type="button" class="archive-autowarp" aria-pressed="false" title="No limite grátis do chat: troca o IP pelo método escolhido e envia a continuação">Auto-rotação</button>
@@ -860,6 +865,7 @@
           <p class="archive-net-tor-state"></p>
           <div class="archive-net-downloads">
             <button type="button" class="archive-net-torchoose">Escolher tor.exe…</button>
+            <button type="button" data-net-url="${TOR_DOWNLOAD_URL}" title="${TOR_DOWNLOAD_URL}">Baixar Tor Browser</button>
           </div>
         </div>
         <div class="archive-net-custom" hidden>
@@ -867,8 +873,6 @@
           <label>Comando de restauração<input class="archive-net-restore" type="text" spellcheck="false" placeholder="ex.: meu-rotador.exe --restore"></label>
           <div class="archive-net-downloads"><button type="button" class="archive-net-savecmd">Salvar comando</button></div>
         </div>
-        <p class="archive-net-hint">Não tem o programa? Baixe o oficial:</p>
-        <div class="archive-net-downloads">${downloads}</div>
       </div>
       <button type="button" class="archive-net-pill" aria-expanded="false" aria-haspopup="true" title="Trocar IP: WARP, Tor ou comando próprio">
         <span class="archive-net-label">Rede</span><span class="archive-net-state">WARP</span>
@@ -1408,27 +1412,101 @@
     toolbarObservers.set(bar, observer);
   }
 
-  function openPreferences() {
-    document.querySelectorAll('.archive-modal').forEach(closeModal);
-    const dialog = document.createElement('dialog');
-    dialog.className = 'archive-modal archive-preferences';
-    dialog.innerHTML = `
-      <h2>Configurações</h2>
-      <nav class="archive-pref-tabs" aria-label="Seções de configurações">
-        <button type="button" data-page="appearance">Aparência</button>
-        <button type="button" data-page="extensions">Extensões</button>
-      </nav>
-      <div class="archive-pref-content"></div>
-      <footer><button type="button" class="archive-pref-close">Fechar</button></footer>`;
-    const content = dialog.querySelector('.archive-pref-content');
-    const tabs = [...dialog.querySelectorAll('[data-page]')];
-    function show(page) {
-      tabs.forEach(tab => tab.setAttribute('aria-pressed', String(tab.dataset.page === page)));
-      content.replaceChildren();
-      if (page === 'appearance') {
-        const label = document.createElement('label');
-        label.textContent = 'Tema';
+  // ---------------------------------------------------------------- Telas nativas de configuracao
+  // Nada de modal/botao proprio de Configuracoes: o Archive injeta as secoes dele dentro das
+  // telas nativas — Aparencia (tema + papel de parede + atualizacao) e Extensoes > Habilidades
+  // (lista completa de skills). A deteccao e por texto visivel do painel e roda no mount().
+  function visibleSettingsPanels() {
+    return [...document.querySelectorAll('.settings-panel, [data-component="settings-panel"]')]
+      .filter(panel => panel.getClientRects().length && !panel.hidden);
+  }
+
+  function settingsListFor(panel) {
+    return panel.querySelector('[data-component="settings-list"]') || panel.querySelector('.settings-list') || panel;
+  }
+
+  function nativeRow(title, desc) {
+    const row = document.createElement('div');
+    row.className = 'archive-native-row';
+    const head = document.createElement('div');
+    head.className = 'archive-native-row-head';
+    const name = document.createElement('div');
+    name.className = 'archive-native-row-title';
+    name.textContent = title;
+    const text = document.createElement('div');
+    text.className = 'archive-native-row-desc';
+    text.textContent = desc;
+    head.append(name, text);
+    row.append(head);
+    return row;
+  }
+
+  let updateProgressUnsub = null;
+  function wireUpdateSection(host) {
+    const status = host.querySelector('.archive-update-status');
+    const btnCheck = host.querySelector('.archive-update-check');
+    const btnInstall = host.querySelector('.archive-update-install');
+    const auto = host.querySelector('.archive-autoupdate');
+    if (!updateProgressUnsub && api.onUpdateProgress) {
+      updateProgressUnsub = api.onUpdateProgress(progress => {
+        if (progress?.phase === 'download' && progress.total > 0) {
+          status.textContent = 'Baixando atualização… ' + Math.round(progress.received / progress.total * 100) + '%';
+        } else if (progress?.phase === 'done') {
+          status.textContent = 'Download conferido (SHA-256 ok). Instalando…';
+        }
+      });
+    }
+    auto.checked = settings?.autoUpdate !== false;
+    auto.onchange = async () => {
+      try { apply(await api.save({ autoUpdate: auto.checked })); }
+      catch (error) { toast(error.message || String(error)); auto.checked = settings?.autoUpdate !== false; }
+    };
+    async function refresh() {
+      btnCheck.disabled = true;
+      status.textContent = 'Consultando o GitHub…';
+      try {
+        const info = await api.updateCheck();
+        status.textContent = info.message || '';
+        btnInstall.hidden = !(info && !info.upToDate && !info.disabled);
+        btnInstall.textContent = info.latestVersion ? ('Baixar e instalar v' + info.latestVersion) : 'Baixar e instalar';
+        return info;
+      } catch (error) {
+        status.textContent = 'Falha ao verificar: ' + (error?.message || String(error));
+        return null;
+      } finally { btnCheck.disabled = false; }
+    }
+    btnCheck.onclick = () => { refresh(); };
+    btnInstall.onclick = async () => {
+      btnInstall.disabled = true;
+      btnCheck.disabled = true;
+      try {
+        status.textContent = 'Baixando o instalador…';
+        const down = await api.updateDownload();
+        status.textContent = 'SHA-256 conferido (' + (down.sha256 || '').slice(0, 12) + '…). Instalando v' + (down.version || '') + ' — o app vai fechar e reabrir atualizado.';
+        await api.updateInstall();
+      } catch (error) {
+        status.textContent = 'Falha na atualização: ' + (error?.message || String(error));
+        btnInstall.disabled = false;
+        btnCheck.disabled = false;
+      }
+    };
+    refresh();
+  }
+
+  function mountNativeSettings() {
+    for (const panel of visibleSettingsPanels()) {
+      const text = panel.textContent || '';
+      const isAppearance = /Esquema de cores|Color scheme|Tema|Theme/.test(text) && /Personalize/.test(text);
+      const isSkills = /Disponível para todos os projetos|Available to all projects|Como adicionar habilidades|Add skills/.test(text);
+      const list = settingsListFor(panel);
+      if (!list || !list.isConnected) continue;
+      if (isAppearance && !list.querySelector('.archive-native-appearance')) {
+        const host = document.createElement('div');
+        host.className = 'archive-native-inject archive-native-appearance';
+        const themeRow = nativeRow('Tema do Archive', 'Paleta propria do Archive Code sobre o tema nativo (Padrão, Aurora, Nebulosa, Grade, Monocromático).');
         const select = document.createElement('select');
+        select.className = 'archive-native-select';
+        select.setAttribute('aria-label', 'Tema do Archive');
         for (const [id, name] of [['tropa', 'Padrão'], ['aurora', 'Aurora'], ['nebula', 'Nebulosa'], ['grid', 'Grade'], ['mono', 'Monocromático']]) {
           const option = document.createElement('option');
           option.value = id;
@@ -1442,75 +1520,83 @@
           catch (error) { select.value = settings?.background || 'tropa'; toast(error.message || String(error)); }
           finally { select.disabled = false; }
         };
-        label.append(select);
-        content.append(label);
-        openWallpaperModal(content);
-        const sliderRow = (text, key, min, max, step) => {
-          const row = document.createElement('label');
-          row.textContent = text;
+        themeRow.append(select);
+        const wpRow = nativeRow('Papel de parede', 'Foto do seu PC como fundo de todo o app, ou a arte padrão / sem fundo.');
+        const wpHost = document.createElement('div');
+        wpHost.className = 'archive-native-wphost';
+        wpRow.append(wpHost);
+        const sliderRow = (title, desc, key, min, max, step) => {
+          const row = nativeRow(title, desc);
           const input = document.createElement('input');
           input.type = 'range';
           input.min = String(min); input.max = String(max); input.step = String(step);
           input.value = String(settings?.[key] ?? (key === 'opacity' ? 0.72 : 0));
+          input.className = 'archive-native-range';
           const out = document.createElement('output');
-          out.textContent = key === 'opacity' ? Math.round(Number(input.value) * 100) + '%' : input.value + ' px';
-          input.oninput = () => {
-            out.textContent = key === 'opacity' ? Math.round(Number(input.value) * 100) + '%' : input.value + ' px';
-            const value = { [key]: Number(input.value) };
-            apply({ ...(settings || {}), ...value });
-          };
+          out.className = 'archive-native-range-out';
+          const show = () => { out.textContent = key === 'opacity' ? Math.round(Number(input.value) * 100) + '%' : input.value + ' px'; };
+          show();
+          input.oninput = () => { show(); apply({ ...(settings || {}), [key]: Number(input.value) }); };
           input.onchange = async () => {
             input.disabled = true;
             try { apply(await api.save({ [key]: Number(input.value) })); }
             catch (error) { toast(error.message || String(error)); }
             finally { input.disabled = false; }
           };
-          row.append(input, out);
+          const wrap = document.createElement('div');
+          wrap.className = 'archive-native-range-wrap';
+          wrap.append(input, out);
+          row.append(wrap);
           return row;
         };
-        content.append(sliderRow('Opacidade do fundo', 'opacity', 0.05, 1, 0.01), sliderRow('Desfoque do fundo', 'blur', 0, 16, 1));
-      } else {
-        const nav = document.createElement('div');
-        nav.className = 'archive-pref-subtabs';
-        const panel = document.createElement('div');
-        for (const [name, action] of [['MCP', () => { panel.textContent = 'Servidor MCP único archive-skills (51 ferramentas: skills, memória, computer-use, visão de tela e pacote SKW por proxy). Registrado em opencode.json do perfil e sincronizado em .opencode do projeto aberto — não há segundo MCP.'; }], ['Plugins', () => { panel.textContent = 'Plugin archive-agents-control em ~/.config/archive/plugins: filtra as instruções do Archive Code quando elas estão desligadas nas preferências. Plugins próprios do projeto ficam em .opencode/plugins.'; }], ['Habilidades', () => { panel.replaceChildren(); openSkillsModal(panel); }]]) {
-          const button = document.createElement('button');
-          button.type = 'button';
-          button.textContent = name;
-          button.onclick = () => {
-            nav.querySelectorAll('button').forEach(item => item.setAttribute('aria-pressed', String(item === button)));
-            action();
-          };
-          nav.append(button);
-        }
-        content.append(nav, panel);
-        nav.lastElementChild.click();
+        const updateRow = nativeRow('Atualização', 'Compara com o ultimo release no GitHub, baixa o instalador, confere o SHA-256 e instala por cima.');
+        const updateHost = document.createElement('div');
+        updateHost.className = 'archive-native-update';
+        updateHost.innerHTML = `
+          <p class="archive-update-status" role="status">Versão atual carregando…</p>
+          <label class="archive-autoupdate-label"><input type="checkbox" class="archive-autoupdate"> Verificar automaticamente ao abrir</label>
+          <div class="archive-native-actions">
+            <button type="button" class="archive-update-check">Verificar agora</button>
+            <button type="button" class="archive-update-install" hidden>Baixar e instalar</button>
+          </div>`;
+        updateRow.append(updateHost);
+        host.append(themeRow, wpRow, sliderRow('Opacidade do fundo', 'Quanto a foto de fundo aparece atras da interface.', 'opacity', 0.05, 1, 0.01), sliderRow('Desfoque do fundo', 'Desfoque aplicado somente na foto de fundo (padrao 0).', 'blur', 0, 16, 1), updateRow);
+        list.append(host);
+        openWallpaperModal(wpHost);
+        wireUpdateSection(host);
+      }
+      if (isSkills && !list.querySelector('.archive-native-skills')) {
+        const host = document.createElement('div');
+        host.className = 'archive-native-inject archive-native-skills';
+        const row = nativeRow('Habilidades do Archive Code', 'Biblioteca completa da instalacao (alem das nativas acima): filtre, abra o SKILL.md ou a pasta.');
+        const skillsHost = document.createElement('div');
+        row.append(skillsHost);
+        host.append(row);
+        list.append(host);
+        openSkillsModal(skillsHost);
       }
     }
-    tabs.forEach(tab => { tab.onclick = () => show(tab.dataset.page); });
-    dialog.querySelector('.archive-pref-close').onclick = () => closeModal(dialog);
-    dialog.addEventListener('cancel', e => { e.preventDefault(); closeModal(dialog); });
-    document.body.append(dialog);
-    dialog.showModal();
-    show('appearance');
+  }
+
+  let startupUpdateChecked = false;
+  function checkUpdateOnStartup() {
+    if (startupUpdateChecked || !api.updateCheck || settings?.autoUpdate === false) return;
+    startupUpdateChecked = true;
+    api.updateCheck()
+      .then(info => {
+        if (info && !info.upToDate && !info.disabled) {
+          toast('Atualização disponível: v' + info.latestVersion + '. Abra Preferências → Aparência → Atualização para instalar.', 14000);
+        }
+      })
+      .catch(() => {});
   }
 
   function wire(bar) {
-    bar.querySelectorAll('.archive-effort').forEach(sel => {
-      if (settings) sel.value = settings.effort || 'auto';
-      sel.onchange = async () => {
-        sel.disabled = true;
-        try {
-          apply(await api.save({ effort: sel.value }));
-          toast(sel.value === 'auto' ? 'Esforço: automático (variante nativa do modelo).' : 'Esforço do master: ' + sel.options[sel.selectedIndex].textContent + '. Vale nas próximas mensagens.');
-        } catch (error) { toast(error.message || String(error)); if (settings) sel.value = settings.effort || 'auto'; }
-        finally { sel.disabled = false; }
-      };
-    });
+    // Sem botao de Configuracoes proprio nem Esforco duplicado: configuracoes vivem nas
+    // telas nativas do app (injecao abaixo) e o chat ja tem o seletor nativo de variante.
     bar.querySelectorAll('.archive-jailbreak').forEach(b => { b.onclick = e => createJailbreak(e.currentTarget); });
     bar.querySelectorAll('.archive-improve').forEach(b => { b.onclick = e => improve(bar, e.currentTarget); });
     bar.querySelectorAll('.archive-jailbreak-lib').forEach(b => { b.onclick = () => openJailbreakModal(); });
-    bar.querySelectorAll('.archive-preferences-button').forEach(b => { b.onclick = openPreferences; });
     bar.querySelectorAll('.archive-undo').forEach(b => {
       b.onclick = () => {
         const editor = editorFor(bar);
@@ -1538,6 +1624,7 @@
   function mount() {
     mountWordmark();
     mountNet();
+    mountNativeSettings();
     refreshToolbarDensity();
     for (const composer of document.querySelectorAll('[data-component="composer"]')) {
       if (composer.querySelector('.archive-tools')) continue;
@@ -1549,16 +1636,11 @@
         <span class="archive-mark" title="Archive Code"><span class="archive-logo archive-logo-sm">A</span><span class="archive-brand-text">ARCHIVE</span></span>
         <span class="archive-proxy" title="Estado da rede (WARP/Tor)">…</span>
         <span class="archive-tools-sep" aria-hidden="true"></span>
-        <label class="archive-effort-label" title="Esforço do agente master: Auto usa a variante nativa do modelo; Baixo/Médio/Alto/Máx grava o variant no master e recarrega o serviço">Esforço
-          <select class="archive-effort" aria-label="Esforço do modelo">
-            <option value="auto">Auto</option><option value="low">Baixo</option><option value="medium">Médio</option><option value="high">Alto</option><option value="max">Máx</option>
-          </select>
-        </label>
         <button type="button" class="archive-jailbreak" title="Cria uma conversa nova com a skill jailbreak-creator-v12 e começa pela entrevista">Criar Jailbreak</button>
         <button type="button" class="archive-improve" title="Reescreve o prompt do compositor: usa o modelo conectado e cai para organização local se a IA falhar">✦ Melhorar</button>
         <button type="button" class="archive-undo" hidden title="Restaurar o texto original">Desfazer</button>
         <button type="button" class="archive-jailbreak-lib" data-active="false" title="Biblioteca de jailbreaks do projeto e colar texto">Jailbreak</button>
-        <button type="button" class="archive-preferences-button" title="Abrir configurações">Configurações</button>`;
+`;
       composer.prepend(bar);
       observeToolbar(bar);
       wire(bar);
@@ -1593,7 +1675,7 @@
   }).observe(document.body, { childList: true, subtree: true, characterData: true });
 
   mount();
-  api.get().then(value => { apply(value); }).catch(error => toast(error.message || String(error)));
+  api.get().then(value => { apply(value); checkUpdateOnStartup(); }).catch(error => toast(error.message || String(error)));
   api.autoWarpGet?.().then(value => { applyAutoWarp(!!value?.enabled); if (autoWarpEnabled) scheduleAutoWarpCheck(800); }).catch(() => {});
   setInterval(warpStatus, 15000);
   setInterval(checkAutoWarp, 5000);

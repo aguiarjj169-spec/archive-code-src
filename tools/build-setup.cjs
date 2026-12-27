@@ -302,6 +302,18 @@ async function main() {
     }
     for (const rel of blocked) fs.rmSync(path.join(stage, rel), { force: true });
     if (blocked.length) log('removido do payload (bloqueado pelo antivirus):', blocked.length, 'arquivo(s) em runtime/defaults/skills:', blocked.join(', '));
+    // Proativo (v2.13.0): payloader trees e playbooks xss/rce saem do payload mesmo quando
+    // o host le o arquivo — em outra maquina o Defender marcaria o instalador por eles.
+    const avBlockedRe = /(^|[\\/])references[\\/]payloader([\\/]|$)|[\\/]playbooks[\\/]xss\.md$|[\\/]playbooks[\\/]rce\.md$|sql-nosql[^\\/]*\.md$/i;
+    const skillsStage = path.join(stage, 'runtime', 'defaults', 'skills');
+    let proactive = 0;
+    if (fs.existsSync(skillsStage)) {
+      for (const file of walk(skillsStage)) {
+        const rel = path.relative(skillsStage, file);
+        if (avBlockedRe.test(rel)) { try { fs.rmSync(file, { force: true }); proactive++; } catch {} }
+      }
+      if (proactive) log('removido do payload (regra AV proativa):', proactive, 'arquivo(s) de payloader/playbooks');
+    }
 
     // ---------- 3. Higiene do payload ----------
     const removeList = [
@@ -364,7 +376,7 @@ async function main() {
     const stageFiles = walk(stage).map(f => path.relative(stage, f).replace(/\\/g, '/'));
     const missing = stageFiles.filter(rel => !entrySet.has(rel));
     if (missing.length) fail('zip sem ' + missing.length + ' arquivos do stage, ex.: ' + missing.slice(0, 3).join(', '));
-    for (const must of ['electron/ArchiveCode.exe', 'runtime/node.exe', 'runtime/warp.cjs', 'runtime/tor.cjs', 'runtime/network.cjs', 'runtime/screen-stream.cjs', 'shortcuts/ArchiveCode.vbs', 'uninstall.exe', 'LICENSE', 'README.md']) {
+    for (const must of ['electron/ArchiveCode.exe', 'runtime/node.exe', 'runtime/warp.cjs', 'runtime/tor.cjs', 'runtime/vpn.cjs', 'runtime/network.cjs', 'runtime/screen-stream.cjs', 'shortcuts/ArchiveCode.vbs', 'uninstall.exe', 'LICENSE', 'README.md']) {
       if (!entrySet.has(must)) fail('zip sem entrada obrigatoria: ' + must);
     }
     const badEntry = entries.find(e => /(^|\/)debug\.log$|skw-cracker\/data\/|warp-burned\.json/.test(e));

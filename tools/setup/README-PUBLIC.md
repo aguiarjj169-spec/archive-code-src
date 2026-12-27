@@ -1,4 +1,4 @@
-# Archive Code 2.12.0
+# Archive Code 2.13.0
 
 Archive Code é o OpenCode 2.5.2 (Electron + CLI) com marca própria e alguns extras: troca de IP (Cloudflare WARP, rede Tor e comando próprio) com auto-rotação no limite grátis, ditado por voz offline, computer-use com visão da tela, agentes automáticos com skills, jailbreaks e a barra clássica da UI 2.5.4 no compositor. O motor é o OpenCode (MIT, `LICENSE`); o resto é este build. Nada aqui é oficial do OpenCode nem da Cloudflare.
 
@@ -26,17 +26,18 @@ Precisa de Windows 10/11 x64 e uns 1,2 GB livres.
 
 ## O que tem aqui dentro
 
-- **Barra única no compositor** (UI 2.5.4): seletor de persona/agente visível (`master` é o padrão), seletor de Esforço (Auto/Baixo/Médio/Alto/Máx), `Criar Jailbreak`, `Melhorar`, `Desfazer`, `Jailbreak` e `Configurações`; botão de microfone ao lado de Enviar; wordmark `ARCHIVE CODE` na tela inicial; sem hub OLED, sem Configurações nativas do OpenCode e sem indicador de uso de tokens/custo no cabeçalho.
-- **Configurações do Archive Code**: Aparência (tema, imagem de fundo do seu PC, opacidade e desfoque) e Extensões (MCP, Plugins e Habilidades/skills). Fundo e skills não têm botão na barra.
-- **Rede (botão flutuante no canto da tela):** escolha o método de troca de IP — Cloudflare WARP, Rede Tor (usa o `tor.exe` do Tor Browser, rotaciona o circuito e confirma o IP novo; baixe o Tor Browser pelo botão no painel) ou comando próprio —, gire o IP na hora, ligue a auto-rotação no limite grátis ou volte para a internet normal. O painel também abre o download oficial de Proton VPN, Mullvad e IVPN.
-- **MCP único `archive-skills`** com 51 ferramentas: 33 nativas + 18 do CRACKER SKW v3 com prefixo `skw_` (`skw_crackear` é a porta de entrada). A biblioteca traz **2.406 skills** (11.820 arquivos, 117 MB) com índice em `runtime/defaults/skills-index.json` gerado no build. As skills padrão ficam só na instalação: a inicialização e o sync do projeto removem cópias integrais antigas de `~/.config/archive/skills` e `<projeto>/.opencode/skills`, mantendo skills próprias ou editadas, e o CLI não injeta mais as 2.406 skills no system prompt.
+- **Barra única no compositor** (UI 2.5.4): seletor de persona/agente e seletor de variante/esforço **nativos** visíveis (`master` é o padrão), `Criar Jailbreak`, `Melhorar`, `Desfazer` e `Jailbreak`; botão de microfone ao lado de Enviar; wordmark `ARCHIVE CODE` na tela inicial; sem hub OLED e sem indicador de uso de tokens/custo no cabeçalho.
+- **Configurações dentro das telas nativas**: Preferências → Aparência ganha tema (paleta do Archive), papel de parede (foto do seu PC, opacidade e desfoque) e a seção Atualização; Extensões → Habilidades ganha a biblioteca completa de skills do Archive. Sem botão/modal próprio de configurações e sem desfoque sobre o fundo.
+- **Rede (botão flutuante no canto da tela):** **detecção automática de VPN** — o painel identifica a VPN em uso (WARP, Mullvad, IVPN, Proton) e Rotacionar IP usa o método dela; também Cloudflare WARP direto, Rede Tor (usa o `tor.exe` do Tor Browser, rotaciona o circuito e confirma o IP novo) ou comando próprio, com auto-rotação no limite grátis e volta à internet normal.
+- **Auto-update**: Preferências → Aparência → Atualização verifica o último release no GitHub, baixa o instalador com progresso, confere o SHA-256 e instala por cima (com aviso ao abrir quando há versão nova).
+- **MCP único `archive-skills`** com 51 ferramentas: 33 nativas + 18 do CRACKER SKW v3 com prefixo `skw_` (`skw_crackear` é a porta de entrada). A biblioteca traz **2.597 skills** com índice em `runtime/defaults/skills-index.json` gerado no build. As skills padrão ficam só na instalação: a inicialização e o sync do projeto removem cópias integrais antigas de `~/.config/archive/skills` e `<projeto>/.opencode/skills`, mantendo skills próprias ou editadas, e o CLI não injeta todas as skills no system prompt.
 - **20 agentes** em `runtime/defaults/agents`: `master` (persona padrão) e mais 19 agentes de etapa no seletor do compositor — escolhíveis à mão e ainda acionados pela própria IA como subagentes (analisador, treze do fluxo de vídeo, cinco gerais), todos passando pelo roteador de skills.
 - **Provedores**: modal "Adicionar provedor customizado" (nome, URL, chave, modelo, detectar modelos e salvar). Sem catálogo de APIs grátis nem cadastro de chaves na nuvem.
 - **Ditado offline** com um modelo só, `ggml-large-v3-turbo-q5_0.bin`; PCM mono 16 kHz, transcrição pelo `whisper.cpp` local e envio no Enviar durante a gravação. O áudio não sai do PC.
-- **Troca de IP**: WARP (reconectar, rotate-keys e endpoints MASQUE), Tor (tor.exe do Tor Browser via NEWNYM, IP confirmado pela sonda oficial do Tor) ou comando próprio do operador; auto-rotação no limite grátis com continuação automática. Estado em `%USERPROFILE%\.config\archive\archive-auto-warp.json`. Nenhum driver de kernel próprio é instalado — o driver do WARP é o da Cloudflare.
+- **Troca de IP**: detecção automática da VPN em uso (WARP, Mullvad, IVPN, Proton) com rotação pelo método dela, WARP direto (reconectar, rotate-keys e endpoints MASQUE), Tor (tor.exe do Tor Browser via NEWNYM, IP confirmado pela sonda oficial do Tor) ou comando próprio do operador; auto-rotação no limite grátis com continuação automática. Estado em `%USERPROFILE%\.config\archive\archive-auto-warp.json`. Nenhum driver de kernel próprio é instalado — o driver do WARP é o da Cloudflare.
 - **Computer-use** (mouse, teclado, janelas, OCR, UI Automation, stream de tela) e **jailbreaks** em `jailbreaks\` do projeto, com `CARCARA_JB_DeepSeek-V4.1-Flash-1214.txt` e `spiker.txt` nos padrões.
 - Instalação nova começa sem provedor e sem projeto padrão; você conecta o que quiser.
-- **Atualizações manuais**: o app não consulta o GitHub nem baixa instalador (`disabled: true`); instale o `ArchiveCode-Setup.exe` novo por cima.
+- **Atualizações**: pelo app em Preferências → Aparência → Atualização (baixa do GitHub, confere SHA-256 e instala), ou rodando o `ArchiveCode-Setup.exe` novo por cima.
 
 
 ## Pastas

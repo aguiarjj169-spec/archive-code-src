@@ -27,6 +27,10 @@ const archiveApi={
   detectModels:value=>e.ipcRenderer.invoke('archive:detect-models',value),
   saveProvider:value=>e.ipcRenderer.invoke('archive:save-provider',value),
   update:()=>e.ipcRenderer.invoke('archive:update-check-install'),
+  updateCheck:()=>e.ipcRenderer.invoke('archive:update-check'),
+  updateDownload:()=>e.ipcRenderer.invoke('archive:update-download'),
+  updateInstall:()=>e.ipcRenderer.invoke('archive:update-install'),
+  onUpdateProgress:callback=>{const listener=(_event,value)=>callback(value);e.ipcRenderer.on('archive:update-progress',listener);return()=>e.ipcRenderer.removeListener('archive:update-progress',listener)},
   appVersion:()=>e.ipcRenderer.invoke('archive:app-version')
 };
 e.contextBridge.exposeInMainWorld('archive',archiveApi);

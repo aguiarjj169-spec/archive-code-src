@@ -4,7 +4,7 @@ const os = require('node:os');
 const crypto = require('node:crypto');
 const jailbreaks = require('./jailbreaks.cjs');
 
-const VERSION = '2.12.0';
+const VERSION = '2.13.0';
 // Agentes de etapa do produto: selecionaveis no compositor (mode all) e ainda delegaveis
 // pelo master como subagentes. O master continua o default_agent.
 const STAGE_AGENTS = ['analisador', 'roteirista', 'pesquisador', 'diretor-criativo', 'storyboard', 'prompt-visual', 'gerador-imagens', 'animador', 'locutor', 'trilha-sonora', 'editor-video', 'legendas', 'renderizador', 'publicador', 'programador', 'designer-ui', 'redator', 'revisor', 'seguranca-re'];
@@ -228,14 +228,14 @@ function initialize(paths) {
   const defaults = path.join(paths.install, 'runtime', 'defaults');
   const agentsTarget = path.join(paths.config, 'AGENTS.md');
   const agentsDefault = path.join(defaults, 'AGENTS.md');
-  // Boots antigos migram uma vez para o boot v7: MCP unico archive-skills, seletor de
+  // Boots antigos migram uma vez para o boot v8: MCP unico archive-skills, seletor de
   // persona visivel com master como padrao (agentes de etapa tambem delegaveis),
   // orquestracao em chats paralelos com revisao cruzada, skills obrigatorias para todos
-  // os agentes e Configuracoes do overlay como unica configuracao. O bloco de jailbreak
-  // ativo e preservado.
+  // os agentes e configuracoes do Archive dentro das telas nativas do app. O bloco de
+  // jailbreak ativo e preservado.
   let agentsText = '';
   if (fs.existsSync(agentsTarget)) { try { agentsText = fs.readFileSync(agentsTarget, 'utf8'); } catch {} }
-  const oldBoot = !!agentsText && !agentsText.includes('ARCHIVE-BOOT:7');
+  const oldBoot = !!agentsText && !agentsText.includes('ARCHIVE-BOOT:8');
   if (!agentsText || oldBoot) {
     let next = fs.existsSync(agentsDefault) ? fs.readFileSync(agentsDefault, 'utf8') : '';
     if (oldBoot) {

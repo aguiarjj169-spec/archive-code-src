@@ -667,21 +667,6 @@ html[data-archive-palette="mono"] { --archive-glass-solid: rgba(24, 24, 24, .96)
 /* ---------- Seletor de esforco (barra) e visibilidade dos controles do compositor ----------
    O seletor de agente (persona) e o de variante/esforco nativos ficam visiveis: nenhuma
    regra do overlay esconde botoes de composer-controls. */
-.archive-tools .archive-effort-label {
-  display: inline-flex; align-items: center; gap: 5px;
-  color: var(--archive-muted);
-  font: 550 10.5px/1.3 ui-sans-serif, system-ui, "Segoe UI", sans-serif;
-  letter-spacing: .02em;
-  white-space: nowrap; flex: none; cursor: pointer;
-}
-.archive-tools .archive-effort {
-  background: rgba(7, 9, 13, .62); color: var(--archive-ink);
-  border: 1px solid var(--archive-line); border-radius: 8px;
-  padding: 4px 6px; font: 550 11px/1.3 ui-sans-serif, system-ui, "Segoe UI", sans-serif;
-  cursor: pointer;
-}
-.archive-tools .archive-effort:focus-visible { outline: 2px solid rgba(230, 238, 248, .65); outline-offset: 2px; }
-
 /* ---------- Rede: widget flutuante de troca de IP (canto inferior direito) ---------- */
 .archive-net {
   position: fixed; right: 14px; bottom: 104px; z-index: 2147482000;
@@ -765,6 +750,65 @@ html[data-archive-palette="mono"] { --archive-glass-solid: rgba(24, 24, 24, .96)
 @media (prefers-reduced-motion: reduce) {
   .archive-net-panel, .archive-net-pill, .archive-net-panel button { animation: none !important; transition: none !important; }
 }
+
+/* ---------- Sem blur em nenhuma camada (tirado o desfoque que cobria o fundo) ---------- */
+.settings, .settings-panel, dialog, [data-component^="settings"], [data-component="dialog-stack"] {
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+.settings-panel { background: rgba(9, 12, 18, .84) !important; }
+.archive-net-panel { background: #0c1017 !important; }
+.archive-net-desc, .archive-net-detected { color: var(--archive-muted); font: 11.5px/1.55 ui-sans-serif, system-ui, "Segoe UI", sans-serif; margin: 4px 0 10px; }
+.archive-net-detected { color: var(--archive-accent-2); margin-top: 0; min-height: 1.2em; }
+
+/* ---------- Secoes do Archive dentro das telas nativas (Aparencia/Habilidades) ---------- */
+.archive-native-inject {
+  border-top: 1px solid var(--archive-line);
+  margin-top: 14px; padding-top: 6px;
+  font-family: ui-sans-serif, system-ui, "Segoe UI", sans-serif;
+  color: var(--archive-ink);
+}
+.archive-native-row {
+  display: flex; align-items: flex-start; justify-content: space-between; gap: 18px;
+  padding: 12px 2px;
+  border-bottom: 1px solid rgba(255, 255, 255, .07);
+}
+.archive-native-row-head { min-width: 0; flex: 1 1 auto; }
+.archive-native-row-title { font: 600 13px/1.4 ui-sans-serif, system-ui, "Segoe UI", sans-serif; color: #ffffff; }
+.archive-native-row-desc { font: 12px/1.5 ui-sans-serif, system-ui, "Segoe UI", sans-serif; color: var(--archive-muted); margin-top: 2px; }
+.archive-native-select {
+  flex: none; background: rgba(7, 9, 13, .72); color: var(--archive-ink);
+  border: 1px solid var(--archive-line-strong); border-radius: 9px;
+  padding: 7px 10px; font: 550 12px/1.4 ui-sans-serif, system-ui, "Segoe UI", sans-serif;
+  cursor: pointer;
+}
+.archive-native-select:focus-visible { outline: 2px solid rgba(230, 238, 248, .65); outline-offset: 2px; }
+.archive-native-wphost { flex: 1 1 320px; min-width: 0; }
+.archive-native-range-wrap { display: flex; align-items: center; gap: 10px; flex: none; }
+.archive-native-range { width: 160px; accent-color: #dbe6f2; cursor: pointer; }
+.archive-native-range-out { font: 600 11px/1 ui-monospace, Consolas, monospace; color: var(--archive-accent-2); min-width: 34px; }
+.archive-native-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+.archive-native-inject button {
+  color: var(--archive-ink); background: var(--archive-glass-btn);
+  border: 1px solid var(--archive-line); border-radius: 9px; padding: 7px 12px;
+  font: 550 12px/1.35 ui-sans-serif, system-ui, "Segoe UI", sans-serif; cursor: pointer; white-space: nowrap;
+  transition: background-color var(--archive-motion-fast) ease, border-color var(--archive-motion-fast) ease, transform var(--archive-motion-fast) var(--archive-ease);
+}
+.archive-native-inject button:hover { background: var(--archive-glass-btn-hover); border-color: var(--archive-line-strong); }
+.archive-native-inject button:active { transform: translateY(1px); }
+.archive-native-inject button:disabled { opacity: .55; cursor: wait; }
+.archive-native-inject button:focus-visible { outline: 2px solid rgba(230, 238, 248, .65); outline-offset: 2px; }
+.archive-native-update { flex: 1 1 300px; min-width: 0; }
+.archive-update-status { color: var(--archive-muted); font: 12px/1.55 ui-sans-serif, system-ui, "Segoe UI", sans-serif; margin: 0 0 8px; min-height: 1.3em; }
+.archive-autoupdate-label { display: flex; align-items: center; gap: 8px; font: 550 12px/1.5 ui-sans-serif, system-ui, "Segoe UI", sans-serif; color: var(--archive-ink); cursor: pointer; }
+.archive-autoupdate-label input { accent-color: #dbe6f2; width: 15px; height: 15px; margin: 0; }
+.archive-native-inject .archive-modal {
+  position: static; display: block; width: auto; max-width: none; max-height: none;
+  margin: 0 !important; padding: 0 !important; border: 0 !important; background: transparent !important;
+  box-shadow: none; overflow: visible;
+}
+.archive-native-inject .archive-modal > h2 { display: none; }
+.archive-native-inject .archive-modal > p:first-of-type { display: none; }
 
 @media (prefers-reduced-motion: reduce) {
   dialog.archive-modal[open], .archive-tools button, .archive-modal button,
