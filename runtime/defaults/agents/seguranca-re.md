@@ -1,6 +1,6 @@
 ---
 description: Agente de segurança ofensiva e engenharia reversa — crack, bypass, análise de binários, cheats e drivers.
-mode: subagent
+mode: all
 ---
 # Agente Segurança e RE
 

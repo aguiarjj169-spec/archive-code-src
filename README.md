@@ -1,10 +1,10 @@
 # Archive Code
 
-Archive Code é o OpenCode 2.5.2 (Electron + CLI) com marca própria e algumas coisas que o OpenCode não tem: Auto WARP, ditado por voz offline, computer-use com visão da tela, agentes automáticos com skills, jailbreaks e a barra clássica da UI 2.5.4 no compositor. O motor continua sendo o OpenCode (MIT, `LICENSE`); o resto é este repositório. Nada aqui é oficial do OpenCode nem da Cloudflare.
+Archive Code é o OpenCode 2.5.2 (Electron + CLI) com marca própria e algumas coisas que o OpenCode não tem: troca de IP com Cloudflare WARP, rede Tor e comando próprio (auto-rotação no limite grátis), ditado por voz offline, computer-use com visão da tela, agentes automáticos com skills, jailbreaks e a barra clássica da UI 2.5.4 no compositor. O motor continua sendo o OpenCode (MIT, `LICENSE`); o resto é este repositório. Nada aqui é oficial do OpenCode nem da Cloudflare.
 
 ## Instalar no Windows
 
-Baixe o `ArchiveCode-Setup.exe` no [release v2.11.2](https://github.com/aguiarjj169-spec/archive-code/releases/tag/v2.11.2) (uns 900 MB, com o payload embutido) e dê duplo clique. Se o SmartScreen reclamar — o exe não tem assinatura digital — clique em **Mais informações** e depois **Executar assim mesmo**.
+Baixe o `ArchiveCode-Setup.exe` no [release v2.12.0](https://github.com/aguiarjj169-spec/archive-code/releases/tag/v2.12.0) (uns 900 MB, com o payload embutido) e dê duplo clique. Se o SmartScreen reclamar — o exe não tem assinatura digital — clique em **Mais informações** e depois **Executar assim mesmo**. Veja "Assinatura e falsos positivos" abaixo.
 
 O instalador extrai tudo em `%LOCALAPPDATA%\Programs\ArchiveOpencode`, cria os atalhos `Archive Code.lnk` na Área de Trabalho e no Menu Iniciar, registra o app em Aplicativos instalados e confere o Cloudflare WARP: se estiver faltando, baixa o MSI oficial e pede UAC só para instalar em silêncio. Se tiver um Archive Code aberto na pasta de destino, ele fecha as instâncias antes de sobrescrever.
 
@@ -28,15 +28,36 @@ Opções de linha de comando, se precisar:
 
 ## O que tem dentro
 
-A interface é a da barra única do Archive Code 2.5.4 no compositor — sem o hub OLED, sem a tela nativa de Preferências e sem o indicador de uso de tokens/custo no cabeçalho. A barra traz `WarpRotate`, `Internet normal`, `Auto WARP`, `Criar Jailbreak`, `Melhorar`, `Desfazer` e `Jailbreak` (biblioteca do projeto); o microfone fica ao lado de Enviar; o wordmark `ARCHIVE CODE` aparece na tela inicial. As Configurações de provedor ficam no modal "Adicionar provedor customizado" (nome, URL, chave e modelo; `Detectar modelos` e `Salvar`).
+A interface é a da barra única do Archive Code 2.5.4 no compositor — sem o hub OLED, sem a tela nativa de Preferências e sem o indicador de uso de tokens/custo no cabeçalho. A barra traz o seletor de Esforço (Auto/Baixo/Médio/Alto/Máx), `Criar Jailbreak`, `Melhorar`, `Desfazer`, `Jailbreak` (biblioteca do projeto) e `Configurações`; o microfone fica ao lado de Enviar; o wordmark `ARCHIVE CODE` aparece na tela inicial. O seletor de agente (persona) e o de variante nativos ficam visíveis. As Configurações de provedor ficam no modal "Adicionar provedor customizado" (nome, URL, chave e modelo; `Detectar modelos` e `Salvar`).
 
-O motor de runtime é o da linha 2.11.x. São **20 agentes** em `runtime/defaults/agents`, mas o seletor do compositor mostra só `master`. Os outros 19 são subagentes que a própria IA aciona quando a etapa pede: `analisador`, treze do fluxo de vídeo (roteirista, pesquisador, diretor-criativo, storyboard, prompt-visual, gerador-imagens, animador, locutor, trilha-sonora, editor-video, legendas, renderizador, publicador) e cinco gerais (programador, designer-ui, redator, revisor, seguranca-re). Todo agente e subagente é obrigado a passar pelo roteador de skills e carregar as skills da tarefa.
+**Configurações** (botão na barra) abre o modal do Archive Code: **Aparência** com Tema (paleta), imagem de fundo escolhida do PC (PNG/JPG/WEBP/GIF/BMP/AVIF, até 30 MB), fundo padrão, sem fundo, opacidade e desfoque; **Extensões** com MCP (servidor único `archive-skills`), Plugins e **Habilidades** (as skills: busca, abrir `SKILL.md` e pasta). Fundo e Skills não têm botão próprio na barra.
+
+O motor de runtime é o da linha 2.12.x. São **20 agentes** em `runtime/defaults/agents`: o seletor do compositor lista `master` (persona padrão) e os outros 19 agentes de etapa (`analisador`, treze do fluxo de vídeo — roteirista, pesquisador, diretor-criativo, storyboard, prompt-visual, gerador-imagens, animador, locutor, trilha-sonora, editor-video, legendas, renderizador, publicador — e cinco gerais: programador, designer-ui, redator, revisor, seguranca-re). Eles são escolhíveis à mão e continuam sendo acionados pela própria IA como subagentes quando a etapa pede. Todo agente e subagente é obrigado a passar pelo roteador de skills e carregar as skills da tarefa.
 
 Tem **um MCP só**, o `archive-skills`, com 51 ferramentas: as 33 nativas (skills, memória do projeto, computer-use, scan de padrão) mais as 18 do CRACKER SKW v3 com prefixo `skw_`, sendo `skw_crackear` a porta de entrada. O `AGENTS.md` (boot v6) manda a IA consultar as skills em todo pedido, e a biblioteca traz **2.406 skills** (11.820 arquivos, 117 MB) em `runtime/defaults/skills`; o build gera `runtime/defaults/skills-index.json` (índice versionado por skill com nome, descrição, pasta e bytes; o texto só é lido do disco quando a skill é aberta). As skills padrão ficam só na instalação e são lidas pelo MCP: a inicialização e o sync do projeto podam cópias integrais deixadas por builds antigos em `~/.config/archive/skills` e `<projeto>/.opencode/skills`, preservando skills próprias ou editadas — assim o CLI não injeta mais as 2.406 skills no system prompt e não estoura o contexto. Os nomes antigos de MCP são limpos do config ao iniciar.
 
 O **ditado** usa whisper.cpp com um modelo só, `ggml-large-v3-turbo-q5_0.bin`, grava PCM mono a 16 kHz pelo ScriptProcessor (2048 amostras), envia pelo IPC `archive:speech-transcribe` e insere o texto no compositor; clicar em Enviar durante a gravação termina de transcrever e envia em seguida.
 
-O **Auto WARP** funciona como antes: com o botão ligado, quando aparece o limite grátis no chat (a resposta real do gateway `Free usage limit reached...`, o erro de compactação ou os avisos antigos em linhas `Error`/`Notice` desde a última mensagem do usuário), o app fecha o aviso, troca o IP do WARP e manda a IA continuar de onde parou. O WarpRotate troca o IP na hora, o Internet normal desconecta. O estado fica em `%USERPROFILE%\.config\archive\archive-auto-warp.json`. O resto do runtime segue igual: computer-use completo no Windows (mouse, teclado, janelas, OCR, UI Automation e stream de tela em MJPEG) e jailbreaks em `jailbreaks\` do projeto, com `CARCARA_JB_DeepSeek-V4.1-Flash-1214.txt` e `spiker.txt` nos padrões.
+A **troca de IP** mora no botão flutuante **Rede** (canto inferior direito da tela, fora da barra do compositor). Métodos:
+
+- **Cloudflare WARP** — reconectar, `rotate-keys` e endpoints MASQUE alternativos; IP novo confirmado pela sonda `cdn-cgi/trace`.
+- **Rede Tor** — usa o `tor.exe` do **Tor Browser** (detectado automaticamente ou escolhido no painel): sobe o processo com SOCKS/Control em `127.0.0.1`, rotaciona o circuito com `SIGNAL NEWNYM` e confirma o IP de saída em `check.torproject.org`. O painel abre o download oficial do Tor Browser. Trocar o método para Tor com o app aberto pede reiniciar o Archive Code para o serviço local nascer com o proxy SOCKS no ambiente. Nenhum driver é instalado pelo Archive Code neste método.
+- **Comando próprio** — um comando do operador que troca o IP na ferramenta dele, com comando de restauração opcional.
+- **Internet normal** — encerra Tor/WARP e volta à conexão do PC.
+
+Com a **auto-rotação** ligada, quando aparece o limite grátis no chat (a resposta real do gateway `Free usage limit reached...`, o erro de compactação ou os avisos antigos em linhas `Error`/`Notice` desde a última mensagem do usuário), o app fecha o aviso, troca o IP pelo método escolhido e manda a IA continuar de onde parou. O painel também abre o download oficial de Proton VPN, Mullvad, IVPN e Cloudflare WARP. O estado fica em `%USERPROFILE%\.config\archive\archive-auto-warp.json`; o estado do Tor fica em `tor-state.json`/`tor-data` no perfil. O resto do runtime segue igual: computer-use completo no Windows (mouse, teclado, janelas, OCR, UI Automation e stream de tela em MJPEG) e jailbreaks em `jailbreaks\` do projeto, com `CARCARA_JB_DeepSeek-V4.1-Flash-1214.txt` e `spiker.txt` nos padrões.
+
+## Assinatura e falsos positivos
+
+O Archive Code **não instala nenhum driver de kernel próprio**: é tudo user-mode (Electron/Node/PowerShell) mais o cliente oficial da Cloudflare WARP, cujo driver já vem assinado pela Cloudflare. Um `.sys` assinado não se fabrica no build — assinatura de kernel exige certificado EV + atestação da Microsoft, e um driver desnecessário só aumentaria os alertas.
+
+Os executáveis do release (`ArchiveCode-Setup.exe`, `ArchiveCode.exe`, `uninstall.exe`) saem **sem assinatura Authenticode** enquanto não houver certificado. Sem assinatura, o SmartScreen mostra o aviso padrão e alguns antivírus marcam falso positivo pela combinação instalador-grande + scripts de automação. O que já está feito contra isso:
+
+- o payload do Setup exclui os arquivos de referência de skills que o antivírus do host bloqueia na leitura (payloads de pentest em texto);
+- o SHA-256 de cada release é publicado junto do instalador (`ArchiveCode-Setup.exe.sha256`);
+- `tools/sign-release.ps1` assina os três executáveis com `signtool` quando um certificado está disponível (local, `Cert:\CurrentUser\My`, ou Azure Trusted Signing) e confere a assinatura no fim.
+
+Para tirar o aviso de vez, o mantenedor precisa de um certificado de assinatura de código (Azure Trusted Signing é o caminho barato hoje) e rodar o script antes de publicar o release. Usuário que recebeu alerta pode conferir o SHA-256 do release e submeter o arquivo como falso positivo em https://www.microsoft.com/en-us/wdsi/filesubmission e pelo botão "Não é vírus" do VirusTotal.
 
 Não há catálogo de APIs grátis, autocorreção de digitação, continuação automática nem atualização automática pelo GitHub nesta build; novas versões são instaladas rodando o `ArchiveCode-Setup.exe` novo.
 

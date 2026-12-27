@@ -1,6 +1,6 @@
 ---
 description: Etapa 6 do vídeo — gera as imagens dos planos e seleciona/corrige o material visual aprovado.
-mode: subagent
+mode: all
 ---
 # Agente Gerador de Imagens
 

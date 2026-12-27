@@ -1,6 +1,6 @@
 ---
 description: Etapa 4 do vídeo — storyboard e shot list: cada plano com enquadramento, ação, duração, transição e duração total.
-mode: subagent
+mode: all
 ---
 # Agente Storyboard
 

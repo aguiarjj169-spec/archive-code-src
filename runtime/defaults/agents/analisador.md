@@ -1,6 +1,6 @@
 ---
 description: Agente de análise profunda — lê logs, stack traces e código, isola a causa raiz e entrega a correção exata.
-mode: subagent
+mode: all
 ---
 # Agente Analisador
 

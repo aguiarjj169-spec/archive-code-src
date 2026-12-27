@@ -1,6 +1,6 @@
 ---
 description: Etapa 8 do vídeo — locução: adapta o texto para fala, define ritmo/ênfase e produz a narração sincronizada.
-mode: subagent
+mode: all
 ---
 # Agente Locutor
 

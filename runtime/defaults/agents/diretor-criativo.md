@@ -1,6 +1,6 @@
 ---
 description: Etapa 3 do vídeo — direção criativa: conceito, tom, estética, ritmo, referências e identidade visual.
-mode: subagent
+mode: all
 ---
 # Agente Diretor Criativo
 

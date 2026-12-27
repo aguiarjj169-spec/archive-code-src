@@ -159,7 +159,7 @@ function loadSkills(force = false) {
   const dirs = skillsDirs();
   const items = discoverSkills(dirs);
   const signature = dirs.join('\u0000') + '\u0001' + items.map(item => item.root + ':' + item.id).sort().join('\u0002');
-  if (cache && signature === cacheSignature) return cache;
+  if (cache && !force && signature === cacheSignature) return cache;
   const installSkillsDir = path.resolve(path.join(installRoot(), 'runtime', 'defaults', 'skills'));
   const rootIndexes = new Map();
   const missedRoots = new Set();

@@ -1,6 +1,6 @@
 ---
 description: Agente de QA e revisão — audita o artefato contra o pedido, roda as verificações e lista o que falha e como corrigir.
-mode: subagent
+mode: all
 ---
 # Agente Revisor
 

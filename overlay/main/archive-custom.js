@@ -238,9 +238,50 @@ ipcMain.handle('archive:get', event => {
 ipcMain.handle('archive:save', async (event, value) => {
   check(event);
   const next = settings.save(value);
+  // Esforco da barra vira variant do agente master no opencode.json antes do reload.
+  if (value && typeof value === 'object' && value.effort !== undefined) {
+    try { require(path.join(root,'runtime','paths.cjs')).applyEffort(profile, next.effort); } catch {}
+  }
   try { await api('/api/location/reload','POST'); }
   catch { return {...next, reloadPending:true}; }
   return next;
+});
+
+// Downloads oficiais abertos pelo painel Rede: so estes hosts, nada de URL arbitraria do renderer.
+const EXTERNAL_HOSTS = new Set([
+  'www.torproject.org', 'torproject.org',
+  'protonvpn.com', 'www.protonvpn.com',
+  'mullvad.net', 'www.mullvad.net',
+  'ivpn.net', 'www.ivpn.net',
+  'one.one.one.one', 'www.cloudflare.com', 'cloudflare.com', 'developers.cloudflare.com'
+]);
+
+ipcMain.handle('archive:open-external', async (event, request) => {
+  check(event);
+  let parsed;
+  try { parsed = new URL(String(request?.url || '')); } catch { throw new Error('Link inválido.'); }
+  if (parsed.protocol !== 'https:' || !EXTERNAL_HOSTS.has(parsed.hostname.toLowerCase())) {
+    throw new Error('Link não permitido: ' + parsed.hostname);
+  }
+  await shell.openExternal(parsed.href);
+  return { opened: true, url: parsed.href };
+});
+
+// Tor: escolhe o tor.exe do Tor Browser (ou um tor.exe qualquer) e grava em archive-ui.json.
+ipcMain.handle('archive:tor-choose', async (event) => {
+  check(event);
+  const options = {
+    title: 'Escolher o tor.exe',
+    properties: ['openFile'],
+    filters: [{ name: 'tor.exe', extensions: ['exe'] }]
+  };
+  const parent = BrowserWindow.fromWebContents(event.sender);
+  const picked = await (parent ? dialog.showOpenDialog(parent, options) : dialog.showOpenDialog(options));
+  if (picked.canceled || !picked.filePaths?.length) return { canceled: true };
+  const file = picked.filePaths[0];
+  if (path.basename(file).toLowerCase() !== 'tor.exe') throw new Error('Escolha o arquivo tor.exe (pasta Tor do Tor Browser).');
+  const next = settings.save({ torPath: file });
+  return { canceled: false, settings: next, path: file };
 });
 
 ipcMain.handle('archive:warp', async event => {
@@ -279,7 +320,7 @@ function skillsFolders() {
 
 function skillsPayload() {
   const folders = skillsFolders();
-  const skills = skillsLib.loadSkills().map(skill => ({
+  const skills = skillsLib.loadSkills(true).map(skill => ({
     id: skill.id,
     name: skill.name,
     description: String(skill.description || '').replace(/\s+/g, ' ').trim().slice(0, 240),

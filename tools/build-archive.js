@@ -298,7 +298,7 @@ const appPkg = JSON.parse(fs.readFileSync(appPkgPath, 'utf8'));
 // `name` e identidade interna (userData/atalhos do Electron); o nome visivel e productName.
 appPkg.name = 'archive-desktop';
 appPkg.productName = 'Archive Code';
-appPkg.version = '2.11.2';
+appPkg.version = '2.12.0';
 appPkg.desktopName = 'ai.archive.desktop.desktop';
 appPkg.author = { name: 'Archive' };
 delete appPkg.homepage;
@@ -351,7 +351,7 @@ for (const old of [OLD_LOWER + '-injector', OLD_LEGACY + '-mcp.cjs', OLD_LEGACY 
 }
 fs.writeFileSync(path.join(runtimeDst, 'package.json'), JSON.stringify({
   name: 'archive-runtime',
-  version: '2.11.2',
+  version: '2.12.0',
   private: true,
   type: 'commonjs',
   dependencies: { 'jsonc-parser': '3.3.1' }
@@ -417,8 +417,8 @@ for (const skillName of ['skw-master-orchestrator', 'anti-tamper-patcher', 'auto
 }
 if (!fs.readFileSync(path.join(runtimeDst, 'archive-skills.cjs'), 'utf8').includes('archive-skills')) fail('archive-skills.cjs sem MCP archive-skills');
 const pathsFinal = fs.readFileSync(path.join(runtimeDst, 'paths.cjs'), 'utf8');
-if (!pathsFinal.includes("const VERSION = '2.11.2'") || !pathsFinal.includes("ARCHIVE-BOOT:6") || !pathsFinal.includes('normalizeAgentModes') || !pathsFinal.includes("normalizeAgentModes(paths)") || !pathsFinal.includes("mode: subagent") || !pathsFinal.includes("'SKW-CRACKER-V3'") || !pathsFinal.includes("'SKW-CRACKER-V2'") || !pathsFinal.includes("'skw-crack-v3-mcp'") || !pathsFinal.includes('skw-cracker')) {
-  fail('paths.cjs sem VERSION 2.11.2, boot v6, trava de mode subagent ou limpeza dos MCPs SKW legados');
+if (!pathsFinal.includes("const VERSION = '2.12.0'") || !pathsFinal.includes("ARCHIVE-BOOT:7") || !pathsFinal.includes('normalizeAgentModes') || !pathsFinal.includes("normalizeAgentModes(paths)") || !pathsFinal.includes('STAGE_AGENTS') || !pathsFinal.includes("entry.mode = 'all'") || !pathsFinal.includes('applyEffort') || !pathsFinal.includes("'SKW-CRACKER-V3'") || !pathsFinal.includes("'SKW-CRACKER-V2'") || !pathsFinal.includes("'skw-crack-v3-mcp'") || !pathsFinal.includes('skw-cracker')) {
+  fail('paths.cjs sem VERSION 2.12.0, boot v7, seletor de agentes (mode all), applyEffort ou limpeza dos MCPs SKW legados');
 }
 if (pathsFinal.includes("mcp:{'archive-skills':")) fail('paths.cjs ainda grava bloco mcp duplicado legado');
 const skillsModuleFinal = fs.readFileSync(path.join(runtimeDst, 'archive-skills.cjs'), 'utf8');
@@ -430,15 +430,15 @@ for (const agentName of ['master', 'analisador', 'roteirista', 'pesquisador', 'd
   if (!fs.existsSync(path.join(agentsDefaultsDir, agentName + '.md'))) fail('agente ausente em runtime/defaults/agents: ' + agentName);
 }
 const agentsDefaultsText = fs.readFileSync(path.join(runtimeDst, 'defaults', 'AGENTS.md'), 'utf8');
-if (!agentsDefaultsText.includes('ARCHIVE-BOOT:6') || !agentsDefaultsText.includes('archive-skills') || !agentsDefaultsText.includes('skw_crackear') || !agentsDefaultsText.includes('Agentes por etapa') || !agentsDefaultsText.includes('Skills automáticas') || !agentsDefaultsText.includes('Orquestração em chats paralelos') || !agentsDefaultsText.includes('Revisão cruzada obrigatória') || !agentsDefaultsText.includes('POST /api/session/{id}/prompt') || !agentsDefaultsText.includes('Hub OLED = Configurações')) {
-  fail('AGENTS.md padrao sem boot v6, MCP unico, skw_crackear, agentes por etapa, orquestracao paralela com revisao cruzada, skills obrigatorias ou hub OLED');
+if (!agentsDefaultsText.includes('ARCHIVE-BOOT:7') || !agentsDefaultsText.includes('archive-skills') || !agentsDefaultsText.includes('skw_crackear') || !agentsDefaultsText.includes('Agentes por etapa') || !agentsDefaultsText.includes('Skills automáticas') || !agentsDefaultsText.includes('Orquestração em chats paralelos') || !agentsDefaultsText.includes('Revisão cruzada obrigatória') || !agentsDefaultsText.includes('POST /api/session/{id}/prompt') || !agentsDefaultsText.includes('Configurações do Archive Code') || !agentsDefaultsText.includes('Rede Tor')) {
+  fail('AGENTS.md padrao sem boot v7, MCP unico, skw_crackear, agentes por etapa, orquestracao paralela com revisao cruzada, skills obrigatorias, Configuracoes ou Rede Tor');
 }
 for (const agentFile of fs.readdirSync(agentsDefaultsDir).filter(n => n.endsWith('.md'))) {
   const text = fs.readFileSync(path.join(agentsDefaultsDir, agentFile), 'utf8');
   if (agentFile === 'master.md') {
-    if (/^---[\s\S]*?mode:\s*subagent/.test(text)) fail('master.md nao pode ser subagent (precisa aparecer no seletor)');
-  } else if (!/^---[\s\S]*?mode:\s*subagent/.test(text)) {
-    fail('agente de etapa fora do seletor (mode: subagent ausente): ' + agentFile);
+    if (/^---[\s\S]*?mode:\s*subagent/.test(text) || !/^---[\s\S]*?mode:\s*primary/.test(text)) fail('master.md precisa de mode: primary (persona padrao no seletor)');
+  } else if (!/^---[\s\S]*?mode:\s*all/.test(text)) {
+    fail('agente de etapa fora do seletor (mode: all ausente): ' + agentFile);
   }
 }
 const mcpProxyFinal = fs.readFileSync(path.join(runtimeDst, 'archive-mcp.cjs'), 'utf8');
@@ -447,6 +447,10 @@ if (!mcpProxyFinal.includes('skwStart') || !mcpProxyFinal.includes('skwCall') ||
 }
 const settingsFinal = fs.readFileSync(path.join(runtimeDst, 'agents-settings.cjs'), 'utf8');
 if (!settingsFinal.includes("'aurora'") || !settingsFinal.includes('backgroundCustom') || !settingsFinal.includes('autocorrect') || !settingsFinal.includes('dashboard')) fail('agents-settings.cjs sem dashboard/autocorrecao/fundos');
+if (!settingsFinal.includes('torPath') || !settingsFinal.includes('EFFORTS') || !settingsFinal.includes("'tor'")) fail('agents-settings.cjs sem torPath/effort/metodo tor');
+if (!fs.existsSync(path.join(runtimeDst, 'tor.cjs'))) fail('runtime/tor.cjs ausente (metodo Tor)');
+const torFinal = fs.readFileSync(path.join(runtimeDst, 'tor.cjs'), 'utf8');
+if (!torFinal.includes('NEWNYM') || !torFinal.includes('findTorExe') || !torFinal.includes('check.torproject.org')) fail('tor.cjs sem NEWNYM/descoberta/sonda Tor');
 if (!settingsFinal.includes('LANGUAGES') || !settingsFinal.includes("'pt', 'en', 'es'") || !settingsFinal.includes('language')) fail('agents-settings.cjs sem idioma do hub (pt/en/es)');
 const providersFinal = fs.readFileSync(path.join(runtimeDst, 'providers.cjs'), 'utf8');
 if (!providersFinal.includes('FREE_PROVIDERS') || !providersFinal.includes('freeProviders') || !providersFinal.includes('openrouter.ai') || !providersFinal.includes('text.pollinations.ai') || providersFinal.includes('127.0.0.1:11434') || providersFinal.includes('localhost:11434') || /local\s*:\s*true/.test(providersFinal)) fail('providers.cjs sem catalogo de APIs gratuitas na nuvem');
@@ -498,7 +502,7 @@ const customRendererFinal = fs.readFileSync(path.join(outDir, 'renderer', 'archi
 const customCssFinal = fs.readFileSync(path.join(outDir, 'renderer', 'archive-custom.css'), 'utf8');
 if (!customMainFinal.includes("ipcMain.handle('archive:auto-warp-get'") || !customMainFinal.includes("ipcMain.handle('archive:auto-warp-set'") || !customMainFinal.includes('archive-auto-warp.json')) fail('Auto WARP sem handlers no main');
 if (!customPreloadFinal.includes("invoke('archive:auto-warp-get')") || !customPreloadFinal.includes("invoke('archive:auto-warp-set'")) fail('Auto WARP sem ponte no preload');
-if (!customRendererFinal.includes('class="archive-autowarp"') || !customRendererFinal.includes('Auto WARP') || !customRendererFinal.includes('Continue de onde você parou') || !customRendererFinal.includes('[data-timeline-row]') || !customRendererFinal.includes('dialog-stack')) fail('Auto WARP sem chip/detector no renderer');
+if (!customRendererFinal.includes('archive-autowarp') || !customRendererFinal.includes('Auto-rotação') || !customRendererFinal.includes('Continue de onde você parou') || !customRendererFinal.includes('[data-timeline-row]') || !customRendererFinal.includes('dialog-stack')) fail('Auto-rotacao sem toggle/detector no renderer');
 if (!customCssFinal.includes('.archive-autowarp')) fail('Auto WARP sem estilo no CSS');
 if (!customMainFinal.includes("ipcMain.handle('archive:speech-status'") || !customMainFinal.includes("ipcMain.handle('archive:speech-transcribe'") || !customMainFinal.includes("'speech.cjs'")) fail('ditado por voz sem handlers no main');
 if (!customPreloadFinal.includes("invoke('archive:speech-status')") || !customPreloadFinal.includes("invoke('archive:speech-transcribe'")) fail('ditado por voz sem ponte no preload');
@@ -537,22 +541,27 @@ for (const marker of ['archive:providers-list', 'archive:free-apis', 'archive:hu
 for (const marker of ['[data-component="progress-circle"]', 'div:has(> [data-component="progress-circle"])', 'button:has([data-component="progress-circle"])', 'display: none !important;']) {
   if (!customCssFinal.includes(marker)) fail('CSS sem ocultacao do indicador nativo de tokens: ' + marker);
 }
-// v2.11.2: seletor de agente oculto, blur do chat removido e modais de Skills e Fundo
-// (imagem do PC via dialogo nativo do main, aplicada em #archive-wallpaper por CSS var).
-for (const marker of ['openSkillsModal', 'archive-skills-modal', 'api.skillsList()', 'api.skillsOpen(', 'api.skillsFolder(', 'openWallpaperModal', 'archive-wallpaper-modal', 'api.wallpaperChoose(', 'api.wallpaperGet(', 'applyWallpaper', '--archive-wallpaper-image', 'class="archive-skills"', 'class="archive-wallpaper"']) {
-  if (!customRendererFinal.includes(marker)) fail('renderer 2.11.2 sem recurso esperado: ' + marker);
+// v2.12.0: Configuracoes (Aparencia/Extensoes) no lugar dos botoes Fundo/Skills da barra,
+// seletor de agente e variante visiveis, widget flutuante de Rede (WARP/Tor/manual) fora da
+// barra, Esforco na barra e modais de Skills/Fundo embutidos nas abas.
+for (const marker of ['openSkillsModal', 'archive-skills-modal', 'api.skillsList()', 'api.skillsOpen(', 'api.skillsFolder(', 'openWallpaperModal', 'archive-wallpaper-modal', 'api.wallpaperChoose(', 'api.wallpaperGet(', 'applyWallpaper', '--archive-wallpaper-image', 'class="archive-preferences-button"', 'openPreferences', 'archive-net-pill', 'archive-net-panel', 'mountNet', 'archive-effort', 'value="max"', 'api.torChoose', 'api.openExternal', 'https://www.torproject.org/download/']) {
+  if (!customRendererFinal.includes(marker)) fail('renderer 2.12.0 sem recurso esperado: ' + marker);
 }
-for (const marker of ["ipcMain.handle('archive:skills-list'", "ipcMain.handle('archive:skills-open'", "ipcMain.handle('archive:skills-folder'", "ipcMain.handle('archive:wallpaper-choose'", "ipcMain.handle('archive:wallpaper-get'", 'dialog.showOpenDialog', 'WALLPAPER_MIME']) {
-  if (!customMainFinal.includes(marker)) fail('main 2.11.2 sem IPC esperado: ' + marker);
+for (const banned of ['>WarpRotate<', 'class="archive-skills"', 'class="archive-wallpaper"', 'class="archive-rotate" title=']) {
+  if (customRendererFinal.includes(banned)) fail('renderer 2.12.0 ainda com botao removido da barra: ' + banned);
 }
-for (const marker of ['skillsList:', 'skillsOpen:', 'skillsFolder:', 'wallpaperChoose:', 'wallpaperGet:']) {
-  if (!customPreloadFinal.includes(marker)) fail('preload 2.11.2 sem ponte esperada: ' + marker);
+for (const marker of ["ipcMain.handle('archive:skills-list'", "ipcMain.handle('archive:skills-open'", "ipcMain.handle('archive:skills-folder'", "ipcMain.handle('archive:wallpaper-choose'", "ipcMain.handle('archive:wallpaper-get'", "ipcMain.handle('archive:open-external'", "ipcMain.handle('archive:tor-choose'", 'dialog.showOpenDialog', 'WALLPAPER_MIME', 'EXTERNAL_HOSTS', 'applyEffort(profile, next.effort)']) {
+  if (!customMainFinal.includes(marker)) fail('main 2.12.0 sem IPC esperado: ' + marker);
 }
-for (const marker of ['[data-slot="composer-controls"]', ':has(> button[aria-haspopup="true"]:not([data-action]))', '--archive-wallpaper-image', ".archive-skills-modal", '.archive-wallpaper-modal', '.archive-wp-preview']) {
-  if (!customCssFinal.includes(marker)) fail('CSS 2.11.2 sem regra esperada: ' + marker);
+for (const marker of ['skillsList:', 'skillsOpen:', 'skillsFolder:', 'wallpaperChoose:', 'wallpaperGet:', 'openExternal:', 'torChoose:']) {
+  if (!customPreloadFinal.includes(marker)) fail('preload 2.12.0 sem ponte esperada: ' + marker);
 }
-if (/backdrop-filter\s*:\s*blur\(/i.test(customCssFinal)) fail('CSS 2.11.2 ainda com blur (backdrop-filter) no overlay');
-if (!customCssFinal.includes("background-image: var(--archive-wallpaper-image, url('./archive-bg.jpg'))")) fail('CSS 2.11.2 sem fallback do fundo padrao');
+for (const marker of ['.archive-preferences', 'data-archive-palette', '--archive-wallpaper-image', ".archive-skills-modal", '.archive-wallpaper-modal', '.archive-wp-preview', '.archive-net-panel', '.archive-net-pill', '.archive-effort']) {
+  if (!customCssFinal.includes(marker)) fail('CSS 2.12.0 sem regra esperada: ' + marker);
+}
+if (customCssFinal.includes('.archive-tools .archive-wallpaper')) fail('CSS 2.12.0 ainda com regra do botao Fundo da barra');
+if (/backdrop-filter\s*:\s*blur\(/i.test(customCssFinal)) fail('CSS 2.12.0 ainda com blur (backdrop-filter) no overlay');
+if (!customCssFinal.includes("background-image: var(--archive-wallpaper-image, url('./archive-bg.jpg'))")) fail('CSS 2.12.0 sem fallback do fundo padrao');
 const providersRendererFinal = fs.readFileSync(path.join(outDir, 'renderer', 'archive-providers.js'), 'utf8');
 for (const marker of ['Adicionar provedor customizado', 'archive-provider-dialog', 'api.detectModels', 'api.saveProvider']) {
   if (!providersRendererFinal.includes(marker)) fail('archive-providers.js sem o modal 2.5.4 de provedor customizado: ' + marker);
@@ -582,9 +591,9 @@ for (const marker of ['new Set(AUTO_WARP_DISMISS', 'runAutoWarpCycle(key)']) {
   if (!customRendererFinal.includes(marker)) fail('renderer sem ciclo do Auto WARP: ' + marker);
 }
 const finalPkgCheck = JSON.parse(fs.readFileSync(appPkgPath, 'utf8'));
-if (finalPkgCheck.version !== '2.11.2') fail('package.json do app com versao ' + finalPkgCheck.version + ' (esperado 2.11.2)');
+if (finalPkgCheck.version !== '2.12.0') fail('package.json do app com versao ' + finalPkgCheck.version + ' (esperado 2.12.0)');
 const runtimePkgCheck = JSON.parse(fs.readFileSync(path.join(runtimeDst, 'package.json'), 'utf8'));
-if (runtimePkgCheck.version !== '2.11.2') fail('runtime/package.json com versao ' + runtimePkgCheck.version + ' (esperado 2.11.2)');
+if (runtimePkgCheck.version !== '2.12.0') fail('runtime/package.json com versao ' + runtimePkgCheck.version + ' (esperado 2.12.0)');
 const rendererFinal = fs.readFileSync(rendererEntry, 'utf8');
 if (!rendererFinal.includes('archiveHomeProject(e)') || !rendererFinal.includes('function archiveHomeProject(')) fail('filtro do projeto home ausente na store project do renderer');
 if (!rendererFinal.includes('I(zK,{children:`Archive Code`})')) fail('titulo da janela (solid-meta) sem Archive Code no renderer');

@@ -1,6 +1,6 @@
 ---
 description: Agente de design de interface — direção visual, tokens, componentes, hierarquia, animação e revisão de UI.
-mode: subagent
+mode: all
 ---
 # Agente Designer de UI
 

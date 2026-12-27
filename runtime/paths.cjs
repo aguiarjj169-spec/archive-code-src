@@ -4,7 +4,10 @@ const os = require('node:os');
 const crypto = require('node:crypto');
 const jailbreaks = require('./jailbreaks.cjs');
 
-const VERSION = '2.11.2';
+const VERSION = '2.12.0';
+// Agentes de etapa do produto: selecionaveis no compositor (mode all) e ainda delegaveis
+// pelo master como subagentes. O master continua o default_agent.
+const STAGE_AGENTS = ['analisador', 'roteirista', 'pesquisador', 'diretor-criativo', 'storyboard', 'prompt-visual', 'gerador-imagens', 'animador', 'locutor', 'trilha-sonora', 'editor-video', 'legendas', 'renderizador', 'publicador', 'programador', 'designer-ui', 'redator', 'revisor', 'seguranca-re'];
 const APP_ID = 'ai.archive.desktop';
 const CONFIG_DIRNAME = 'archive';
 const DEFAULT_PORT = 3088;
@@ -135,8 +138,8 @@ function embedMcpServer(paths) {
 }
 
 // Fixa o agente master como padrao do perfil e desabilita build/plan no motor. Os agentes
-// de etapa sao modo subagent (fora do seletor) e o master os delega via ferramenta subagent
-// ou chats paralelos; so master fica como primario visivel na interface.
+// de etapa ficam mode all: aparecem no seletor do compositor para escolha manual e continuam
+// delegaveis pelo master via ferramenta subagent ou chats paralelos.
 function configureAgents(paths) {
   for (const name of ['opencode.json', 'opencode.jsonc']) {
     const file = path.join(paths.config, name);
@@ -151,31 +154,60 @@ function configureAgents(paths) {
       const current = data.agents[id];
       data.agents[id] = current && typeof current === 'object' && !Array.isArray(current) ? { ...current, disabled: true } : { disabled: true };
     }
-    // Seletor com um unico primario: master. Qualquer mode 'all'/'primary' gravado por
-    // builds antigos vira subagent; os demais campos do agente ficam intactos.
+    // Seletor com escolhas: master primary (padrao), agentes de etapa do produto all e
+    // agentes proprios do operador com o mode que ele definiu (builds antigos forcavam
+    // subagent em tudo; isso nao acontece mais).
     for (const [id, current] of Object.entries(data.agents)) {
       if (id === 'build' || id === 'plan') continue;
       const entry = current && typeof current === 'object' && !Array.isArray(current) ? { ...current } : {};
-      entry.mode = id === 'master' ? 'primary' : 'subagent';
+      if (id === 'master') entry.mode = 'primary';
+      else if (STAGE_AGENTS.includes(id)) entry.mode = 'all';
       data.agents[id] = entry;
     }
     if (JSON.stringify(data) !== before) fs.writeFileSync(file, JSON.stringify(data, null, 2) + '\n');
   }
 }
 
-// Arquivos de agente do perfil fora de master ficam sempre como subagent: o seletor do
-// compositor mostra so master, mesmo que um build antigo tenha gravado mode: all nos .md.
+// Arquivos dos agentes de etapa do produto sobem para mode all na copia do perfil: eles
+// aparecem no seletor do compositor e seguem delegaveis. Agente proprio do operador e
+// master (primary, quando o frontmatter declara mode) nao sao reescritos aqui.
 function normalizeAgentModes(paths) {
   const dir = path.join(paths.config, 'agents');
   if (!fs.existsSync(dir)) return;
   for (const name of fs.readdirSync(dir)) {
-    if (!name.endsWith('.md') || name === 'master.md') continue;
+    if (!name.endsWith('.md')) continue;
+    const id = name.slice(0, -3);
+    const stage = STAGE_AGENTS.includes(id);
+    if (!stage && id !== 'master') continue;
     const file = path.join(dir, name);
     let text;
     try { text = fs.readFileSync(file, 'utf8'); } catch { continue; }
-    const next = text.replace(/^mode:\s*(?:all|primary)\s*$/m, 'mode: subagent');
+    const next = stage
+      ? text.replace(/^mode:\s*(?:subagent|primary|all)\s*$/m, 'mode: all')
+      : text.replace(/^mode:\s*subagent\s*$/m, 'mode: primary');
     if (next !== text) fs.writeFileSync(file, next, 'utf8');
   }
+}
+
+// Esforco escolhido na barra (archive-ui.json: effort auto|low|medium|high|max) vira o
+// variant do agente master no opencode.json. Modelos sem variantes ignoram variant no
+// motor; o seletor nativo de variante do compositor continua sendo a fonte por modelo.
+function applyEffort(configDir, effort) {
+  const file = path.join(configDir, 'opencode.json');
+  if (!fs.existsSync(file)) return false;
+  let data;
+  try { data = JSON.parse(fs.readFileSync(file, 'utf8')); } catch { return false; }
+  if (!data || typeof data !== 'object' || Array.isArray(data)) return false;
+  if (!data.agents || typeof data.agents !== 'object' || Array.isArray(data.agents)) data.agents = {};
+  const master = data.agents.master && typeof data.agents.master === 'object' && !Array.isArray(data.agents.master) ? { ...data.agents.master } : {};
+  const before = JSON.stringify(master.variant ?? null);
+  if (effort && effort !== 'auto') master.variant = effort;
+  else delete master.variant;
+  if (JSON.stringify(master.variant ?? null) === before) return false;
+  data.agents.master = master;
+  fs.writeFileSync(file + '.tmp', JSON.stringify(data, null, 2) + '\n');
+  fs.renameSync(file + '.tmp', file);
+  return true;
 }
 
 function initialize(paths) {
@@ -196,13 +228,14 @@ function initialize(paths) {
   const defaults = path.join(paths.install, 'runtime', 'defaults');
   const agentsTarget = path.join(paths.config, 'AGENTS.md');
   const agentsDefault = path.join(defaults, 'AGENTS.md');
-  // Boots antigos (v1 a v5) migram uma vez para o boot v6: MCP unico archive-skills,
-  // so master no seletor com delegacao automatica, orquestracao em chats paralelos com
-  // revisao cruzada, skills obrigatorias para todos os agentes e hub OLED como unica
-  // configuracao. O bloco de jailbreak ativo e preservado.
+  // Boots antigos migram uma vez para o boot v7: MCP unico archive-skills, seletor de
+  // persona visivel com master como padrao (agentes de etapa tambem delegaveis),
+  // orquestracao em chats paralelos com revisao cruzada, skills obrigatorias para todos
+  // os agentes e Configuracoes do overlay como unica configuracao. O bloco de jailbreak
+  // ativo e preservado.
   let agentsText = '';
   if (fs.existsSync(agentsTarget)) { try { agentsText = fs.readFileSync(agentsTarget, 'utf8'); } catch {} }
-  const oldBoot = (agentsText.includes('ARCHIVE — BOOT NATIVO') || agentsText.includes('ARCHIVE-BOOT:2') || agentsText.includes('ARCHIVE-BOOT:3') || agentsText.includes('ARCHIVE-BOOT:4') || agentsText.includes('ARCHIVE-BOOT:5')) && !agentsText.includes('ARCHIVE-BOOT:6');
+  const oldBoot = !!agentsText && !agentsText.includes('ARCHIVE-BOOT:7');
   if (!agentsText || oldBoot) {
     let next = fs.existsSync(agentsDefault) ? fs.readFileSync(agentsDefault, 'utf8') : '';
     if (oldBoot) {
@@ -213,11 +246,16 @@ function initialize(paths) {
     }
     if (next && (!fs.existsSync(agentsTarget) || fs.readFileSync(agentsTarget, 'utf8') !== next)) fs.writeFileSync(agentsTarget, next, 'utf8');
   }
-  // AGENTS v6 ja existente e do operador: o MCP unico ja cobre o pacote SKW.
+  // AGENTS v7 ja existente e do operador: o MCP unico ja cobre o pacote SKW.
   if (fs.existsSync(agentsTarget)) {
     const currentAgents = fs.readFileSync(agentsTarget, 'utf8');
     if (currentAgents.includes('SKW-CRACKER-V2')) fs.writeFileSync(agentsTarget, currentAgents.split('SKW-CRACKER-V2').join('archive-skills'), 'utf8');
   }
+  let savedEffort = '';
+  try {
+    const savedUi = JSON.parse(fs.readFileSync(path.join(paths.config, 'archive-ui.json'), 'utf8'));
+    if (savedUi && typeof savedUi === 'object') savedEffort = savedUi.effort;
+  } catch {}
   copyOverwrite(path.join(defaults, 'agents'), path.join(paths.config, 'agents'));
   normalizeAgentModes(paths);
   copyOverwrite(path.join(defaults, 'themes'), path.join(paths.config, 'themes'));
@@ -276,6 +314,7 @@ function initialize(paths) {
   // ferramentas nativas e o pacote SKW. Remove registros legados de builds anteriores.
   embedMcpServer(paths);
   configureAgents(paths);
+  if (savedEffort) { try { applyEffort(paths.config, savedEffort); } catch {} }
 
   const plugin = path.join(paths.config, 'plugins', 'archive-agents-control.js');
   const template = fs.readFileSync(path.join(paths.install, 'runtime', 'plugins', 'archive-agents-control.js'), 'utf8');
@@ -342,4 +381,4 @@ function environment(paths) {
   return env;
 }
 
-module.exports = { VERSION, APP_ID, CONFIG_DIRNAME, DEFAULT_PORT, SERVICE_FILE, MCP_NAME, SKW_MCP_NAME, LEGACY_MCP_NAMES, LEGACY_THEME_FILES, LEGACY_PLUGIN_FILES, resolvePaths, initialize, environment, copyMissing, copyOverwrite, embedMcpServer, configureAgents, normalizeAgentModes };
+module.exports = { VERSION, APP_ID, CONFIG_DIRNAME, DEFAULT_PORT, SERVICE_FILE, MCP_NAME, SKW_MCP_NAME, LEGACY_MCP_NAMES, LEGACY_THEME_FILES, LEGACY_PLUGIN_FILES, STAGE_AGENTS, resolvePaths, initialize, environment, copyMissing, copyOverwrite, embedMcpServer, configureAgents, normalizeAgentModes, applyEffort };

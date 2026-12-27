@@ -3,7 +3,8 @@ const path = require('node:path');
 const crypto = require('node:crypto');
 
 const DEFAULT_OPACITY = 0.72;
-const IP_METHODS = ['warp', 'custom'];
+const IP_METHODS = ['warp', 'tor', 'custom'];
+const EFFORTS = ['auto', 'low', 'medium', 'high', 'max'];
 const BACKGROUNDS = ['tropa', 'aurora', 'nebula', 'grid', 'mono', 'custom'];
 const LANGUAGES = ['pt', 'en', 'es'];
 const MAX_COMMAND = 2000;
@@ -40,6 +41,8 @@ module.exports = function createSettings(profile) {
       ipMethod: IP_METHODS.includes(saved.ipMethod) ? saved.ipMethod : 'warp',
       ipCommand: command(saved.ipCommand),
       ipRestore: command(saved.ipRestore),
+      torPath: typeof saved.torPath === 'string' ? saved.torPath.trim().slice(0, 1000) : '',
+      effort: EFFORTS.includes(saved.effort) ? saved.effort : 'auto',
       // Interface: dashboard OLED inicial, autocorreção ao digitar e plano de fundo.
       dashboard: saved.dashboard !== false,
       autocorrect: saved.autocorrect !== false,
@@ -76,6 +79,8 @@ module.exports = function createSettings(profile) {
       ipMethod: value.ipMethod === undefined ? current.ipMethod : (IP_METHODS.includes(value.ipMethod) ? value.ipMethod : 'warp'),
       ipCommand: value.ipCommand === undefined ? current.ipCommand : command(value.ipCommand),
       ipRestore: value.ipRestore === undefined ? current.ipRestore : command(value.ipRestore),
+      torPath: value.torPath === undefined ? current.torPath : (typeof value.torPath === 'string' ? value.torPath.trim().slice(0, 1000) : ''),
+      effort: value.effort === undefined ? current.effort : (EFFORTS.includes(value.effort) ? value.effort : 'auto'),
       dashboard: value.dashboard === undefined ? current.dashboard : value.dashboard !== false,
       autocorrect: value.autocorrect === undefined ? current.autocorrect : value.autocorrect !== false,
       background: value.background === undefined ? current.background : (BACKGROUNDS.includes(value.background) ? value.background : 'tropa'),
@@ -88,6 +93,7 @@ module.exports = function createSettings(profile) {
     fs.renameSync(preferences + '.tmp', preferences);
     return read();
   }
-  return { read, save, LANGUAGES };
+  return { read, save, LANGUAGES, EFFORTS };
 };
 module.exports.LANGUAGES = LANGUAGES;
+module.exports.EFFORTS = EFFORTS;

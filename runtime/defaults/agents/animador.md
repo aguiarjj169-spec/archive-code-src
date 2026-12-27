@@ -1,6 +1,6 @@
 ---
 description: Etapa 7 do vídeo — anima imagens e planos (movimento de câmera, parallax, keyframes, clipes por plano).
-mode: subagent
+mode: all
 ---
 # Agente Animador
 

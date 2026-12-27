@@ -1,4 +1,4 @@
-:root {color-scheme:dark;
+:root[data-theme="oc-2"], :root:not([data-theme]) {color-scheme:dark;
 --background-base: #050607 !important;
   --background-weak: #0b0b0c !important;
   --background-strong: #050607 !important;
@@ -490,7 +490,7 @@
 }
 
 /* ==== CAMADA DE VIDRO ARCHIVE (aplica depois de todas as variaveis) ==== */
-:root {
+:root[data-theme="oc-2"], :root:not([data-theme]) {
   --background-base: rgba(8, 10, 14, 0.42) !important;
   --background-weak: rgba(8, 10, 14, 0.30) !important;
   --background-strong: rgba(8, 10, 14, 0.50) !important;
