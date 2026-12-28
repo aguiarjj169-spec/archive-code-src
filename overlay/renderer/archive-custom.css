@@ -1102,3 +1102,59 @@ html:root[data-archive-palette="mono"] {
   --surface-info-strong: #dcdcdc !important;
 }
 
+
+/* archive-net-fix-v213 */
+/* Quadrado/camada cinza das telas de configuracao: deixa o wallpaper aparecer */
+[data-component="settings"],
+[data-component="settings"] > div,
+[data-component="settings"] [data-slot="content"],
+[data-component="settings"] [data-slot="sidebar"],
+[data-page="settings"] {
+  background: transparent !important;
+  background-color: transparent !important;
+  box-shadow: none !important;
+}
+/* mantÃ©m cards/listas legÃ­veis sem virar um bloco sÃ³lido gigante */
+[data-component="settings"] [data-slot="card"],
+[data-component="settings"] [data-slot="item"],
+[data-component="settings"] [role="listitem"],
+[data-component="settings"] [data-component="card"] {
+  background-color: rgba(10,10,10,0.28) !important;
+}
+
+/* Tema aplicado nas variÃ¡veis reais do app (OpenCode usa tokens CSS) */
+html[data-archive-bg="aurora"]{
+  --background-base:#07131a !important; --background-weak:#0b1d27 !important; --background-strong:#102733 !important; --background-stronger:#163447 !important;
+  --surface-base:#0b1d27 !important; --surface-raised:#102733 !important; --surface-raised-base:#102733 !important;
+  --text-base:#e8f4ff !important; --text-strong:#ffffff !important; --text-weak:#9fc2d8 !important;
+  --border-base:rgba(120,210,255,.18) !important; --border-weak-base:rgba(120,210,255,.12) !important;
+  --icon-base:#9fdcff !important; --accent-base:#6dd7ff !important;
+}
+html[data-archive-bg="nebula"]{
+  --background-base:#120b1f !important; --background-weak:#1b1030 !important; --background-strong:#261447 !important; --background-stronger:#331d5c !important;
+  --surface-base:#1b1030 !important; --surface-raised:#261447 !important; --surface-raised-base:#261447 !important;
+  --text-base:#f3ecff !important; --text-strong:#ffffff !important; --text-weak:#c7b3ea !important;
+  --border-base:rgba(190,140,255,.18) !important; --border-weak-base:rgba(190,140,255,.12) !important;
+  --icon-base:#d7b7ff !important; --accent-base:#c084fc !important;
+}
+html[data-archive-bg="grid"]{
+  --background-base:#050806 !important; --background-weak:#0a120d !important; --background-strong:#101a13 !important; --background-stronger:#16241a !important;
+  --surface-base:#0a120d !important; --surface-raised:#101a13 !important; --surface-raised-base:#101a13 !important;
+  --text-base:#e9ffe9 !important; --text-strong:#f4fff4 !important; --text-weak:#9fd0a7 !important;
+  --border-base:rgba(120,255,150,.16) !important; --border-weak-base:rgba(120,255,150,.10) !important;
+  --icon-base:#9ef0a8 !important; --accent-base:#67e07a !important;
+}
+html[data-archive-bg="mono"]{
+  --background-base:#0a0a0a !important; --background-weak:#141414 !important; --background-strong:#1d1d1d !important; --background-stronger:#262626 !important;
+  --surface-base:#141414 !important; --surface-raised:#1d1d1d !important; --surface-raised-base:#1d1d1d !important;
+  --text-base:#f2f2f2 !important; --text-strong:#ffffff !important; --text-weak:#b8b8b8 !important;
+  --border-base:rgba(255,255,255,.14) !important; --border-weak-base:rgba(255,255,255,.08) !important;
+  --icon-base:#e0e0e0 !important; --accent-base:#ffffff !important;
+}
+html[data-archive-bg="tropa"]{
+  --background-base:#07090c !important; --background-weak:#0d1014 !important; --background-strong:#14181d !important; --background-stronger:#1b2027 !important;
+  --surface-base:#0d1014 !important; --surface-raised:#14181d !important; --surface-raised-base:#14181d !important;
+  --text-base:#eceff3 !important; --text-strong:#ffffff !important; --text-weak:#a8b0ba !important;
+  --border-base:rgba(255,255,255,.10) !important; --border-weak-base:rgba(255,255,255,.06) !important;
+  --icon-base:#d9dde2 !important; --accent-base:#e6ebf0 !important;
+}

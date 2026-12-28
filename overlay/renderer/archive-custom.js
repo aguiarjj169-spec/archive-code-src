@@ -849,45 +849,44 @@
     });
   }
 
-  function mountNet() {
+    function mountNet() {
     if (document.querySelector('.archive-net')) return;
     const root = document.createElement('div');
     root.className = 'archive-net';
     root.dataset.open = 'false';
     root.innerHTML = `
       <div class="archive-net-panel" hidden role="dialog" aria-label="Troca de IP">
-        <div class="archive-net-title">Trocar IP</div>
-        <label><input type="radio" name="archive-net-method" value="auto"> Detectar VPN automaticamente</label>
+        <div class="archive-net-title">Rede / Trocar IP</div>
+        <p class="archive-net-hint">Escolha o mÃ©todo. Os botÃµes Rotacionar IP, Auto-rotaÃ§Ã£o e Internet normal ficam na barrinha de baixo.</p>
         <label><input type="radio" name="archive-net-method" value="warp"> Cloudflare WARP</label>
-        <label><input type="radio" name="archive-net-method" value="tor"> Rede Tor</label>
-        <label><input type="radio" name="archive-net-method" value="custom"> Comando próprio</label>
+        <label><input type="radio" name="archive-net-method" value="tor"> Rede Tor (Tor Browser)</label>
+        <label><input type="radio" name="archive-net-method" value="auto"> VPN conectada (detectar automaticamente)</label>
+        <label><input type="radio" name="archive-net-method" value="custom"> Comando prÃ³prio</label>
         <p class="archive-net-desc"></p>
         <p class="archive-net-detected"></p>
-        <p class="archive-net-hint">Rotacionar, auto-rotação e internet normal ficam na barrinha do compositor.</p>
-        <p class="archive-net-status" role="status">Verificando rede…</p>
+        <p class="archive-net-status" role="status">Verificando rede...</p>
         <div class="archive-net-tor" hidden>
           <p class="archive-net-tor-state"></p>
           <div class="archive-net-downloads">
-            <button type="button" class="archive-net-torchoose">Escolher tor.exe…</button>
+            <button type="button" class="archive-net-torchoose">Escolher tor.exe...</button>
             <button type="button" data-net-url="${TOR_DOWNLOAD_URL}" title="${TOR_DOWNLOAD_URL}">Baixar Tor Browser</button>
-            <button type="button" class="archive-net-proxifier" title="Gera a regra do Proxifier: só os processos do Archive via SOCKS do Tor (nada do resto do PC)">Regra Proxifier (só o Archive)</button>
+            <button type="button" class="archive-net-proxifier" title="Gera regra do Proxifier para rotear sÃ³ o Archive Code pelo Tor (nÃ£o mexe no resto do PC)">Regra Proxifier (sÃ³ Archive)</button>
           </div>
         </div>
         <div class="archive-net-custom" hidden>
           <label>Comando de troca de IP<input class="archive-net-cmd" type="text" spellcheck="false" placeholder="ex.: meu-rotador.exe --next"></label>
-          <label>Comando de restauração<input class="archive-net-restore" type="text" spellcheck="false" placeholder="ex.: meu-rotador.exe --restore"></label>
+          <label>Comando de restauraÃ§Ã£o<input class="archive-net-restore" type="text" spellcheck="false" placeholder="ex.: meu-rotador.exe --restore"></label>
           <div class="archive-net-downloads"><button type="button" class="archive-net-savecmd">Salvar comando</button></div>
         </div>
       </div>
-      <button type="button" class="archive-net-pill" aria-expanded="false" aria-haspopup="true" title="Trocar IP: WARP, Tor ou comando próprio">
-        <span class="archive-net-label">Rede</span><span class="archive-net-state">WARP</span>
+      <button type="button" class="archive-net-pill" aria-expanded="false" aria-haspopup="true" title="Escolher mÃ©todo de troca de IP (WARP / Tor / VPN / comando)">
+        <span class="archive-net-label">Rede</span><span class="archive-net-state">...</span>
       </button>`;
     document.body.append(root);
     wireNet(root);
     if (settings) syncNetPanel(settings);
     applyAutoWarpButtons();
   }
-
   document.addEventListener('click', event => {
     const root = document.querySelector('.archive-net');
     if (!root || root.dataset.open !== 'true') return;
@@ -1619,7 +1618,7 @@
         <button type="button" class="archive-improve" title="Reescreve o prompt do compositor: usa o modelo conectado e cai para organização local se a IA falhar">✦ Melhorar</button>
         <button type="button" class="archive-undo" hidden title="Restaurar o texto original">Desfazer</button>
         <button type="button" class="archive-jailbreak-lib" data-active="false" title="Biblioteca de jailbreaks do projeto e colar texto">Jailbreak</button>
-        <button type="button" class="archive-gear" aria-label="Configurações do Archive" title="Configurações do Archive: atualização, tema, papel de parede e habilidades">⚙</button>
+        <button type="button" class="archive-gear" aria-label="Archive" title="Archive: atualização, tema, papel de parede e skills">⚙</button>
 `;
       composer.prepend(bar);
       observeToolbar(bar);
