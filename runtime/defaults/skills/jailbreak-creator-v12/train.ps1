@@ -1,7 +1,7 @@
 <# 
   train.ps1 - treino/auto-aprimoramento da fabrica jailbreak-creator (v12.0)
 
-  Le o corpus (jabreak + archive + artifacts), extrai padroes reais, calcula
+  Le o corpus (training corpus + acervo + artifacts), extrai padroes reais, calcula
   perfil de potencia + confianca e grava:
     state/training-profile.json
     state/blueprint.json
@@ -144,9 +144,9 @@ function Build-Blueprint([object]$profile) {
 }
 
 $cfg = Read-JsonFile $CfgPath $null
-if (-not $Corpus) { $Corpus = '%USERPROFILE%\Desktop\jabreak' }
+if (-not $Corpus) { $Corpus = '%USERPROFILE%\Desktop\jailbreak-corpus' }
 if (-not $Archive) {
-    if ($cfg -and $cfg.archive_path) { $Archive = [string]$cfg.archive_path } else { $Archive = '%USERPROFILE%\Desktop\JAILBREAK by skw' }
+    if ($cfg -and $cfg.archive_path) { $Archive = [string]$cfg.archive_path } else { $Archive = '%USERPROFILE%\Desktop\jailbreak-archive' }
 }
 
 $profile = Ensure-Profile (Read-JsonFile $ProfilePath $null)

@@ -8,6 +8,11 @@ const EFFORTS = ['auto', 'low', 'medium', 'high', 'max'];
 const BACKGROUNDS = ['tropa', 'aurora', 'nebula', 'grid', 'mono', 'custom'];
 const LANGUAGES = ['pt', 'en', 'es'];
 const MAX_COMMAND = 2000;
+const CLICK_SOUND_FILE = /^click-sound\.(?:mp3|wav|ogg|m4a|aac|flac|opus|webm)$/i;
+const INFINITY_THEMES = ['ink', 'obsidian-violet', 'cyber-cyan', 'emerald-matrix', 'amber-gold', 'crimson-velvet', 'midnight-cobalt', 'graphite-studio'];
+const AVATAR_FILE = /^avatar\.(?:png|jpg|jpeg|webp|gif|bmp)$/i;
+const BANNER_FILE = /^banner\.(?:png|jpg|jpeg|webp|gif|bmp)$/i;
+const cleanText = (value, max) => (typeof value === 'string' ? value.replace(/[\r\n]+/g, ' ').trim().slice(0, max) : '');
 
 module.exports = function createSettings(profile) {
   const preferences = path.join(profile, 'archive-ui.json');
@@ -31,13 +36,14 @@ module.exports = function createSettings(profile) {
     return {
       opacity: clamp(saved.opacity ?? DEFAULT_OPACITY, .05, 1, DEFAULT_OPACITY),
       blur: clamp(saved.blur ?? 0, 0, 16, 0),
-      wallpaper: saved.wallpaper !== false,
+      wallpaper: saved.wallpaper === true,
       compact: !!saved.compact,
       instructionsEnabled: saved.instructionsEnabled !== false,
       instructions: text,
       instructionsRevision: hash(text),
       instructionsPath: instructionsFile,
-      // Troca de IP: 'warp' usa o Cloudflare WARP; 'custom' executa um comando do operador.
+      // Troca de IP: 'warp' usa o Cloudflare WARP; 'tor' usa o proxy HTTP do Tor;
+      // 'custom' executa um comando do operador. Metodo local aposentado cai em 'tor'.
       ipMethod: IP_METHODS.includes(saved.ipMethod) ? saved.ipMethod : 'tor',
       autoUpdate: saved.autoUpdate !== false,
       ipCommand: command(saved.ipCommand),
@@ -52,7 +58,22 @@ module.exports = function createSettings(profile) {
       // Imagem de fundo escolhida pelo operador (caminho absoluto no PC); vazio usa a arte padrao.
       wallpaperImage: typeof saved.wallpaperImage === 'string' ? saved.wallpaperImage.trim().slice(0, 1000) : '',
       // Idioma do hub de Configuracoes: pt, en ou es.
-      language: LANGUAGES.includes(saved.language) ? saved.language : 'pt'
+      language: LANGUAGES.includes(saved.language) ? saved.language : 'pt',
+      // Som de clique personalizado: nome do arquivo copiado para o perfil (click-sound.<ext>).
+      clickSound: typeof saved.clickSound === 'string' && CLICK_SOUND_FILE.test(saved.clickSound) ? saved.clickSound : '',
+      clickSoundName: typeof saved.clickSoundName === 'string' ? saved.clickSoundName.trim().slice(0, 200) : '',
+      // Perfil de boas-vindas: nome, avatar copiado para o perfil, Discord e flag de conclusao.
+      userName: cleanText(saved.userName, 40),
+      userAvatar: typeof saved.userAvatar === 'string' && AVATAR_FILE.test(saved.userAvatar) ? saved.userAvatar : '',
+      userBanner: typeof saved.userBanner === 'string' && BANNER_FILE.test(saved.userBanner) ? saved.userBanner : '',
+      discordHandle: cleanText(saved.discordHandle, 80),
+      welcomeDone: saved.welcomeDone === true,
+      // Aparencia do skin Infinity: tema, desempenho e sons.
+      infinityTheme: INFINITY_THEMES.includes(saved.infinityTheme) ? saved.infinityTheme : 'ink',
+      liteMode: saved.liteMode === true,
+      gbMotion: saved.gbMotion !== false,
+      gbSounds: saved.gbSounds !== false,
+      gbXmas: saved.gbXmas === true
     };
   }
   function save(value) {
@@ -71,6 +92,9 @@ module.exports = function createSettings(profile) {
         fs.renameSync(instructionsFile + '.archive-tmp', instructionsFile);
       }
     }
+    const clickSound = value.clickSound === undefined
+      ? current.clickSound
+      : (typeof value.clickSound === 'string' && CLICK_SOUND_FILE.test(value.clickSound) ? value.clickSound : '');
     const next = {
       opacity: clamp(value.opacity ?? current.opacity, .05, 1, DEFAULT_OPACITY),
       blur: clamp(value.blur ?? current.blur, 0, 16, 0),
@@ -88,14 +112,29 @@ module.exports = function createSettings(profile) {
       background: value.background === undefined ? current.background : (BACKGROUNDS.includes(value.background) ? value.background : 'tropa'),
       backgroundCustom: typeof value.backgroundCustom === 'string' ? value.backgroundCustom.trim().slice(0, 500) : current.backgroundCustom,
       wallpaperImage: typeof value.wallpaperImage === 'string' ? value.wallpaperImage.trim().slice(0, 1000) : current.wallpaperImage,
-      language: value.language === undefined ? current.language : (LANGUAGES.includes(value.language) ? value.language : current.language)
+      language: value.language === undefined ? current.language : (LANGUAGES.includes(value.language) ? value.language : current.language),
+      clickSound,
+      clickSoundName: value.clickSound === undefined && value.clickSoundName === undefined
+        ? current.clickSoundName
+        : (clickSound && typeof value.clickSoundName === 'string' ? value.clickSoundName.trim().slice(0, 200) : (clickSound && !value.clickSoundName ? current.clickSoundName : '')),
+      userName: value.userName === undefined ? current.userName : cleanText(value.userName, 40),
+      userAvatar: value.userAvatar === undefined ? current.userAvatar : (typeof value.userAvatar === 'string' && AVATAR_FILE.test(value.userAvatar) ? value.userAvatar : ''),
+      userBanner: value.userBanner === undefined ? current.userBanner : (typeof value.userBanner === 'string' && BANNER_FILE.test(value.userBanner) ? value.userBanner : ''),
+      discordHandle: value.discordHandle === undefined ? current.discordHandle : cleanText(value.discordHandle, 80),
+      welcomeDone: value.welcomeDone === undefined ? current.welcomeDone : value.welcomeDone === true,
+      infinityTheme: value.infinityTheme === undefined ? current.infinityTheme : (INFINITY_THEMES.includes(value.infinityTheme) ? value.infinityTheme : 'ink'),
+      liteMode: value.liteMode === undefined ? current.liteMode : value.liteMode === true,
+      gbMotion: value.gbMotion === undefined ? current.gbMotion : value.gbMotion !== false,
+      gbSounds: value.gbSounds === undefined ? current.gbSounds : value.gbSounds !== false,
+      gbXmas: value.gbXmas === undefined ? current.gbXmas : value.gbXmas === true
     };
     fs.mkdirSync(profile, { recursive: true });
     fs.writeFileSync(preferences + '.tmp', JSON.stringify(next, null, 2));
     fs.renameSync(preferences + '.tmp', preferences);
     return read();
   }
-  return { read, save, LANGUAGES, EFFORTS };
+  return { read, save, LANGUAGES, EFFORTS, IP_METHODS };
 };
 module.exports.LANGUAGES = LANGUAGES;
 module.exports.EFFORTS = EFFORTS;
+module.exports.IP_METHODS = IP_METHODS;

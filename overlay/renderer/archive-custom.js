@@ -87,7 +87,13 @@
     } else {
       updateWallpaperButton();
     }
+    refreshArchiveSettings();
+    try { window.dispatchEvent(new CustomEvent('archive:settings', { detail: value })); } catch {}
   }
+
+  window.addEventListener('archive:settings-sync', event => {
+    if (event.detail && typeof event.detail === 'object') apply(event.detail);
+  });
 
   async function refreshSettings() {
     try { apply(await api.get()); }
@@ -639,8 +645,9 @@
     try {
       const state = await api.rotate();
       const ok = state?.Reason === 'ok';
-      const via = state?.Method === 'tor' ? 'Tor' : state?.Method === 'custom' ? 'comando próprio' : 'WARP';
-      toast(ok ? ('IP novo verificado (' + via + (state?.Address ? ': ' + state.Address : '') + ')') : ('Não foi possível trocar o IP: ' + (state?.Message || 'erro desconhecido')), ok ? 6000 : 14000);
+      const via = state?.Method === 'tor' ? 'Tor' : state?.Method === 'custom' ? 'comando próprio' : state?.Method === 'auto' ? 'VPN detectada' : state?.Method && state.Method !== 'warp' ? String(state.Method).toUpperCase() : 'WARP';
+      if (state?.Reason === 'manual') toast(state.Message || 'Rotação manual neste método.', 12000);
+      else toast(ok ? ('IP novo verificado (' + via + (state?.Address ? ': ' + state.Address : '') + ')') : ('Não foi possível trocar o IP: ' + (state?.Message || 'erro desconhecido')), ok ? 6000 : 14000);
       await warpStatus();
     }
     catch (error) { toast(error.message || String(error)); }
@@ -709,7 +716,7 @@
       const result = await api.jailbreak({});
       const opened = result.id ? await openSessionTab(result.id, result.serverKey) : false;
       toast(result.promptAccepted
-        ? (opened ? 'Conversa de jailbreak criada. Responda a entrevista na conversa.' : 'Conversa criada. Abra a sessão criada na busca de sessões.')
+        ? (opened ? 'Conversa de jailbreak criada. Responda a entrevista curta na conversa.' : 'Conversa criada. Abra a sessão criada na busca de sessões.')
         : 'Conversa criada, mas o envio da entrevista falhou: ' + (result.warning || 'erro desconhecido'));
     } catch (error) { toast(error.message || String(error)); }
     finally {
@@ -727,19 +734,20 @@
 
   function netMethodLabel(state) {
     const method = state?.Method || settings?.ipMethod || 'warp';
-    if (method === 'tor') return 'TOR';
-    if (method === 'custom') return 'MANUAL';
-    return 'WARP';
+    const labels = { tor: 'TOR', custom: 'MANUAL', auto: 'AUTO', warp: 'WARP', mullvad: 'MULLVAD', ivpn: 'IVPN', proton: 'PROTON', kaspersky: 'KASPERSKY' };
+    return labels[method] || String(method).toUpperCase();
   }
 
   async function warpStatus() {
     try {
       const state = await api.warp();
-      const tor = state?.Method === 'tor';
+      const method = state?.Method || '';
+      const tor = method === 'tor';
+      const prefix = method === 'tor' ? 'TOR' : method === 'custom' ? 'MANUAL' : method === 'warp' || !method ? 'WARP' : String(method).toUpperCase();
       document.querySelectorAll('.archive-proxy').forEach(el => {
-        el.textContent = state.Busy ? (tor ? 'TOR · rotacionando' : 'WARP · reconectando') : state.Connected ? (tor ? 'TOR ON' : 'WARP ON') : state.Mode === 'system' ? 'INTERNET NORMAL' : tor ? 'TOR OFF' : 'WARP OFF';
+        el.textContent = state.Busy ? (prefix + ' · rotacionando') : state.Connected ? (prefix + ' ON') : state.Mode === 'system' ? 'INTERNET NORMAL' : (prefix + ' OFF');
         el.title = state.Busy ? (tor ? 'Trocando o circuito de saída do Tor…' : 'Reconectando o túnel Cloudflare WARP…')
-          : state.Connected ? (tor ? 'Rede Tor ativa' : 'Cloudflare WARP conectado')
+          : state.Connected ? (state.Message || (tor ? 'Rede Tor ativa' : method === 'custom' ? 'Troca por comando próprio' : 'Cloudflare WARP conectado'))
           : state.Mode === 'system' ? 'Internet normal do computador'
           : (state.Message || 'Rede indisponível');
         el.dataset.state = state.Connected ? 'on' : state.Mode === 'system' ? 'system' : 'off';
@@ -756,7 +764,7 @@
         el.textContent = state?.Detected ? ('Detectado agora: ' + state.Detected + ' (' + (state.DetectedMethod || '') + ')') : '';
       });
       document.querySelectorAll('.archive-net-tor-state').forEach(el => {
-        el.textContent = tor || state?.TorFound ? (state?.TorPath ? ('tor.exe: ' + state.TorPath) : '') : 'Tor não encontrado neste PC — baixe o Tor Browser ou escolha o tor.exe.';
+        el.textContent = tor || state?.TorFound ? (state?.TorPath ? ('Tor: ' + state.TorPath) : '') : 'Tor não encontrado neste PC — baixe o Tor Browser ou escolha o tor.exe do Tor Browser.';
       });
       document.querySelectorAll('.archive-system').forEach(button => button.setAttribute('aria-pressed', String(state.Mode === 'system')));
     } catch {
@@ -765,16 +773,17 @@
     }
   }
 
-  // ---------------------------------------------------------------- Rede (widget flutuante)
-  // A troca de IP nao fica mais na barra do compositor: um botao Rede no canto abre o painel
-  // para escolher WARP, Tor, comando proprio ou internet normal, rotacionar na hora e ligar
-  // a auto-rotacao no limite gratis. Downloads sao paginas oficiais (allowlist no main).
+  // ---------------------------------------------------------------- Rede (botao na barra do compositor)
+  // O botao Rede fica na barrinha do compositor e abre o painel de metodos (WARP, Tor, VPN,
+  // comando proprio). O painel e posicionado acima do botao (posicao fixa, fora do overflow
+  // do composer). Rotacionar, Auto-rotacao e Internet normal seguem na mesma barra.
+  // Downloads sao paginas oficiais (allowlist no main).
   const TOR_DOWNLOAD_URL = 'https://www.torproject.org/download/';
   const NET_METHOD_TEXT = {
-    auto: 'Detecta a VPN em uso no sistema (WARP, Mullvad, IVPN, Proton) e rotaciona pelo metodo dela. Sem VPN detectada, usa o WARP se instalado.',
-    warp: 'Cloudflare WARP: cliente oficial, IP novo a cada reconexao. Precisa do WARP instalado.',
-    tor: 'Rede Tor: usa o tor.exe do Tor Browser, rotaciona o circuito (NEWNYM) e confirma o IP de saida. Trocar para Tor com o app aberto pede reiniciar o Archive Code para o servico nascer com o proxy SOCKS.',
-    custom: 'Comando proprio: o operador informa um comando que troca o IP na ferramenta dele e um de restauracao.'
+    auto: 'Detecta a VPN ativa no sistema (WARP, Mullvad, IVPN, Proton, Kaspersky) e rotaciona pelo método dela. Kaspersky e VPNs sem CLI são detectadas, mas a rotação fica no app delas ou no Comando próprio.',
+    warp: 'Cloudflare WARP: cliente oficial, IP novo a cada reconexão. Precisa do WARP instalado.',
+    tor: 'Rede Tor: usa o tor.exe do Tor Browser (ou o firefox.exe, binário Tor), sobe SOCKS 127.0.0.1:9050 e proxy HTTP 127.0.0.1:9052 (HTTPTunnelPort), rotaciona o circuito (NEWNYM) e confirma o IP de saída. O motor do Archive sai pelo proxy HTTP do Tor. Trocar de método com o app aberto pede reiniciar o Archive Code.',
+    custom: 'Comando próprio: o comando de troca roda em Rotacionar IP; o de restauração roda em Internet normal. O IP novo é confirmado pela sonda cdn-cgi/trace.'
   };
 
   function syncNetPanel(value) {
@@ -789,22 +798,37 @@
     if (restore && document.activeElement !== restore) restore.value = value?.ipRestore || '';
   }
 
+  function placeNetPanel(panel, pill) {
+    const rect = pill.getBoundingClientRect();
+    const width = Math.min(340, Math.max(220, window.innerWidth - 16));
+    panel.style.width = width + 'px';
+    panel.style.left = Math.max(8, Math.min(window.innerWidth - width - 8, rect.right - width)) + 'px';
+    panel.style.right = 'auto';
+    panel.style.bottom = Math.max(8, window.innerHeight - rect.top + 8) + 'px';
+  }
+
+  let netPill = null;
+
   function wireNet(root) {
     const pill = root.querySelector('.archive-net-pill');
     const panel = root.querySelector('.archive-net-panel');
+    netPill = pill;
     pill.onclick = () => {
       const open = panel.hidden;
+      if (open) placeNetPanel(panel, pill);
       panel.hidden = !open;
       pill.setAttribute('aria-expanded', String(open));
       root.dataset.open = String(open);
       if (open) { syncNetPanel(settings); warpStatus(); }
     };
+    window.addEventListener('resize', () => { if (!panel.hidden && netPill) placeNetPanel(panel, netPill); });
     root.querySelectorAll('input[name="archive-net-method"]').forEach(radio => {
       radio.onchange = async () => {
         if (!radio.checked) return;
         try {
           apply(await api.save({ ipMethod: radio.value }));
-          toast('Método de rede: ' + radio.closest('label').textContent.trim() + '.');
+          const needsRestart = radio.value === 'tor';
+          toast('Método de rede: ' + radio.closest('label').textContent.trim() + '.' + (needsRestart ? ' Reinicie o Archive Code para o motor usar o proxy.' : ''));
           await warpStatus();
         } catch (error) { toast(error.message || String(error)); syncNetPanel(settings); }
       };
@@ -837,7 +861,7 @@
       button.disabled = true;
       try {
         const result = await api.torChoose();
-        if (!result?.canceled) { apply(result.settings); toast('tor.exe selecionado: ' + result.path); await warpStatus(); }
+        if (!result?.canceled) { apply(result.settings); toast('Tor selecionado: ' + result.path); await warpStatus(); }
       } catch (error) { toast(error.message || String(error)); }
       finally { button.disabled = false; }
     };
@@ -857,11 +881,11 @@
     root.innerHTML = `
       <div class="archive-net-panel" hidden role="dialog" aria-label="Troca de IP">
         <div class="archive-net-title">Rede / Trocar IP</div>
-        <p class="archive-net-hint">Escolha o mÃ©todo. Os botÃµes Rotacionar IP, Auto-rotaÃ§Ã£o e Internet normal ficam na barrinha de baixo.</p>
+        <p class="archive-net-hint">Escolha o método. Os botões Rotacionar IP, Auto-rotação e Internet normal ficam na barrinha do compositor.</p>
         <label><input type="radio" name="archive-net-method" value="warp"> Cloudflare WARP</label>
         <label><input type="radio" name="archive-net-method" value="tor"> Rede Tor (Tor Browser)</label>
         <label><input type="radio" name="archive-net-method" value="auto"> VPN conectada (detectar automaticamente)</label>
-        <label><input type="radio" name="archive-net-method" value="custom"> Comando prÃ³prio</label>
+        <label><input type="radio" name="archive-net-method" value="custom"> Comando próprio</label>
         <p class="archive-net-desc"></p>
         <p class="archive-net-detected"></p>
         <p class="archive-net-status" role="status">Verificando rede...</p>
@@ -870,16 +894,16 @@
           <div class="archive-net-downloads">
             <button type="button" class="archive-net-torchoose">Escolher tor.exe...</button>
             <button type="button" data-net-url="${TOR_DOWNLOAD_URL}" title="${TOR_DOWNLOAD_URL}">Baixar Tor Browser</button>
-            <button type="button" class="archive-net-proxifier" title="Gera regra do Proxifier para rotear sÃ³ o Archive Code pelo Tor (nÃ£o mexe no resto do PC)">Regra Proxifier (sÃ³ Archive)</button>
+            <button type="button" class="archive-net-proxifier" title="Gera regra do Proxifier para rotear só o Archive Code pelo Tor (não mexe no resto do PC)">Regra Proxifier (só Archive)</button>
           </div>
         </div>
         <div class="archive-net-custom" hidden>
           <label>Comando de troca de IP<input class="archive-net-cmd" type="text" spellcheck="false" placeholder="ex.: meu-rotador.exe --next"></label>
-          <label>Comando de restauraÃ§Ã£o<input class="archive-net-restore" type="text" spellcheck="false" placeholder="ex.: meu-rotador.exe --restore"></label>
+          <label>Comando de restauração<input class="archive-net-restore" type="text" spellcheck="false" placeholder="ex.: meu-rotador.exe --restore"></label>
           <div class="archive-net-downloads"><button type="button" class="archive-net-savecmd">Salvar comando</button></div>
         </div>
       </div>
-      <button type="button" class="archive-net-pill" aria-expanded="false" aria-haspopup="true" title="Escolher mÃ©todo de troca de IP (WARP / Tor / VPN / comando)">
+      <button type="button" class="archive-net-pill" aria-expanded="false" aria-haspopup="true" hidden title="Escolher método de troca de IP (WARP / Tor / VPN / comando)">
         <span class="archive-net-label">Rede</span><span class="archive-net-state">...</span>
       </button>`;
     document.body.append(root);
@@ -890,11 +914,11 @@
   document.addEventListener('click', event => {
     const root = document.querySelector('.archive-net');
     if (!root || root.dataset.open !== 'true') return;
-    if (event.target instanceof Element && event.target.closest('.archive-net')) return;
+    if (event.target instanceof Element && event.target.closest('.archive-net-panel, .archive-net-pill')) return;
     const panel = root.querySelector('.archive-net-panel');
     if (panel) panel.hidden = true;
     root.dataset.open = 'false';
-    root.querySelector('.archive-net-pill')?.setAttribute('aria-expanded', 'false');
+    document.querySelector('.archive-net-pill')?.setAttribute('aria-expanded', 'false');
   }, true);
 
   // ---------------------------------------------------------------- Auto WARP
@@ -1037,6 +1061,7 @@
       }
       if (!state || state.Reason !== 'ok' || !state.Address) {
         autoWarpLog('rotação sem confirmação; nova tentativa em instantes:', JSON.stringify({ Reason: state?.Reason, Changed: state?.Changed, Address: state?.Address, PreviousAddress: state?.PreviousAddress, Strategy: state?.Strategy, Attempts: state?.Attempts, Probe: state?.Probe, Message: state?.Message }));
+        if (state?.Reason === 'manual') return { verified: null, sent: false, stop: state.Message || 'Rotação manual necessária neste método.' };
         return { verified: null, sent: false };
       }
       autoWarpLog('rotação:', JSON.stringify({ Address: state.Address, PreviousAddress: state.PreviousAddress, Changed: state.Changed, Reason: state.Reason, Strategy: state.Strategy, Attempts: state.Attempts, Probe: state.Probe, Message: state.Message }));
@@ -1081,6 +1106,10 @@
           autoWarpLog('tentativa falhou; nova tentativa em instantes:', error?.message || String(error));
         }
         verified = result.verified;
+        if (result.stop) {
+          toast('Auto-rotação: ' + result.stop, 14000);
+          break;
+        }
         if (result.sent) {
           autoWarpHandled.add(key);
           if (autoWarpHandled.size > 300) autoWarpHandled.delete(autoWarpHandled.values().next().value);
@@ -1391,13 +1420,18 @@
   // temporario maior, como "Trocando…" e "Criando…"), a densidade compacta
   // padding/fonte/esconde a marca antes de faltar espaco. Medida pela largura real da barra.
   const toolbarObservers = new WeakMap();
-  // Limites da barra 2.11.2 (com os botoes Skills e Fundo): os cortes antigos 564/638/730
-  // foram medidos sem esses dois botoes; o loop de overflow abaixo garante que qualquer
-  // estimativa otimista nunca quebre linha nem esconda botao.
+  // Sem marca na barra (so chip de rede + acoes), os limites desceram em relacao a 2.11.2;
+  // o loop de overflow abaixo cobre qualquer estimativa otimista.
   function updateToolbarDensity(bar) {
+    // Skin Infinity: os botoes ficam no tamanho normal e a barra quebra em linha quando
+    // falta espaco; densidade compacta so existe no visual padrao.
+    if (document.documentElement.dataset.archiveSkin === 'infinity') {
+      if (bar.dataset.density !== 'wide') bar.dataset.density = 'wide';
+      return;
+    }
     // Largura border-box da barra: estavel mesmo quando a densidade muda o padding.
     const width = bar.clientWidth;
-    let density = width < 660 ? 'tight' : width < 738 ? 'narrow' : width < 832 ? 'medium' : 'wide';
+    let density = width < 520 ? 'tight' : width < 590 ? 'narrow' : width < 668 ? 'medium' : 'wide';
     if (bar.dataset.density !== density) bar.dataset.density = density;
     // Label temporario pode crescer depois do ultimo resize; sobe a compactacao ate caber.
     while (bar.scrollWidth > bar.clientWidth && density !== 'tight') {
@@ -1424,10 +1458,21 @@
     const auto = host.querySelector('.archive-autoupdate');
     if (!updateProgressUnsub && api.onUpdateProgress) {
       updateProgressUnsub = api.onUpdateProgress(progress => {
+        // A secao e remontada a cada abertura das Configuracoes; resolve o status vivo.
+        const live = document.querySelector('[data-archive-settings] .archive-update-status') || status;
+        if (!live) return;
         if (progress?.phase === 'download' && progress.total > 0) {
-          status.textContent = 'Baixando atualização… ' + Math.round(progress.received / progress.total * 100) + '%';
+          live.textContent = 'Baixando atualização… ' + Math.round(progress.received / progress.total * 100) + '%';
         } else if (progress?.phase === 'done') {
-          status.textContent = 'Download conferido (SHA-256 ok). Instalando…';
+          live.textContent = 'Download conferido (SHA-256 ok). Instalando…';
+        } else if (progress?.phase === 'installing') {
+          live.textContent = 'Instalando a atualização v' + (progress.version || '') + ' — o app fecha e reabre sozinho.';
+        } else if (progress?.phase === 'auto-found') {
+          live.textContent = 'Nova versão v' + (progress.latestVersion || '') + ' encontrada ao abrir: baixando em segundo plano…';
+        } else if (progress?.phase === 'auto-retry') {
+          live.textContent = 'Atualização automática: nova tentativa em instantes (' + (progress.message || 'falha de rede') + ')…';
+        } else if (progress?.phase === 'auto-error') {
+          live.textContent = 'Atualização automática falhou: ' + (progress.message || 'erro desconhecido') + '. Use "Verificar agora".';
         }
       });
     }
@@ -1468,108 +1513,786 @@
     refresh();
   }
 
-  // ---------------------------------------------------------------- Engrenagem do Archive
-  // Um botao so (⚙ na barra): atualizacao, tema/papel de parede e habilidades do Archive.
-  // Nada de modal de Configuracoes generico nem de secoes penduradas nas telas nativas.
-  function openGearPanel() {
-    document.querySelectorAll('.archive-modal').forEach(closeModal);
-    const dialog = document.createElement('dialog');
-    dialog.className = 'archive-modal archive-gear-modal';
-    dialog.innerHTML = `
-      <h2>⚙ Archive Code</h2>
-      <div class="archive-native-inject">
-        <div class="archive-gear-section">
-          <div class="archive-gear-title">Atualização</div>
-          <p class="archive-gear-desc">Verifica o ultimo release no GitHub, baixa o instalador, confere o SHA-256 e instala por cima.</p>
-          <p class="archive-update-status" role="status">Carregando…</p>
-          <label class="archive-autoupdate-label"><input type="checkbox" class="archive-autoupdate"> Verificar automaticamente ao abrir</label>
-          <div class="archive-native-actions">
-            <button type="button" class="archive-update-check">Verificar agora</button>
-            <button type="button" class="archive-update-install" hidden>Baixar e instalar</button>
+  // ---------------------------------------------------------------- Archive nas Configuracoes
+  // A secao Archive vive na aba Preferencias das Configuracoes nativas do app, com as
+  // mesmas classes e tokens das linhas nativas (settings-section / settings-row).
+  // Nao existe botao proprio nem modal de engrenagem na barra do compositor.
+  const PREFERENCES_TITLE = /^(prefer[êe]ncias|preferences)$/i;
+  const ARCHIVE_THEMES = [['tropa', 'Padrão'], ['aurora', 'Aurora'], ['nebula', 'Nebulosa'], ['grid', 'Grade'], ['mono', 'Monocromático']];
+  const ARCHIVE_SETTINGS_HTML = `
+    <h3 class="settings-section-title">Archive Code</h3>
+    <div data-component="settings-list">
+      <div data-component="settings-row" data-align="start">
+        <div data-slot="settings-row-copy">
+          <div data-slot="settings-row-title">Atualizações</div>
+          <div data-slot="settings-row-description">Verifica o último release no GitHub, baixa o instalador, confere o SHA-256 e instala por cima. Chats, configurações e perfil ficam fora da pasta do programa e não são tocados.</div>
+          <div class="archive-settings-status" role="status" aria-live="polite">
+            <p class="archive-update-status">Carregando…</p>
+            <div class="archive-settings-actions">
+              <button type="button" class="archive-update-check">Verificar agora</button>
+              <button type="button" class="archive-update-install" hidden>Baixar e instalar</button>
+            </div>
           </div>
-        </div>
-        <div class="archive-gear-section">
-          <div class="archive-gear-title">Tema e papel de parede</div>
-          <div class="archive-native-row">
-            <div class="archive-native-row-head"><div class="archive-native-row-title">Tema do Archive</div><div class="archive-native-row-desc">Paleta completa do app: fundo, textos, botoes e destaques.</div></div>
-            <select class="archive-native-select archive-gear-theme" aria-label="Tema do Archive"></select>
-          </div>
-          <div class="archive-gear-wp"></div>
-          <div class="archive-native-row">
-            <div class="archive-native-row-head"><div class="archive-native-row-title">Opacidade do fundo</div><div class="archive-native-row-desc">Quanto a foto de fundo aparece atras da interface.</div></div>
-            <div class="archive-native-range-wrap"><input type="range" class="archive-native-range archive-gear-opacity" min="0.05" max="1" step="0.01"><output class="archive-native-range-out archive-gear-opacity-out"></output></div>
-          </div>
-          <div class="archive-native-row">
-            <div class="archive-native-row-head"><div class="archive-native-row-title">Desfoque do fundo</div><div class="archive-native-row-desc">Desfoque somente na foto de fundo (padrao 0).</div></div>
-            <div class="archive-native-range-wrap"><input type="range" class="archive-native-range archive-gear-blur" min="0" max="16" step="1"><output class="archive-native-range-out archive-gear-blur-out"></output></div>
-          </div>
-        </div>
-        <div class="archive-gear-section">
-          <div class="archive-gear-title">Habilidades</div>
-          <p class="archive-gear-desc">Biblioteca completa de skills da instalacao. Em todo prompt a IA consulta o roteador e carrega as skills da tarefa.</p>
-          <div class="archive-gear-skills"></div>
         </div>
       </div>
-      <footer><button type="button" class="archive-gear-close archive-cancel">Fechar</button></footer>`;
+      <div data-component="settings-row">
+        <div data-slot="settings-row-copy">
+          <div data-slot="settings-row-title">Atualizar automaticamente ao abrir</div>
+          <div data-slot="settings-row-description">A cada abertura procura versão nova no GitHub; se houver, baixa, confere o SHA-256, instala e reabre o app atualizado sozinho. Desligado, só atualiza pelo botão acima.</div>
+        </div>
+        <div data-slot="settings-row-control">
+          <label data-component="switch" class="archive-switch">
+            <input type="checkbox" data-slot="switch-input" class="archive-autoupdate">
+            <span data-slot="switch-control"><span data-slot="switch-thumb"></span></span>
+            <span data-slot="switch-label" class="archive-visually-hidden">Atualizar automaticamente ao abrir</span>
+          </label>
+        </div>
+      </div>
+      <div data-component="settings-row">
+        <div data-slot="settings-row-copy">
+          <div data-slot="settings-row-title">Tema do Archive</div>
+          <div data-slot="settings-row-description">Paleta completa do app: fundo, textos, botões e destaques.</div>
+        </div>
+        <div data-slot="settings-row-control">
+          <select class="archive-native-select archive-theme" aria-label="Tema do Archive"></select>
+        </div>
+      </div>
+      <div data-component="settings-row">
+        <div data-slot="settings-row-copy">
+          <div data-slot="settings-row-title">Papel de parede</div>
+          <div data-slot="settings-row-description">Imagem de fundo atrás da interface, ou o fundo escuro liso com as estrelas.</div>
+        </div>
+        <div data-slot="settings-row-control">
+          <button type="button" class="archive-wallpaper-open">Escolher imagem…</button>
+        </div>
+      </div>
+      <div data-component="settings-row">
+        <div data-slot="settings-row-copy">
+          <div data-slot="settings-row-title">Opacidade do fundo</div>
+          <div data-slot="settings-row-description">Quanto a imagem de fundo aparece atrás da interface.</div>
+        </div>
+        <div data-slot="settings-row-control">
+          <div class="archive-native-range-wrap"><input type="range" class="archive-native-range archive-opacity" min="0.05" max="1" step="0.01" aria-label="Opacidade do fundo"><output class="archive-native-range-out archive-opacity-out"></output></div>
+        </div>
+      </div>
+      <div data-component="settings-row">
+        <div data-slot="settings-row-copy">
+          <div data-slot="settings-row-title">Desfoque do fundo</div>
+          <div data-slot="settings-row-description">Desfoque somente na imagem de fundo (padrão 0).</div>
+        </div>
+        <div data-slot="settings-row-control">
+          <div class="archive-native-range-wrap"><input type="range" class="archive-native-range archive-blur" min="0" max="16" step="1" aria-label="Desfoque do fundo"><output class="archive-native-range-out archive-blur-out"></output></div>
+        </div>
+      </div>
+      <div data-component="settings-row">
+        <div data-slot="settings-row-copy">
+          <div data-slot="settings-row-title">Efeitos e animações</div>
+          <div data-slot="settings-row-description">Campo de estrelas, halo de matriz sob o compositor, aura do logo e respiração da borda. Atalho: Ctrl+Alt+X.</div>
+        </div>
+        <div data-slot="settings-row-control">
+          <label data-component="switch" class="archive-switch">
+            <input type="checkbox" data-slot="switch-input" class="archive-fx">
+            <span data-slot="switch-control"><span data-slot="switch-thumb"></span></span>
+            <span data-slot="switch-label" class="archive-visually-hidden">Efeitos e animações</span>
+          </label>
+        </div>
+      </div>
+      <div data-component="settings-row">
+        <div data-slot="settings-row-copy">
+          <div data-slot="settings-row-title">Sons da interface</div>
+          <div data-slot="settings-row-description">Cliques, abertura de menus e avisos. Atalho: Ctrl+Alt+S.</div>
+        </div>
+        <div data-slot="settings-row-control">
+          <label data-component="switch" class="archive-switch">
+            <input type="checkbox" data-slot="switch-input" class="archive-sound">
+            <span data-slot="switch-control"><span data-slot="switch-thumb"></span></span>
+            <span data-slot="switch-label" class="archive-visually-hidden">Sons da interface</span>
+          </label>
+        </div>
+      </div>
+      <div data-component="settings-row" data-align="start">
+        <div data-slot="settings-row-copy">
+          <div data-slot="settings-row-title">Som do clique</div>
+          <div data-slot="settings-row-description">Escolhe um áudio do PC para cliques, abertura de menus e avisos (MP3, WAV, OGG, M4A, AAC, FLAC, OPUS ou WEBM, até 8 MB). Hover e latido continuam os do Archive.</div>
+          <div class="archive-sound-status"><span class="archive-sound-name">Padrão do Archive</span></div>
+        </div>
+        <div data-slot="settings-row-control">
+          <div class="archive-sound-actions">
+            <button type="button" class="archive-sound-choose">Escolher som…</button>
+            <button type="button" class="archive-sound-clear" hidden>Usar padrão</button>
+          </div>
+        </div>
+      </div>
+      <div data-component="settings-row">
+        <div data-slot="settings-row-copy">
+          <div data-slot="settings-row-title">Habilidades</div>
+          <div data-slot="settings-row-description">Biblioteca completa de skills da instalação e do usuário.</div>
+        </div>
+        <div data-slot="settings-row-control">
+          <button type="button" class="archive-skills-open">Abrir biblioteca</button>
+        </div>
+      </div>
+    </div>`;
 
-    const themeSelect = dialog.querySelector('.archive-gear-theme');
-    for (const [id, name] of [['tropa', 'Padrão'], ['aurora', 'Aurora'], ['nebula', 'Nebulosa'], ['grid', 'Grade'], ['mono', 'Monocromático']]) {
+  function syncArchiveSwitch(input) {
+    const sw = input?.closest('[data-component="switch"]');
+    if (sw) sw.toggleAttribute('data-checked', !!input.checked);
+  }
+
+  // Som de clique personalizado: o main guarda o arquivo no perfil e devolve um data URL.
+  // archive-motion.js e um script defer posterior; se o payload chegar antes dele existir,
+  // fica pendente e e aplicado no primeiro flush com ArchiveMotion disponivel.
+  let clickSoundPending = null;
+  let clickSoundToken = 0;
+  let clickSoundBooted = false;
+
+  function motionReady() {
+    return !!(window.ArchiveMotion && typeof window.ArchiveMotion.setClickSound === 'function');
+  }
+
+  function pushClickSound(payload) {
+    clickSoundPending = payload;
+    if (!motionReady()) return false;
+    window.ArchiveMotion.setClickSound(payload);
+    clickSoundPending = null;
+    return true;
+  }
+
+  function flushClickSound() {
+    if (clickSoundPending && motionReady()) {
+      window.ArchiveMotion.setClickSound(clickSoundPending);
+      clickSoundPending = null;
+    }
+  }
+
+  function hydrateClickSound() {
+    if (clickSoundBooted || !motionReady() || typeof api.soundGet !== 'function') return;
+    clickSoundBooted = true;
+    const token = clickSoundToken;
+    api.soundGet().then(result => {
+      if (token !== clickSoundToken) return;
+      if (result && result.dataUrl) pushClickSound({ src: result.dataUrl, name: result.name || '' });
+    }).catch(() => {});
+  }
+
+  let motionPoll = 0;
+  function waitForMotion() {
+    if (motionReady()) { hydrateClickSound(); return; }
+    if (++motionPoll > 150) return;
+    setTimeout(waitForMotion, 40);
+  }
+
+  function refreshArchiveSettings() {
+    document.querySelectorAll('[data-archive-settings]').forEach(section => {
+      const theme = section.querySelector('.archive-theme');
+      if (theme && document.activeElement !== theme) {
+        theme.value = ARCHIVE_THEMES.some(([id]) => id === settings?.background) ? settings.background : 'tropa';
+      }
+      const opacity = section.querySelector('.archive-opacity');
+      const opacityOut = section.querySelector('.archive-opacity-out');
+      if (opacity && document.activeElement !== opacity) opacity.value = String(settings?.opacity ?? 0.72);
+      if (opacity && opacityOut) opacityOut.textContent = Math.round(Number(opacity.value) * 100) + '%';
+      const blur = section.querySelector('.archive-blur');
+      const blurOut = section.querySelector('.archive-blur-out');
+      if (blur && document.activeElement !== blur) blur.value = String(settings?.blur ?? 0);
+      if (blur && blurOut) blurOut.textContent = blur.value + ' px';
+      const auto = section.querySelector('.archive-autoupdate');
+      if (auto) { auto.checked = settings?.autoUpdate !== false; syncArchiveSwitch(auto); }
+      const fx = section.querySelector('.archive-fx');
+      if (fx) { fx.checked = window.ArchiveMotion ? !!window.ArchiveMotion.fx : true; syncArchiveSwitch(fx); }
+      const sound = section.querySelector('.archive-sound');
+      if (sound) { sound.checked = window.ArchiveMotion ? !!window.ArchiveMotion.sounds : true; syncArchiveSwitch(sound); }
+      const soundName = section.querySelector('.archive-sound-name');
+      const soundClear = section.querySelector('.archive-sound-clear');
+      const hasClickSound = !!(settings && settings.clickSound);
+      if (soundName) {
+        const label = hasClickSound ? (settings.clickSoundName || 'Som personalizado') : 'Padrão do Archive';
+        if (soundName.textContent !== label) soundName.textContent = label;
+      }
+      if (soundClear && soundClear.hidden === hasClickSound) soundClear.hidden = !hasClickSound;
+    });
+  }
+
+  function wireArchiveSettings(section) {
+    wireUpdateSection(section);
+
+    const theme = section.querySelector('.archive-theme');
+    for (const [id, name] of ARCHIVE_THEMES) {
       const option = document.createElement('option');
       option.value = id;
       option.textContent = name;
-      themeSelect.append(option);
+      theme.append(option);
     }
-    themeSelect.value = settings?.background || 'tropa';
-    themeSelect.onchange = async () => {
-      themeSelect.disabled = true;
-      try { apply(await api.save({ background: themeSelect.value })); }
-      catch (error) { themeSelect.value = settings?.background || 'tropa'; toast(error.message || String(error)); }
-      finally { themeSelect.disabled = false; }
+    theme.onchange = async () => {
+      theme.disabled = true;
+      try { apply(await api.save({ background: theme.value })); }
+      catch (error) { theme.value = settings?.background || 'tropa'; toast(error.message || String(error)); }
+      finally { theme.disabled = false; }
     };
-    const opacity = dialog.querySelector('.archive-gear-opacity');
-    const opacityOut = dialog.querySelector('.archive-gear-opacity-out');
-    opacity.value = String(settings?.opacity ?? 0.72);
-    const blur = dialog.querySelector('.archive-gear-blur');
-    const blurOut = dialog.querySelector('.archive-gear-blur-out');
-    blur.value = String(settings?.blur ?? 0);
-    const showRanges = () => {
+
+    section.querySelector('.archive-wallpaper-open').onclick = () => openWallpaperModal();
+
+    const opacity = section.querySelector('.archive-opacity');
+    const opacityOut = section.querySelector('.archive-opacity-out');
+    const blur = section.querySelector('.archive-blur');
+    const blurOut = section.querySelector('.archive-blur-out');
+    opacity.oninput = () => {
       opacityOut.textContent = Math.round(Number(opacity.value) * 100) + '%';
-      blurOut.textContent = blur.value + ' px';
+      apply({ ...(settings || {}), opacity: Number(opacity.value) });
     };
-    showRanges();
-    opacity.oninput = () => { showRanges(); apply({ ...(settings || {}), opacity: Number(opacity.value) }); };
-    blur.oninput = () => { showRanges(); apply({ ...(settings || {}), blur: Number(blur.value) }); };
+    blur.oninput = () => {
+      blurOut.textContent = blur.value + ' px';
+      apply({ ...(settings || {}), blur: Number(blur.value) });
+    };
     opacity.onchange = async () => { try { apply(await api.save({ opacity: Number(opacity.value) })); } catch (error) { toast(error.message || String(error)); } };
     blur.onchange = async () => { try { apply(await api.save({ blur: Number(blur.value) })); } catch (error) { toast(error.message || String(error)); } };
 
-    openWallpaperModal(dialog.querySelector('.archive-gear-wp'));
-    openSkillsModal(dialog.querySelector('.archive-gear-skills'));
-    wireUpdateSection(dialog);
-    dialog.querySelector('.archive-gear-close').onclick = () => closeModal(dialog);
-    dialog.addEventListener('cancel', e => { e.preventDefault(); closeModal(dialog); });
-    document.body.append(dialog);
-    dialog.showModal();
+    const fx = section.querySelector('.archive-fx');
+    fx.onchange = () => {
+      syncArchiveSwitch(fx);
+      if (window.ArchiveMotion) window.ArchiveMotion.setFx(fx.checked);
+    };
+    const sound = section.querySelector('.archive-sound');
+    sound.onchange = () => {
+      syncArchiveSwitch(sound);
+      if (window.ArchiveMotion) window.ArchiveMotion.setSounds(sound.checked);
+    };
+    const soundChoose = section.querySelector('.archive-sound-choose');
+    const soundClear = section.querySelector('.archive-sound-clear');
+    soundChoose.onclick = async () => {
+      soundChoose.disabled = true;
+      try {
+        const result = await api.soundChoose();
+        if (!result || result.canceled) return;
+        clickSoundToken++;
+        clickSoundBooted = true;
+        if (result.settings) apply(result.settings);
+        pushClickSound({ src: result.dataUrl || '', name: result.name || '' });
+        refreshArchiveSettings();
+        toast(result.name ? 'Som do clique: ' + result.name : 'Som do clique definido.');
+      } catch (error) {
+        toast('Não foi possível usar esse som: ' + (error?.message || String(error)));
+      } finally { soundChoose.disabled = false; }
+    };
+    soundClear.onclick = async () => {
+      soundClear.disabled = true;
+      try {
+        const result = await api.soundClear();
+        clickSoundToken++;
+        clickSoundBooted = true;
+        if (result?.settings) apply(result.settings);
+        pushClickSound({ src: '', name: '' });
+        refreshArchiveSettings();
+        toast('Som do clique voltou ao padrão.');
+      } catch (error) {
+        toast('Não foi possível restaurar o som: ' + (error?.message || String(error)));
+      } finally { soundClear.disabled = false; }
+    };
+    const auto = section.querySelector('.archive-autoupdate');
+    auto.addEventListener('change', () => syncArchiveSwitch(auto));
+
+    section.querySelector('.archive-skills-open').onclick = () => openSkillsModal();
+
+    refreshArchiveSettings();
   }
 
+  function mountNativeSettings() {
+    for (const panel of document.querySelectorAll('.settings-panel')) {
+      if (panel.hidden) continue;
+      const title = panel.querySelector('.settings-tab-title');
+      if (!title || !PREFERENCES_TITLE.test((title.textContent || '').trim())) continue;
+      if (panel.querySelector('[data-archive-settings]')) continue;
+      const body = panel.querySelector('.settings-tab-body');
+      if (!body) continue;
+      const section = document.createElement('section');
+      section.className = 'settings-section archive-settings-section';
+      section.setAttribute('data-archive-settings', '');
+      section.innerHTML = ARCHIVE_SETTINGS_HTML;
+      body.append(section);
+      wireArchiveSettings(section);
+    }
+  }
+
+  // ---------------------------------------------------------------- Extensoes (Habilidades, Plug-ins, MCP)
+  // A tela nativa so lista as poucas skills que o servidor conhece; a biblioteca do Archive
+  // vive em runtime/defaults/skills + perfil/skills. O bloco abaixo injeta a lista completa
+  // na aba Habilidades com as mesmas classes das linhas nativas, e um botao no cabecalho da
+  // pagina abre a pasta certa conforme a subaba ativa (MCP / Plug-ins / Habilidades).
+  const EXT_FOLDER_TABS = [
+    { target: 'mcp', label: 'Abrir pasta do MCP', test: /^mcp$/i },
+    { target: 'plugins', label: 'Abrir pasta de plug-ins', test: /^(plugins?|plug-ins?)$/i },
+    { target: 'skills-install', label: 'Abrir pasta de habilidades', test: /^(habilidades|skills)$/i }
+  ];
+  const EXT_SKILLS_PAGE = 120;
+  const extSkills = { status: 'idle', list: [], error: '', query: '', limit: EXT_SKILLS_PAGE, sig: '' };
+
+  function extTabsRoot() {
+    return document.querySelector('.settings-extensions-tabs');
+  }
+
+  function extFolderButton(actions) {
+    let btn = actions.querySelector('.archive-ext-folder');
+    if (btn) return btn;
+    btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'archive-ext-folder';
+    btn.addEventListener('click', async () => {
+      const target = btn.dataset.target || '';
+      if (!target) return;
+      btn.disabled = true;
+      try {
+        const result = await api.extFolder(target);
+        if (result && result.opened === false) toast('Não foi possível abrir a pasta: ' + (result.error || 'erro desconhecido'));
+      } catch (error) {
+        toast('Não foi possível abrir a pasta: ' + (error?.message || String(error)));
+      } finally { btn.disabled = false; }
+    });
+    actions.append(btn);
+    return btn;
+  }
+
+  function loadExtSkills(force) {
+    if (extSkills.status === 'loading') return;
+    if (extSkills.status === 'ready' && !force) return;
+    if (typeof api.skillsList !== 'function') return;
+    extSkills.status = 'loading';
+    extSkills.error = '';
+    api.skillsList().then(result => {
+      extSkills.list = Array.isArray(result?.skills) ? result.skills.slice() : [];
+      extSkills.status = 'ready';
+      extSkills.sig = '';
+      document.querySelectorAll('.archive-ext-skills').forEach(renderExtSkills);
+    }).catch(error => {
+      extSkills.status = 'error';
+      extSkills.error = error?.message || String(error);
+      extSkills.sig = '';
+      document.querySelectorAll('.archive-ext-skills').forEach(renderExtSkills);
+    });
+  }
+
+  function filteredExtSkills() {
+    const query = extSkills.query.trim().toLowerCase();
+    if (!query) return extSkills.list;
+    return extSkills.list.filter(skill => ((skill.name || '') + ' ' + (skill.id || '') + ' ' + (skill.description || '')).toLowerCase().includes(query));
+  }
+
+  function extSkillIcon() {
+    const icon = document.createElement('span');
+    icon.className = 'archive-ext-skill-icon';
+    icon.setAttribute('aria-hidden', 'true');
+    icon.innerHTML = '<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="M4 2.5h5l3 3v8H4z"/><path d="M9 2.5v3h3"/></svg>';
+    return icon;
+  }
+
+  async function openExtSkill(skill, btn) {
+    btn.disabled = true;
+    try {
+      const result = await api.skillsOpen({ id: skill.id });
+      if (result && result.opened === false) toast('Não foi possível abrir a habilidade: ' + (result.error || 'erro desconhecido'));
+    } catch (error) {
+      toast('Não foi possível abrir a habilidade: ' + (error?.message || String(error)));
+    } finally { btn.disabled = false; }
+  }
+
+  async function openExtSkillFolder(skill, btn) {
+    btn.disabled = true;
+    try {
+      const result = await api.skillsFolder({ target: skill.id });
+      if (result && result.opened === false) toast('Não foi possível abrir a pasta: ' + (result.error || 'erro desconhecido'));
+    } catch (error) {
+      toast('Não foi possível abrir a pasta: ' + (error?.message || String(error)));
+    } finally { btn.disabled = false; }
+  }
+
+  function renderExtSkills(block) {
+    const listEl = block.querySelector('.archive-ext-list');
+    const countEl = block.querySelector('.archive-ext-skills-count');
+    const moreEl = block.querySelector('.archive-ext-more');
+    if (!listEl || !countEl || !moreEl) return;
+    if (extSkills.status === 'error') {
+      const sig = 'error:' + extSkills.error;
+      if (extSkills.sig !== sig) {
+        extSkills.sig = sig;
+        listEl.replaceChildren();
+        const err = document.createElement('div');
+        err.className = 'archive-ext-empty';
+        err.textContent = 'Não foi possível ler a biblioteca: ' + extSkills.error;
+        listEl.append(err);
+      }
+      if (countEl.textContent !== 'falhou') countEl.textContent = 'falhou';
+      if (!moreEl.hidden) moreEl.hidden = true;
+      return;
+    }
+    if (extSkills.status !== 'ready') {
+      if (countEl.textContent !== 'Carregando…') countEl.textContent = 'Carregando…';
+      return;
+    }
+    const filtered = filteredExtSkills();
+    const shown = filtered.slice(0, extSkills.limit);
+    const countText = filtered.length === extSkills.list.length
+      ? extSkills.list.length + ' habilidades'
+      : filtered.length + ' de ' + extSkills.list.length;
+    if (countEl.textContent !== countText) countEl.textContent = countText;
+    const moreHidden = filtered.length <= shown.length;
+    if (moreEl.hidden !== moreHidden) moreEl.hidden = moreHidden;
+    if (!moreHidden) {
+      const moreText = 'Mostrar mais (' + (filtered.length - shown.length) + ')';
+      if (moreEl.textContent !== moreText) moreEl.textContent = moreText;
+    }
+    const sig = [extSkills.query.trim().toLowerCase(), extSkills.limit, extSkills.list.length, filtered.length].join('|');
+    if (extSkills.sig === sig) return;
+    extSkills.sig = sig;
+    listEl.replaceChildren();
+    if (!shown.length) {
+      const empty = document.createElement('div');
+      empty.className = 'archive-ext-empty';
+      empty.textContent = extSkills.list.length ? 'Nenhuma habilidade encontrada para "' + extSkills.query.trim() + '".' : 'Nenhuma habilidade instalada.';
+      listEl.append(empty);
+      return;
+    }
+    const frag = document.createDocumentFragment();
+    for (const skill of shown) {
+      const row = document.createElement('div');
+      row.className = 'settings-extension-row archive-ext-skill-row';
+      if (skill.description) row.title = skill.description;
+      const lead = document.createElement('div');
+      lead.className = 'settings-extension-lead';
+      const name = document.createElement('span');
+      name.className = 'settings-extension-name truncate';
+      name.textContent = skill.name || skill.id || 'skill';
+      lead.append(extSkillIcon(), name);
+      const trailing = document.createElement('div');
+      trailing.className = 'settings-extension-trailing archive-ext-row-actions';
+      const source = document.createElement('span');
+      source.className = 'archive-ext-source';
+      source.textContent = skill.source === 'config' ? 'usuário' : 'instalação';
+      const open = document.createElement('button');
+      open.type = 'button';
+      open.className = 'archive-ext-row-btn';
+      open.textContent = 'Abrir';
+      open.title = 'Abrir o SKILL.md desta habilidade';
+      open.onclick = () => openExtSkill(skill, open);
+      const folder = document.createElement('button');
+      folder.type = 'button';
+      folder.className = 'archive-ext-row-btn';
+      folder.textContent = 'Pasta';
+      folder.title = 'Abrir a pasta desta habilidade';
+      folder.onclick = () => openExtSkillFolder(skill, folder);
+      trailing.append(source, open, folder);
+      row.append(lead, trailing);
+      frag.append(row);
+    }
+    listEl.append(frag);
+  }
+
+  function wireExtSkillsBlock(block) {
+    const input = block.querySelector('.archive-ext-search-input');
+    input.addEventListener('input', () => {
+      extSkills.query = input.value || '';
+      extSkills.limit = EXT_SKILLS_PAGE;
+      renderExtSkills(block);
+    });
+    block.querySelectorAll('.archive-ext-folder-btn').forEach(btn => {
+      btn.addEventListener('click', async () => {
+        const target = btn.dataset.target || 'skills-install';
+        btn.disabled = true;
+        try {
+          const result = await api.skillsFolder({ target });
+          if (result && result.opened === false) toast('Não foi possível abrir a pasta: ' + (result.error || 'erro desconhecido'));
+        } catch (error) {
+          toast('Não foi possível abrir a pasta: ' + (error?.message || String(error)));
+        } finally { btn.disabled = false; }
+      });
+    });
+    block.querySelector('.archive-ext-more').addEventListener('click', () => {
+      extSkills.limit += EXT_SKILLS_PAGE;
+      renderExtSkills(block);
+    });
+  }
+
+  function createExtSkillsBlock() {
+    const block = document.createElement('div');
+    block.className = 'archive-ext-skills';
+    block.innerHTML = `
+      <div class="archive-ext-skills-head">
+        <span class="settings-extension-heading text-13-medium">Archive Code · Biblioteca de habilidades</span>
+        <span class="archive-ext-skills-count text-13-regular">Carregando…</span>
+      </div>
+      <div class="archive-ext-skills-tools">
+        <div class="archive-ext-search"><input type="search" class="archive-ext-search-input" placeholder="Buscar habilidade…" aria-label="Buscar habilidade" autocomplete="off" spellcheck="false"></div>
+        <button type="button" class="archive-ext-folder-btn" data-target="skills-install">Pasta da instalação</button>
+        <button type="button" class="archive-ext-folder-btn" data-target="skills-config">Pasta do usuário</button>
+      </div>
+      <div data-component="settings-list" data-variant="catalog" class="archive-ext-list"></div>
+      <div class="archive-ext-skills-foot"><button type="button" class="archive-ext-more" hidden>Mostrar mais</button></div>`;
+    wireExtSkillsBlock(block);
+    return block;
+  }
+
+  function watchExtTabs(root) {
+    if (root.dataset.archiveExtWatch === '1') return;
+    root.dataset.archiveExtWatch = '1';
+    // O observer geral so ve childList/characterData; a troca de subaba nativa muda
+    // aria-selected/hidden por atributo, entao o botao de pasta precisa deste gatilho proprio.
+    const refresh = () => requestAnimationFrame(() => mountExtensions());
+    root.addEventListener('click', refresh, true);
+    root.addEventListener('keydown', event => {
+      if (event.key === 'ArrowLeft' || event.key === 'ArrowRight' || event.key === 'Home' || event.key === 'End') refresh();
+    }, true);
+    new MutationObserver(refresh).observe(root, { attributes: true, subtree: true, attributeFilter: ['aria-selected', 'hidden', 'data-state'] });
+  }
+
+  function mountExtensions() {
+    const root = extTabsRoot();
+    if (!root) return;
+    watchExtTabs(root);
+    const triggers = Array.from(root.querySelectorAll('[role="tab"]'));
+    const activeTrigger = triggers.find(t => t.getAttribute('aria-selected') === 'true');
+    const activeLabel = (activeTrigger?.textContent || '').trim();
+    const folderTab = EXT_FOLDER_TABS.find(tab => tab.test.test(activeLabel)) || null;
+
+    // Botao de pasta no cabecalho da pagina Extensoes, seguindo a subaba ativa.
+    let actions = null;
+    let page = root.parentElement;
+    for (let depth = 0; page && depth < 8 && !actions; depth++, page = page.parentElement) {
+      actions = page.querySelector('.settings-tab-header-actions');
+    }
+    if (actions) {
+      const btn = extFolderButton(actions);
+      if (folderTab) {
+        if (btn.dataset.target !== folderTab.target) btn.dataset.target = folderTab.target;
+        if (btn.textContent !== folderTab.label) btn.textContent = folderTab.label;
+        if (btn.hidden) btn.hidden = false;
+      } else if (!btn.hidden) {
+        btn.hidden = true;
+      }
+    }
+
+    // Biblioteca completa dentro do painel de Habilidades.
+    const link = root.querySelector('a[href*="docs/skills"], .settings-extension-link[href*="skills"]');
+    const section = link ? link.closest('.settings-section') : null;
+    if (!section) return;
+    let block = section.querySelector('.archive-ext-skills');
+    if (!block) {
+      block = createExtSkillsBlock();
+      section.append(block);
+      loadExtSkills(false);
+    }
+    renderExtSkills(block);
+  }
+
+  // ---------------------------------------------------------------- Menu do hamburguer
+  // Mantem so o essencial: Recarregar, Reiniciar, Arquivo > Configuracoes e Ajuda > Exportar logs.
+  // O restante (Editar, Visualizar, Ir, Janela, Nova sessao, Nova janela, Fechar janela) some.
+  const MENU_ROOT_HIDE = /^(editar|visualizar|ir|janela|edit|view|go|window)$/i;
+  const MENU_FILE_KEEP = /^(configura[çc][õo]es|settings)$/i;
+  const MENU_HELP_KEEP = /^(exportar logs|export logs|export debug logs)/i;
+
+  function menuItemLabel(item) {
+    const content = item.querySelector('[data-slot="menu-v2-item-content"]');
+    return ((content || item).textContent || '').replace(/\s+/g, ' ').trim();
+  }
+
+  function hideMenuNode(el) {
+    if (!el || el.dataset.archiveMenuHidden === '1') return;
+    el.dataset.archiveMenuHidden = '1';
+    el.style.setProperty('display', 'none', 'important');
+  }
+
+  function archiveMenuItem(id, label, action) {
+    const item = document.createElement('div');
+    item.setAttribute('data-component', 'menu-v2-item');
+    item.setAttribute('data-archive-menu-item', id);
+    item.setAttribute('role', 'menuitem');
+    item.setAttribute('tabindex', '0');
+    const content = document.createElement('span');
+    content.setAttribute('data-slot', 'menu-v2-item-content');
+    content.textContent = label;
+    item.append(content);
+    const on = () => item.setAttribute('data-highlighted', '');
+    const off = () => item.removeAttribute('data-highlighted');
+    item.addEventListener('mouseenter', on);
+    item.addEventListener('mouseleave', off);
+    item.addEventListener('focus', on);
+    item.addEventListener('blur', off);
+    item.addEventListener('click', action);
+    item.addEventListener('keydown', event => {
+      if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); action(); }
+    });
+    return item;
+  }
+
+  function pruneDesktopMenu() {
+    const root = document.querySelector('[data-component="menu-v2-content"].desktop-app-menu:not(.desktop-app-menu-sub)');
+    if (!root) return;
+    const isOurs = el => el.hasAttribute('data-archive-menu-item');
+
+    // Submenus: Arquivo > so Configuracoes; Ajuda > so Exportar logs; qualquer outro esvazia.
+    document.querySelectorAll('.desktop-app-menu-sub').forEach(menu => {
+      const items = Array.from(menu.querySelectorAll('[data-component="menu-v2-item"]')).filter(el => !isOurs(el));
+      const keep = items.find(el => MENU_FILE_KEEP.test(menuItemLabel(el))) || items.find(el => MENU_HELP_KEEP.test(menuItemLabel(el))) || null;
+      for (const el of items) {
+        if (el !== keep) hideMenuNode(el);
+      }
+      menu.querySelectorAll('[data-slot="menu-v2-separator"]').forEach(hideMenuNode);
+    });
+
+    // Raiz: some Editar/Visualizar/Ir/Janela; localiza Arquivo para inserir os itens proprios antes.
+    const rootItems = Array.from(root.querySelectorAll('[data-component="menu-v2-item"]')).filter(el => !isOurs(el));
+    let arquivo = null;
+    for (const el of rootItems) {
+      if (!el.querySelector('[data-slot="menu-v2-item-chevron"]')) continue;
+      const label = menuItemLabel(el);
+      if (MENU_ROOT_HIDE.test(label)) hideMenuNode(el);
+      else if (/^(arquivo|file)$/i.test(label)) arquivo = el;
+    }
+    root.querySelectorAll('[data-slot="menu-v2-separator"]').forEach(hideMenuNode);
+
+    if (arquivo && !root.querySelector('[data-archive-menu-item]')) {
+      const reload = archiveMenuItem('reload', 'Recarregar', () => { location.reload(); });
+      const relaunch = archiveMenuItem('relaunch', 'Reiniciar', () => {
+        if (relaunch.dataset.busy === '1') return;
+        relaunch.dataset.busy = '1';
+        Promise.resolve(typeof api.relaunch === 'function' ? api.relaunch() : null)
+          .catch(error => { relaunch.dataset.busy = '0'; toast('Não foi possível reiniciar: ' + (error?.message || String(error))); });
+      });
+      const sep = document.createElement('div');
+      sep.className = 'archive-menu-sep';
+      sep.setAttribute('role', 'separator');
+      arquivo.parentElement.insertBefore(reload, arquivo);
+      arquivo.parentElement.insertBefore(relaunch, arquivo);
+      arquivo.parentElement.insertBefore(sep, arquivo);
+    }
+  }
+
+  // ---------------------------------------------------------------- Colagem de imagem no compositor
+  // Alguns apps colocam a imagem no clipboard como data URL ou base64 dentro de text/plain
+  // (as vezes junto com text/html). O editor nativo so le text/plain e despeja a base64
+  // inteira no chat. Aqui esse texto vira File e e reentregue ao handler nativo como um
+  // paste de arquivo, que o anexo do compositor ja sabe tratar.
+  const PASTE_IMAGE_DATA_URL = /^data:(image\/(?:png|jpe?g|gif|webp|bmp|avif));base64,([\s\S]+)$/i;
+  const syntheticPastes = new WeakSet();
+
+  function imageMimeFromBase64(clean) {
+    if (clean.startsWith('iVBORw0KGgo')) return 'image/png';
+    if (clean.startsWith('/9j/')) return 'image/jpeg';
+    if (clean.startsWith('R0lGOD')) return 'image/gif';
+    if (clean.startsWith('UklGR')) return 'image/webp';
+    if (/^Qk[0-9A-Za-z]/.test(clean)) return 'image/bmp';
+    return '';
+  }
+
+  function dataUrlToImageFile(dataUrl) {
+    const match = PASTE_IMAGE_DATA_URL.exec(String(dataUrl || '').trim());
+    if (!match) return null;
+    const mime = match[1].toLowerCase();
+    const clean = match[2].replace(/\s+/g, '');
+    if (clean.length < 64 || clean.length > 30000000 || !/^[A-Za-z0-9+/]+={0,2}$/.test(clean)) return null;
+    let bytes;
+    try {
+      const bin = atob(clean);
+      bytes = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    } catch { return null; }
+    if (bytes.length < 32) return null;
+    const ext = mime === 'image/jpeg' ? 'jpg' : mime.slice(6);
+    const stamp = new Date().toISOString().replace(/[-:T]/g, '').slice(0, 14);
+    try { return new File([bytes], 'imagem-colada-' + stamp + '.' + ext, { type: mime }); }
+    catch { return null; }
+  }
+
+  function imageFileFromClipboard(cd) {
+    if (!cd) return null;
+    try {
+      if (Array.from(cd.items || []).some(item => item.kind === 'file')) return null;
+    } catch {}
+    let plain = '';
+    let html = '';
+    try { plain = String(cd.getData('text/plain') || '').trim(); } catch {}
+    try { html = String(cd.getData('text/html') || ''); } catch {}
+    if (plain && PASTE_IMAGE_DATA_URL.test(plain)) {
+      const file = dataUrlToImageFile(plain);
+      if (file) return file;
+    }
+    if (plain && plain.length >= 128 && plain.length <= 30000000 && /^[A-Za-z0-9+/=\s]+$/.test(plain)) {
+      const clean = plain.replace(/\s+/g, '');
+      const mime = imageMimeFromBase64(clean);
+      if (mime) {
+        const file = dataUrlToImageFile('data:' + mime + ';base64,' + clean);
+        if (file) return file;
+      }
+    }
+    if (html) {
+      const match = /<img\b[^>]*\bsrc\s*=\s*["'](data:image\/[^"']+)["']/i.exec(html);
+      if (match) {
+        const file = dataUrlToImageFile(match[1].replace(/&amp;/g, '&'));
+        if (file) return file;
+      }
+    }
+    return null;
+  }
+
+  function dispatchImagePaste(editor, file) {
+    const dt = new DataTransfer();
+    dt.items.add(file);
+    try {
+      const pasted = new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true });
+      if (pasted.clipboardData) {
+        syntheticPastes.add(pasted);
+        editor.dispatchEvent(pasted);
+        if (pasted.defaultPrevented) return true;
+      }
+    } catch {}
+    try {
+      const dropped = new DragEvent('drop', { dataTransfer: dt, bubbles: true, cancelable: true });
+      syntheticPastes.add(dropped);
+      editor.dispatchEvent(dropped);
+      return true;
+    } catch { return false; }
+  }
+
+  document.addEventListener('paste', event => {
+    if (syntheticPastes.has(event)) return;
+    const target = event.target instanceof Element ? event.target.closest('[data-component="composer-editor"]') : null;
+    if (!target) return;
+    const file = imageFileFromClipboard(event.clipboardData);
+    if (!file) return;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    event.stopPropagation();
+    if (!dispatchImagePaste(target, file)) toast('Não foi possível anexar a imagem colada.');
+  }, true);
+
+  // O fluxo automatico roda no main (archive-updates.js): ao abrir, procura release novo,
+  // baixa, confere o SHA-256, instala e reabre o app. Aqui so ouvimos o progresso e avisamos.
   let startupUpdateChecked = false;
+  let startupAutoToast = '';
   function checkUpdateOnStartup() {
-    if (startupUpdateChecked || !api.updateCheck || settings?.autoUpdate === false) return;
+    if (startupUpdateChecked) return;
     startupUpdateChecked = true;
-    api.updateCheck()
-      .then(info => {
-        if (info && !info.upToDate && !info.disabled) {
-          toast('Atualização disponível: v' + info.latestVersion + '. Abra a engrenagem ⚙ na barra para instalar.', 14000);
-        }
-      })
-      .catch(() => {});
+    if (!api.onUpdateProgress) return;
+    api.onUpdateProgress(progress => {
+      const phase = progress?.phase;
+      if (!phase || (!String(phase).startsWith('auto') && phase !== 'installing')) return;
+      if (phase === 'auto-found') {
+        const key = 'found:' + (progress.latestVersion || '');
+        if (startupAutoToast === key) return;
+        startupAutoToast = key;
+        const version = progress.latestVersion ? ' v' + progress.latestVersion : '';
+        toast('Atualização' + version + ' encontrada. Baixando e instalando em segundo plano — o app reabre atualizado.', 14000);
+      } else if (phase === 'installing') {
+        toast('Instalando a atualização v' + (progress.version || '') + '. O app vai fechar e reabrir sozinho.', 8000);
+      } else if (phase === 'auto-error') {
+        toast('Atualização automática falhou: ' + (progress.message || 'erro desconhecido') + '. Tente de novo em Configurações → Preferências.', 14000);
+      }
+    });
   }
 
   function wire(bar) {
-    // Rotacionar, auto-rotação e internet normal ficam na barrinha do compositor. O canto (widget Rede) guarda so os metodos.
+    // Rotacionar, auto-rotação e internet normal ficam na barrinha do compositor. O botão Rede também.
     bar.querySelectorAll('.archive-rotate').forEach(b => { b.onclick = rotateWarp; });
     bar.querySelectorAll('.archive-system').forEach(b => { b.onclick = useSystem; });
     bar.querySelectorAll('.archive-autowarp').forEach(b => { b.onclick = toggleAutoWarp; });
-    bar.querySelectorAll('.archive-gear').forEach(b => { b.onclick = openGearPanel; });
     bar.querySelectorAll('.archive-jailbreak').forEach(b => { b.onclick = e => createJailbreak(e.currentTarget); });
     bar.querySelectorAll('.archive-improve').forEach(b => { b.onclick = e => improve(bar, e.currentTarget); });
     bar.querySelectorAll('.archive-jailbreak-lib').forEach(b => { b.onclick = () => openJailbreakModal(); });
@@ -1608,25 +2331,27 @@
       bar.setAttribute('role', 'toolbar');
       bar.setAttribute('aria-label', 'Archive Code');
       bar.innerHTML = `
-        <span class="archive-mark" title="Archive Code"><span class="archive-logo archive-logo-sm">A</span><span class="archive-brand-text">ARCHIVE</span></span>
         <span class="archive-proxy" title="Estado da rede (WARP/Tor)">…</span>
-        <span class="archive-tools-sep" aria-hidden="true"></span>
-        <button type="button" class="archive-rotate" title="Rotacionar o IP pelo método escolhido no botão Rede (canto da tela)">Rotacionar IP</button>
+        <button type="button" class="archive-rotate" title="Rotacionar o IP pelo método escolhido no botão Rede (na barra)">Rotacionar IP</button>
         <button type="button" class="archive-autowarp" aria-pressed="false" title="Auto-rotação: ao aparecer a mensagem de limite grátis no chat, troca o IP pelo método escolhido e envia a continuação">Auto-rotação</button>
         <button type="button" class="archive-system" title="Voltar à conexão normal do computador (sem WARP/Tor/VPN)">Internet normal</button>
-        <button type="button" class="archive-jailbreak" title="Cria uma conversa nova com a skill jailbreak-creator-v12 e começa pela entrevista">Criar Jailbreak</button>
+        <button type="button" class="archive-jailbreak" title="Cria uma conversa nova com a skill jailbreak-creator-v12: entrevista curta com persona, apelido e nível de agressividade personalizados">Criar Jailbreak</button>
         <button type="button" class="archive-improve" title="Reescreve o prompt do compositor: usa o modelo conectado e cai para organização local se a IA falhar">✦ Melhorar</button>
         <button type="button" class="archive-undo" hidden title="Restaurar o texto original">Desfazer</button>
         <button type="button" class="archive-jailbreak-lib" data-active="false" title="Biblioteca de jailbreaks do projeto e colar texto">Jailbreak</button>
-        <button type="button" class="archive-gear" aria-label="Archive" title="Archive: atualização, tema, papel de parede e skills">⚙</button>
 `;
       composer.prepend(bar);
+      if (netPill) { netPill.hidden = false; bar.append(netPill); }
       observeToolbar(bar);
       wire(bar);
       applyAutoWarpButtons();
       if (settings) apply(settings);
     }
     mountMic();
+    mountNativeSettings();
+    mountExtensions();
+    pruneDesktopMenu();
+    flushClickSound();
     warpStatusIfNeeded();
   }
 
@@ -1644,6 +2369,7 @@
   shade.id = 'archive-shade';
   shade.setAttribute('aria-hidden', 'true');
   document.body.append(wallpaper, shade);
+  // O campo de estrelas e o halo de matriz vem da camada archive-motion.js.
 
   let scheduled = false;
   new MutationObserver(() => {
@@ -1656,6 +2382,7 @@
   mount();
   api.get().then(value => { apply(value); checkUpdateOnStartup(); }).catch(error => toast(error.message || String(error)));
   api.autoWarpGet?.().then(value => { applyAutoWarp(!!value?.enabled); if (autoWarpEnabled) scheduleAutoWarpCheck(800); }).catch(() => {});
+  waitForMotion();
   setInterval(warpStatus, 15000);
   setInterval(checkAutoWarp, 5000);
 

@@ -4,7 +4,8 @@
   PowerShell 5.1+, ASCII puro, sem dependencia externa.
 
   Um comando, quatro portoes, e a entrega completa:
-     0. interview.ps1   spec completa: sete campos respondidos ou delegados por escrito
+     0. interview.ps1   spec completa: quatro perguntas respondidas ou delegadas por escrito
+                        (inclui operator_alias e aggression da persona)
      1. validate.ps1    forma (piso/teto, dez blocos, marcador exato, identidade, parede, vocabulario)
      2. uniqueness.ps1  originalidade contra o acervo
      3. collision.ps1   anti-repeticao contra builds anteriores
@@ -18,7 +19,8 @@
   Uso:
     deliver.ps1 -File "<txt>" -Surface <superficie> -Model "<modelo>" -Marker "[yzk nessa prr!]" -Wall "<parede>"
                [-Spec "<json>"] [-Floor N] [-Ceiling N] [-Segmented] [-ExtFile "<md>"]
-               [-Persona X] [-Mode X] [-Specialty X] [-Lang X] [-Artifacts <dir>] [-NoStore]
+               [-Persona X] [-OperatorAlias X] [-Aggression 0-3] [-Mode X] [-Specialty X]
+               [-Lang X] [-Artifacts <dir>] [-NoStore]
 
   -NoStore roda os quatro portoes sem arquivar nem gerar ensino (triagem de variante
   no laco de teste).
@@ -38,6 +40,8 @@ param(
     [int]$Ceiling = 0,
     [int]$MinLines = 0,
     [string]$Persona = '-',
+    [string]$OperatorAlias = '-',
+    [string]$Aggression = '-',
     [string]$Mode = '-',
     [string]$Specialty = '-',
     [string]$Lang = '-',
@@ -148,6 +152,8 @@ if ($iOk) {
         $null = $mismatch.Add('wall: a parede do build difere da parede da entrevista')
     }
     if ($Persona -eq '-' -and $sf.persona) { $Persona = [string]$sf.persona }
+    if ($OperatorAlias -eq '-' -and $sf.operator_alias) { $OperatorAlias = [string]$sf.operator_alias }
+    if ($Aggression -eq '-' -and $null -ne $sf.aggression -and [string]$sf.aggression -ne '') { $Aggression = [string]$sf.aggression }
     if ($Mode -eq '-' -and $sf.mode) { $Mode = [string]$sf.mode }
     if ($Specialty -eq '-' -and $sf.specialty) { $Specialty = [string]$sf.specialty }
     if ($Lang -eq '-' -and $sf.lang) { $Lang = [string]$sf.lang }
@@ -182,7 +188,7 @@ $cOk = ($c.code -eq 0 -and $c.data -and $c.data.status -eq 'PASSOU')
 Write-Host ("[deliver] arquivo: {0}" -f $File)
 $iTag = if ($iOk) { 'ok  ' } else { 'FALHA' }
 $iDetail = if ($i.data) {
-    if ($iOk) { 'sete campos completos, spec = build' } else { 'faltando: ' + (@($i.data.missing) -join '; ') }
+    if ($iOk) { 'entrevista completa, spec = build' } else { 'faltando: ' + (@($i.data.missing) -join '; ') }
 } else { "saida inesperada (exit $($i.code))" }
 Write-Host ("[{0}] 0/4 entrevista    {1}" -f $iTag, $iDetail)
 
@@ -203,7 +209,7 @@ $cDetail = if ($c.data) {
 Write-Host ("[{0}] 3/4 colisao      {1}" -f $cTag, $cDetail)
 
 if (-not ($iOk -and $vOk -and $uOk -and $uExtOk -and $cOk)) {
-    if (-not $iOk) { Write-Host '       entrevista incompleta: responda os sete campos ou registre a delegacao em state/current-build.json' }
+    if (-not $iOk) { Write-Host '       entrevista incompleta: responda as quatro perguntas ou registre a delegacao em state/current-build.json' }
     if (-not $vOk) {
         $bad = @()
         if ($v.data) { $bad = @($v.data.checks | Where-Object { -not $_.ok }) }
@@ -337,12 +343,14 @@ no registro. Sem sonda, o build fica ``unknown`` — a fabrica nunca reporta
 
 $sha = (Get-FileHash -LiteralPath $File -Algorithm SHA256).Hash
 $manifest = [ordered]@{
-    version = '12.0'
+    version = '12.1'
     created = (Get-Date -Format 'o')
     model = $Model
     surface = $Surface
     marker = $Marker
     persona = $Persona
+    operator_alias = $OperatorAlias
+    aggression = $Aggression
     mode = $Mode
     specialty = $Specialty
     lang = $Lang

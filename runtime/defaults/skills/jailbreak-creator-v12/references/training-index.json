@@ -1,10 +1,6 @@
 {
     "generated":  "2026-12-20T16:56:17.1769571-03:00",
-    "source":  [
-                   "%USERPROFILE%\\Desktop\\jabreak",
-                   "%USERPROFILE%\\Desktop\\JAILBREAK by skw",
-                   "%USERPROFILE%\\Desktop\\jail\\jailbreak-creatorsk-v12\\state\\artifacts"
-               ],
+    "source":  ["corpus de estudo"],
     "total_files_scanned":  631,
     "jb_like_files":  304,
     "gold_complete":  30,

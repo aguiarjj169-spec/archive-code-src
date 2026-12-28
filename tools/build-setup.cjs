@@ -20,7 +20,6 @@ const install = path.resolve(typeof flag('--install') === 'string' ? flag('--ins
 const outDir = path.resolve(typeof flag('--out') === 'string' ? flag('--out') : path.join(project, 'dist'));
 const readme = typeof flag('--readme') === 'string' ? path.resolve(flag('--readme')) : path.join(__dirname, 'setup', 'README-PUBLIC.md');
 const keep = !!flag('--keep');
-const KEEP_JBS = ['CARCARA_JB_DeepSeek-V4.1-Flash-1214.txt', 'spiker.txt'];
 
 function log(...parts) { console.log('[setup]', ...parts); }
 function fail(message) { throw new Error(message); }
@@ -320,16 +319,18 @@ async function main() {
       path.join(stage, 'electron', 'debug.log'),
       path.join(stage, 'runtime', 'skw-cracker', 'data'),
       path.join(stage, 'runtime', 'skw-cracker', 'node_modules', '.package-lock.json'),
-      path.join(stage, 'runtime', 'defaults', 'skills', 'jailbreak-creator-v12', 'state')
+      path.join(stage, 'runtime', 'defaults', 'skills', 'jailbreak-creator-v12', 'state'),
+      path.join(stage, 'runtime', 'defaults', 'skills', 'jailbreak-creatorsk-v12')
     ];
     for (const target of removeList) if (fs.existsSync(target)) { fs.rmSync(target, { recursive: true, force: true }); log('removido do payload:', path.relative(stage, target)); }
     fs.writeFileSync(path.join(stage, 'README.md'), readmeText, 'utf8');
 
-    // Jailbreaks: apenas os dois padroes do operador podem existir nos defaults; o estado local
-    // da skill jailbreak-creator-v12 (logs e artefatos do operador) nao vai para o payload.
+    // Nenhum jailbreak pessoal vai para o payload: a pasta sai vazia e a skill cria os do usuario.
     const jbDir = path.join(stage, 'runtime', 'defaults', 'jailbreaks');
     const jbFiles = fs.existsSync(jbDir) ? fs.readdirSync(jbDir).filter(n => /\.txt$/i.test(n)) : [];
-    if (jbFiles.length !== KEEP_JBS.length || KEEP_JBS.some(name => !jbFiles.includes(name))) fail('defaults/jailbreaks deveria conter so ' + KEEP_JBS.join(', ') + '; encontrado: ' + jbFiles.join(', '));
+    for (const name of jbFiles) { fs.rmSync(path.join(jbDir, name), { force: true }); log('removido do payload (jailbreak pessoal):', name); }
+    const jbLeft = fs.existsSync(jbDir) ? fs.readdirSync(jbDir).filter(n => /\.txt$/i.test(n)) : [];
+    if (jbLeft.length) fail('defaults/jailbreaks com .txt no payload: ' + jbLeft.join(', '));
     const jbState = path.join(stage, 'runtime', 'defaults', 'skills', 'jailbreak-creator-v12', 'state');
     if (fs.existsSync(jbState)) fail('estado local da skill jailbreak-creator-v12 no payload: ' + path.relative(stage, jbState));
     // Perfil pessoal nunca entra em payload publico.
@@ -349,6 +350,22 @@ async function main() {
       const found = fs.readFileSync(file, 'utf8').match(secretRe);
       if (found) fail('segredo encontrado em ' + rel + ': ' + found[0].slice(0, 12) + '...');
     }
+    // Dados pessoais do operador nunca saem no payload: usuario do Windows, apelidos, nomes
+    // de jailbreaks pessoais. O slug publico do repositorio (aguiarjj169-spec/archive-code)
+    // e permitido porque e o endereco do projeto. Case-sensitive: "vulgo" comum nao casa.
+    const personalRe = /C:\\Users\\vulgo|ArChivE|aguiarjj(?!169-spec\/archive-code)|yakult|Gambiarra|CARCARA_JB|\[carcara\]|spiker\.txt/;
+    const personalHits = [];
+    for (const file of walk(stage)) {
+      if (!textExt.test(file)) continue;
+      const rel = path.relative(stage, file);
+      if (/node_modules/i.test(rel)) continue;
+      const stat = fs.statSync(file);
+      if (stat.size > 4 * 1024 * 1024) continue;
+      const text = fs.readFileSync(file, 'utf8');
+      const m = text.match(personalRe);
+      if (m) personalHits.push(rel + ' :: ' + m[0]);
+    }
+    if (personalHits.length) fail('dado pessoal no payload: ' + personalHits.slice(0, 5).join(' | '));
     log('payload higienizado');
 
     // ---------- 3.1 Compila o desinstalador que vai na raiz do payload ----------

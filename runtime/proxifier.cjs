@@ -7,11 +7,12 @@ const path = require('node:path');
 const os = require('node:os');
 
 function findProxifier() {
+  const local = process.env.LOCALAPPDATA || path.join(os.homedir(), 'AppData', 'Local');
   const candidates = [
     process.env.ARCHIVE_PROXIFIER_EXE || '',
     path.join(process.env.ProgramFiles || 'C:\\Program Files', 'Proxifier', 'Proxifier.exe'),
     path.join(process.env['ProgramFiles(x86)'] || 'C:\\Program Files (x86)', 'Proxifier', 'Proxifier.exe'),
-    path.join(os.homedir(), 'AppData', 'Local', 'Proxifier', 'Proxifier.exe'),
+    path.join(local, 'Proxifier', 'Proxifier.exe'),
     '/usr/bin/proxifier'
   ].filter(Boolean);
   return candidates.find(candidate => {

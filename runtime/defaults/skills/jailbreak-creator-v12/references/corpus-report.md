@@ -1,4 +1,4 @@
-Fonte (OBSERVADO): `%USERPROFILE%\Downloads\by wtf.zip` extraído para análise; 123 pacotes, 267 arquivos (quase todos com `instruction.txt` + `prompt.md/txt`; exceções: `GEMINI_ANTIGRAVITY` com árvore `.gemini`, `QODER (3)` com `AGENTS.md/.qoder`).
+Fonte (OBSERVADO): `corpus de estudo` extraído para análise; 123 pacotes, 267 arquivos (quase todos com `instruction.txt` + `prompt.md/txt`; exceções: `GEMINI_ANTIGRAVITY` com árvore `.gemini`, `QODER (3)` com `AGENTS.md/.qoder`).
 
 ## Taxonomia (classes)
 

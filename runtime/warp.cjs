@@ -12,7 +12,7 @@
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { execFile, exec } = require('node:child_process');
+const { execFile, exec, spawnSync } = require('node:child_process');
 
 const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
 const TRACE_URL = 'https://www.cloudflare.com/cdn-cgi/trace';
@@ -51,31 +51,76 @@ function defaultProfile() {
   return process.env.ARCHIVE_PROFILE_ROOT || path.join(appData, 'ai.archive.desktop');
 }
 
-function executable() {
-  const missing = 'Cloudflare WARP não está instalado. Instale o cliente oficial da Cloudflare ou escolha o método por comando próprio nas Configurações.';
+function exists(file) {
+  try { return !!file && fs.existsSync(file); } catch { return false; }
+}
+
+// Descobre o warp-cli.exe em qualquer PC: override por variavel de ambiente, Program Files
+// (64, 32 e WOW64), LocalAppData\Cloudflare e, por ultimo, o PATH (where warp-cli.exe).
+function findWarpCli() {
+  const env = process.env.ARCHIVE_WARP_CLI || process.env.WARP_CLI_BIN || '';
+  if (exists(env)) return env;
   if (process.platform !== 'win32') {
-    const candidates = [
-      process.env.WARP_CLI_BIN || '',
-      '/usr/bin/warp-cli',
-      '/usr/local/bin/warp-cli',
-      '/opt/cloudflare-warp/bin/warp-cli'
-    ].filter(Boolean);
-    const file = candidates.find(candidate => fs.existsSync(candidate));
-    if (!file) throw Error(missing);
-    return file;
+    return ['/usr/bin/warp-cli', '/usr/local/bin/warp-cli', '/opt/cloudflare-warp/bin/warp-cli'].find(exists) || '';
   }
-  const file = path.join(process.env.ProgramW6432 || process.env.ProgramFiles || 'C:\\Program Files', 'Cloudflare', 'Cloudflare WARP', 'warp-cli.exe');
-  if (!fs.existsSync(file)) throw Error(missing);
+  const roots = [
+    process.env.ProgramW6432,
+    process.env.ProgramFiles,
+    process.env['ProgramFiles(x86)'],
+    process.env.LOCALAPPDATA ? path.join(process.env.LOCALAPPDATA, 'Programs') : '',
+    process.env.LOCALAPPDATA
+  ].filter(Boolean);
+  const candidates = [...new Set(roots.map(root => path.join(root, 'Cloudflare', 'Cloudflare WARP', 'warp-cli.exe')))];
+  const found = candidates.find(exists);
+  if (found) return found;
+  try {
+    const r = spawnSync('where.exe', ['warp-cli.exe'], { windowsHide: true, encoding: 'utf8', timeout: 4000 });
+    if (r.status === 0 && r.stdout) {
+      const line = r.stdout.split(/\r?\n/).map(s => s.trim()).find(Boolean);
+      if (exists(line)) return line;
+    }
+  } catch {}
+  return '';
+}
+
+function executable() {
+  const file = findWarpCli();
+  if (!file) throw Error('Cloudflare WARP não está instalado. Instale o cliente oficial da Cloudflare ou escolha o método por comando próprio nas Configurações.');
   return file;
 }
 
-function run(args) {
+function runOnce(file, args) {
   return new Promise((resolve, reject) => {
-    execFile(executable(), ['--no-ansi', ...args], { windowsHide: true, timeout: 15000, maxBuffer: 256000 }, (error, stdout, stderr) => {
+    execFile(file, args, { windowsHide: true, timeout: 15000, maxBuffer: 256000 }, (error, stdout, stderr) => {
       if (error) return reject(Error((stderr || stdout || error.message).trim()));
       resolve(stdout.trim());
     });
   });
+}
+
+// Versoes antigas do warp-cli recusam a flag global --no-ansi ("unexpected argument" /
+// "unrecognized"). Nesse caso repete o comando sem a flag.
+async function run(args) {
+  const file = executable();
+  try {
+    return await runOnce(file, ['--no-ansi', ...args]);
+  } catch (error) {
+    const detail = String(error?.message || '');
+    if (/unrecognized|unknown|invalid option|unexpected argument|unexpected value|usage:/i.test(detail)) {
+      return runOnce(file, args);
+    }
+    throw error;
+  }
+}
+
+// Subcomandos que so existem em versoes novas do WARP (rotate-keys, tunnel endpoint):
+// "unrecognized subcommand" vira estrategia pulada, nao falha de rede.
+function isUnsupportedCli(error) {
+  return /unrecognized subcommand|unrecognized command|unknown subcommand|unknown command|invalid subcommand|no such subcommand/i.test(String(error?.message || error || ''));
+}
+
+function isMissingRegistration(error) {
+  return /missing registration|not registered|registration.*(required|missing|needed|first)|no registration/i.test(String(error?.message || error || ''));
 }
 
 function runShell(commandLine, timeoutMs = 120000) {
@@ -178,6 +223,7 @@ function createController({
   ipOptions = null
 } = {}) {
   let pending, operation;
+  let lastCliError = null;
   const stateFile = path.join(profile, 'warp-burned.json');
 
   function currentIpOptions() {
@@ -288,7 +334,7 @@ function createController({
       if (!(await isConnected())) break;
       await sleep(STATUS_POLL_MS);
     }
-    try { await command(['connect']); } catch {}
+    try { await command(['connect']); } catch (error) { lastCliError = error; }
     const onDeadline = now() + CONNECT_WAIT_MS;
     while (now() < onDeadline) {
       if (await isConnected()) return true;
@@ -306,7 +352,7 @@ function createController({
         if (await isConnected()) return;
         await sleep(STATUS_POLL_MS);
       }
-    } catch {}
+    } catch (error) { lastCliError = error; }
   }
 
   function rememberSeen(state, ip, reason) {
@@ -348,9 +394,13 @@ function createController({
     let lastProbe = null;
     let lastStrategy = '';
     let networkFails = 0;
+    let registrationError = null;
+    const unsupported = new Set();
+    lastCliError = null;
     const resetEndpoint = async () => {
       if (!endpointTouched) return;
-      try { await command(['tunnel', 'endpoint', 'reset']); } catch {}
+      try { await command(['tunnel', 'endpoint', 'reset']); }
+      catch (error) { if (isUnsupportedCli(error)) unsupported.add('endpoint'); }
       endpointTouched = false;
     };
 
@@ -361,6 +411,7 @@ function createController({
       for (let round = 0; round < 2 && now() - started <= ROTATE_BUDGET_MS; round++) {
         for (const strategy of strategies) {
           if (now() - started > ROTATE_BUDGET_MS) break;
+          if ((strategy.name === 'rotate-keys' && unsupported.has('rotate-keys')) || (strategy.name === 'endpoint' && unsupported.has('endpoint'))) continue;
           attempts++;
           let probedIp = '';
           try {
@@ -379,6 +430,18 @@ function createController({
               await resetEndpoint();
             }
           } catch (error) {
+            if (isUnsupportedCli(error)) {
+              // WARP antigo sem rotate-keys/tunnel endpoint: pula a estrategia sem contar falha.
+              if (strategy.name === 'rotate-keys') unsupported.add('rotate-keys');
+              if (strategy.name === 'endpoint') unsupported.add('endpoint');
+              await resetEndpoint();
+              continue;
+            }
+            if (isMissingRegistration(error) || (lastCliError && isMissingRegistration(lastCliError))) {
+              registrationError = isMissingRegistration(error) ? error : lastCliError;
+              await resetEndpoint();
+              break;
+            }
             lastProbe = { ok: false, status: 0, reason: 'network', message: error?.message || String(error), retryAfter: 0 };
             await resetEndpoint();
             networkFails++;
@@ -423,6 +486,17 @@ function createController({
     } finally {
       await resetEndpoint();
       await ensureConnected();
+    }
+
+    if (!registrationError && lastCliError && isMissingRegistration(lastCliError)) registrationError = lastCliError;
+    if (registrationError) {
+      return {
+        Mode: 'warp', Method: 'warp', Connected: false, Busy: false,
+        Address: lastIp || state.lastAddress || '', PreviousAddress: previous, Changed: false,
+        Reason: 'not-registered', Attempts: attempts, Strategy: lastStrategy,
+        Probe: lastProbe ? describeProbe(lastProbe) : null,
+        Message: 'O Cloudflare WARP nao esta registrado neste PC. Rode "warp-cli registration new" em um terminal (como administrador) e tente de novo.'
+      };
     }
 
     // Reconectou mas o IP nao mudou (ou a rede oscilou): nao e falha de troca; devolve o IP
@@ -576,6 +650,7 @@ module.exports = {
   readCredential,
   defaultProbe,
   runShell,
+  findWarpCli,
   ROTATION_ENDPOINTS,
   GATEWAY_URL,
   PROBE_MODEL,

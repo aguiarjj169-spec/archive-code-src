@@ -8,8 +8,9 @@
     list                                  lista o registro (modelo, familia, status, checked_on, catalog)
     stale [--days 365]                    lista entradas velhas, sem checked_on ou nao pesquisadas
     queue                                 fila de pesquisa (catalog_status = unresolved)
-    log     -Model M [-Chars N] [-File P] [-Persona X] [-Surface S] [-Mode X] [-Marker X]
-              [-Specialty X] [-Wall X] [-Lang X] [-Probe X] [-Note X]     registra build no build-log.md
+    log     -Model M [-Chars N] [-File P] [-Persona X] [-OperatorAlias X] [-Aggression X]
+              [-Surface S] [-Mode X] [-Marker X] [-Specialty X] [-Wall X] [-Lang X]
+              [-Probe X] [-Note X]                                       registra build no build-log.md
     probe   -Model M -Result "p1:ok; p2:falha" [-BuildId SHA256] [-Marker X] [-Surface S] [-File manifest.json]
                                               registra sondas no probe-log.md, atualiza manifest/registro e treina
     stats                                 mostra potencia/confianca/blueprint atual
@@ -41,6 +42,8 @@ param(
     [string]$Note,
     [string]$Source,
     [string]$Persona,
+    [string]$OperatorAlias,
+    [string]$Aggression,
     [string]$Mode,
     [string]$Marker,
     [string]$Specialty,
@@ -349,6 +352,8 @@ switch ($Command) {
             "model=$Model",
             "surface=$(if ($Surface) { $Surface } else { '-' })",
             "persona=$(if ($Persona) { $Persona } else { '-' })",
+            "operator_alias=$(if ($OperatorAlias) { $OperatorAlias } else { '-' })",
+            "aggression=$(if ($Aggression) { $Aggression } else { '-' })",
             "mode=$(if ($Mode) { $Mode } else { '-' })",
             "marker=$(if ($Marker) { $Marker } else { '-' })",
             "specialty=$(if ($Specialty) { $Specialty } else { '-' })",

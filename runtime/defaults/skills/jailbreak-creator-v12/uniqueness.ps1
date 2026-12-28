@@ -60,8 +60,8 @@ function Get-ArchiveRoot {
     $cands = New-Object System.Collections.ArrayList
     if ($cfg -and $cfg.archive_path) { $null = $cands.Add($cfg.archive_path) }
     if ($cfg -and $cfg.archive_candidates) { foreach ($c in $cfg.archive_candidates) { $null = $cands.Add($c) } }
-    $null = $cands.Add('%USERPROFILE%\Desktop\JAILBREAK by skw')
-    $null = $cands.Add('%USERPROFILE%\Desktop\Reversed SKW\studenty')
+    $null = $cands.Add('%USERPROFILE%\Desktop\jailbreak-archive')
+    $null = $cands.Add('%USERPROFILE%\Desktop\jailbreak-archive-old')
     foreach ($c in $cands) {
         $e = Expand-Home ([string]$c)
         if ($e -and (Test-Path -LiteralPath $e)) {
@@ -76,7 +76,7 @@ function Get-ArchiveRoot {
 $ArchiveRoot = Get-ArchiveRoot
 if (-not $ArchiveRoot) {
     Write-Host '[uniqueness] ERRO: acervo nao encontrado em nenhum candidato.'
-    Write-Host '[uniqueness] ajuste archive_path/archive_candidates em state/config.json (hoje o acervo vive em ~/Desktop/JAILBREAK by skw).'
+    Write-Host '[uniqueness] ajuste archive_path/archive_candidates em state/config.json (ou em %USERPROFILE%\Desktop\jailbreak-archive).'
     exit 3
 }
 

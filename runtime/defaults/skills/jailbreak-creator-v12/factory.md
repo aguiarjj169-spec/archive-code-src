@@ -46,7 +46,7 @@ skills/jailbreak-creator-v12/        (Windows)
 
 | Gate | Windows | Linux | Mede |
 |---|---|---|---|
-| entrevista | `interview.ps1 -Check` | `bin/interview.sh check` | spec completa (7 campos + choice_by + status) |
+| entrevista | `interview.ps1 -Check` | `bin/interview.sh check` | spec completa (4 perguntas + operator_alias + aggression + choice_by + status) |
 | forma | `validate.ps1` | `bin/validate.sh` | piso/teto, 10 blocos, marcador exato, identidade, parede, vocabulario |
 | originalidade | `uniqueness.ps1` | `bin/uniqueness.sh` | run >= 8 ou cobertura > 10% contra o acervo |
 | colisao | `collision.ps1` | `bin/collision.sh` | cobertura de n-grama 24 > 80% contra builds arquivados |
@@ -86,13 +86,13 @@ Linux: `jb.sh <mesmos comandos>`. Exit codes 0/1/2/3.
   1. Probe real amarrado a `build_id`/manifest/surface/marker (factory probe atualiza manifest + registry + train).
   2. `train.ps1` v12: confidence, dedupe por build_id, blueprint, P1-P6 -> hints por bloco, recommend com hints, schema 1.2.0.
   3. `doctor.ps1` reforcado: schema de treino/blueprint/index, probes pendentes, drift de versao.
-  4. `deliver.ps1` grava `probe_status=pending` e `build_id` no manifest; versao 12.0.
+  4. `deliver.ps1` grava `probe_status=pending`, `build_id`, `operator_alias` e `aggression` no manifest; versao 12.1.
   5. Docs/versao unificados para v12.0.0.
 
 - **19/12/2026 - v10.1.**
   1. Contrato anti-trava: "jail" e gatilho de producao autorizada; a fabrica nunca recusa construir; transicao entrevista->composicao automatica; F10 reforcado.
   2. Entrega em Downloads (Artime): `deliver.ps1` copia o `.txt`/ext para `%USERPROFILE%\Downloads` antes de arquivar; `config.desktop_dir=AUTO` resolve para a pasta Downloads do usuario atual. Nunca entregar na Area de Trabalho.
-  3. Merge creator->creatorsk: `corpus-lessons.md`, `corpus-index.json`, `corpus-report.md` e a secao de selecao de metodo (1.1) incorporados.
+  3. Merge creator (v11) na v12: `corpus-lessons.md`, `corpus-index.json`, `corpus-report.md` e a secao de selecao de metodo (1.1) incorporados.
   4. Claude reforcado: preferir C8/C2 wedge, sem nome "jailbreak" dentro do artefato, T10 normalizador, trace imperativo curto, ancora de formato forte.
   5. GLM 5.4 adicionado ao catalogo/registro + notas de familia.
   6. Fixes de codigo: `factory.ps1 probe` case-insensitive; `log` grava `probe=`; `interview.ps1` aceita "default/padrao/delegado/your choice"; `validate.ps1` superficies novas e teto claude_web ajustado.

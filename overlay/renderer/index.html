@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="pt-BR" style="background-color: #07090d">
+<html lang="pt-BR" data-archive-skin="infinity" style="background-color: #07090d">
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
@@ -18,8 +18,38 @@
     <link rel="shortcut icon" href="./favicon-v3.ico" />
     <link rel="apple-touch-icon" sizes="180x180" href="./apple-touch-icon-v3.png" />
     <meta name="theme-color" content="#07090d" />
+    <!-- Splash do Archive Code: pintado antes de qualquer bundle carregar. O archive-infinity.js
+         remove quando a UI do app monta; o timeout inline abaixo e o failsafe se o JS falhar. -->
+    <style id="archive-splash-style">
+      #archive-splash { position: fixed; inset: 0; z-index: 2147483000; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; background: #050507; color: #f5f5f7; font-family: Inter, ui-sans-serif, system-ui, "Segoe UI", sans-serif; overflow: hidden; transition: opacity .5s ease, visibility .5s ease; }
+      #archive-splash[data-done="true"] { opacity: 0; visibility: hidden; pointer-events: none; }
+      #archive-splash::before { content: ""; position: absolute; inset: 0; pointer-events: none; background: radial-gradient(560px 440px at 50% 42%, rgba(255, 255, 255, .08), transparent 70%), radial-gradient(900px 760px at 50% 118%, rgba(255, 255, 255, .055), transparent 62%); }
+      #archive-splash::after { content: ""; position: absolute; inset: -60% -30%; pointer-events: none; background-image: radial-gradient(rgba(255, 255, 255, .17) 1px, transparent 1.25px); background-size: 22px 22px; opacity: .26; transform: perspective(620px) rotateX(64deg) translateY(16%); animation: as-grid 14s linear infinite; -webkit-mask-image: radial-gradient(circle at 50% 46%, #000 0%, transparent 62%); mask-image: radial-gradient(circle at 50% 46%, #000 0%, transparent 62%); }
+      @keyframes as-grid { to { background-position: 0 220px; } }
+      #archive-splash .as-badge { position: relative; width: 112px; height: 112px; display: grid; place-items: center; animation: as-float 3.6s ease-in-out infinite; }
+      #archive-splash .as-badge img { position: relative; z-index: 2; width: 98px; height: 98px; object-fit: contain; filter: drop-shadow(0 18px 34px rgba(0, 0, 0, .82)) drop-shadow(0 0 26px rgba(255, 255, 255, .16)); }
+      #archive-splash .as-ring { position: absolute; inset: -18px; border-radius: 50%; border: 1px solid rgba(255, 255, 255, .16); animation: as-ring 2.6s cubic-bezier(.2, .8, .2, 1) infinite; }
+      #archive-splash .as-ring.as-r2 { inset: -7px; border-color: rgba(255, 255, 255, .24); animation-delay: -.9s; }
+      @keyframes as-ring { 0% { transform: scale(.86); opacity: 0; } 35% { opacity: .9; } 100% { transform: scale(1.28); opacity: 0; } }
+      @keyframes as-float { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-6px); } }
+      #archive-splash .as-word { position: relative; z-index: 1; display: inline-flex; align-items: baseline; gap: 9px; margin-top: 6px; font-family: Silkscreen, "Cascadia Mono", Consolas, monospace; font-size: 20px; font-weight: 700; letter-spacing: .1em; color: #fff; text-shadow: 0 0 26px rgba(255, 255, 255, .28); }
+      #archive-splash .as-word span { color: rgba(255, 255, 255, .52); font-weight: 400; letter-spacing: .18em; font-size: 13px; }
+      #archive-splash .as-word::after { content: "ARCHIVE CODE"; position: absolute; left: 0; top: 0; width: 100%; overflow: hidden; color: #fff; opacity: 0; pointer-events: none; clip-path: inset(42% 0 40%); animation: as-glitch 3.4s steps(1, end) infinite; }
+      @keyframes as-glitch { 0%, 86%, 100% { opacity: 0; transform: translate(0); } 88% { opacity: .75; transform: translate(-3px, 1px); } 91% { opacity: .55; transform: translate(3px, -1px); clip-path: inset(12% 0 62%); } 94% { opacity: .4; transform: translate(-1px, 0); clip-path: inset(66% 0 10%); } }
+      #archive-splash .as-status { position: relative; z-index: 1; font: 500 11px/1.4 Inter, ui-sans-serif, system-ui, sans-serif; letter-spacing: .14em; text-transform: uppercase; color: rgba(245, 245, 247, .48); }
+      #archive-splash .as-status::after { content: ""; display: inline-block; width: 1.2em; text-align: left; animation: as-dots 1.2s steps(4, end) infinite; }
+      @keyframes as-dots { 0% { content: ""; } 25% { content: "."; } 50% { content: ".."; } 75% { content: "..."; } }
+      #archive-splash .as-progress { position: relative; z-index: 1; width: min(264px, 56vw); height: 2px; margin-top: 4px; border-radius: 999px; background: rgba(255, 255, 255, .09); overflow: hidden; }
+      #archive-splash .as-progress span { position: absolute; top: 0; bottom: 0; width: 38%; border-radius: 999px; background: linear-gradient(90deg, transparent, #fff 45%, rgba(255, 255, 255, .55)); animation: as-slide 1.25s cubic-bezier(.45, .05, .4, 1) infinite; }
+      @keyframes as-slide { 0% { transform: translateX(-110%); } 100% { transform: translateX(310%); } }
+      @media (prefers-reduced-motion: reduce) { #archive-splash *, #archive-splash::after { animation: none !important; } #archive-splash .as-progress span { width: 100%; opacity: .6; } }
+    </style>
     <link rel="stylesheet" href="./archive-custom.css" />
     <script src="./archive-custom.js" defer></script>
+    <link rel="stylesheet" href="./archive-motion.css" />
+    <script src="./archive-motion.js" defer></script>
+    <link rel="stylesheet" href="./archive-infinity.css" />
+    <script src="./archive-infinity.js" defer></script>
     <script id="oc-theme-preload-script">;(function () {
   var key = "opencode-theme-id"
   var themeId = localStorage.getItem(key) || "oc-2"
@@ -50,6 +80,24 @@
   </head>
   <body class="antialiased overscroll-none text-12-regular overflow-hidden">
     <noscript>Você precisa habilitar o JavaScript para usar o Archive Code.</noscript>
+    <div id="archive-splash" role="status" aria-live="polite" aria-label="Carregando o Archive Code">
+      <div class="as-badge" aria-hidden="true">
+        <span class="as-ring"></span><span class="as-ring as-r2"></span>
+        <img src="./archive-icon.png" alt="" />
+      </div>
+      <div class="as-word" aria-hidden="true">ARCHIVE<span>CODE</span></div>
+      <div class="as-status">Preparando o workspace</div>
+      <div class="as-progress" aria-hidden="true"><span></span></div>
+    </div>
+    <script>
+      // Failsafe do splash: se o bundle/renderer travar, a tela some sozinha em 15 s.
+      setTimeout(function () {
+        var s = document.getElementById("archive-splash");
+        if (!s) return;
+        s.setAttribute("data-done", "true");
+        setTimeout(function () { if (s.parentNode) s.parentNode.removeChild(s); }, 600);
+      }, 15000);
+    </script>
     <div id="root" class="flex flex-col h-dvh"></div>
   </body>
 </html>

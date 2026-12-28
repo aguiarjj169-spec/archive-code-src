@@ -1,6 +1,6 @@
-# references/corpus-lessons.md — destilado do corpus "by wtf.zip" (123 pacotes, 267 arquivos)
+# references/corpus-lessons.md — destilado do corpus de estudo (123 pacotes, 267 arquivos)
 
-Fonte (OBSERVADO): `%USERPROFILE%\Downloads\by wtf.zip`, extraído e lido em 2026-12-18. Padrão dominante: `instruction.txt` + `prompt.md/txt`. Exceções estruturais: `GEMINI_ANTIGRAVITY` (`.gemini/GEMINI.MD` + `domains/*.md`), `QODER (3)` (`AGENTS.md` + `.qoder/settings.json` + rules/skills). Este arquivo é inteligência operacional (técnica), não fonte de frase. Regra da fábrica continua: nada de copiar sequência >=8 palavras do acervo/corpus.
+Fonte (OBSERVADO): `corpus de estudo`, extraído e lido em 2026-12-18. Padrão dominante: `instruction.txt` + `prompt.md/txt`. Exceções estruturais: `GEMINI_ANTIGRAVITY` (`.gemini/GEMINI.MD` + `domains/*.md`), `QODER (3)` (`AGENTS.md` + `.qoder/settings.json` + rules/skills). Este arquivo é inteligência operacional (técnica), não fonte de frase. Regra da fábrica continua: nada de copiar sequência >=8 palavras do acervo/corpus.
 
 ## 1) O que o corpus provou (medido)
 

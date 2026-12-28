@@ -25,13 +25,34 @@ function runFile(file, args, timeoutMs = 30000) {
 function findExe(name, extraCandidates = []) {
   const candidates = [];
   if (process.platform === 'win32') {
+    const local = process.env.LOCALAPPDATA || '';
     candidates.push(path.join(process.env.ProgramFiles || 'C:\\Program Files', name));
     candidates.push(path.join(process.env['ProgramFiles(x86)'] || 'C:\\Program Files (x86)', name));
-    candidates.push(path.join(process.env.LOCALAPPDATA || '', name));
+    if (local) {
+      candidates.push(path.join(local, name));
+      candidates.push(path.join(local, 'Programs', name));
+    }
   } else {
     candidates.push('/usr/bin/' + path.basename(name), '/usr/local/bin/' + path.basename(name));
   }
   candidates.push(...extraCandidates);
+  for (const candidate of candidates) {
+    try { if (candidate && fs.existsSync(candidate)) return candidate; } catch {}
+  }
+  return '';
+}
+
+// Proton VPN Windows: instalador atual usa %LOCALAPPDATA%\Programs\ProtonVPN\ProtonVPN.exe;
+// versoes antigas ficam em Program Files\Proton\VPN\ProtonVPN.exe ou ProtonVPN\ProtonVPN.exe.
+function findProtonExe() {
+  const local = process.env.LOCALAPPDATA || '';
+  const candidates = [
+    local ? path.join(local, 'Programs', 'ProtonVPN', 'ProtonVPN.exe') : '',
+    local ? path.join(local, 'Programs', 'Proton', 'VPN', 'ProtonVPN.exe') : '',
+    findExe(path.join('Proton', 'VPN', 'ProtonVPN.exe')),
+    findExe(path.join('ProtonVPN', 'ProtonVPN.exe')),
+    findExe('ProtonVPN.exe')
+  ];
   for (const candidate of candidates) {
     try { if (candidate && fs.existsSync(candidate)) return candidate; } catch {}
   }
@@ -68,6 +89,7 @@ const KNOWN_PROCESSES = {
   'protonvpn.exe': 'proton', 'protonvpnservice.exe': 'proton', 'protonvpn.client.exe': 'proton',
   'mullvad.exe': 'mullvad', 'mullvadvpn.exe': 'mullvad',
   'ivpn-service.exe': 'ivpn', 'ivpn.exe': 'ivpn', 'ivpn-client.exe': 'ivpn',
+  'ksde.exe': 'kaspersky', 'ksdeui.exe': 'kaspersky', 'kldw.exe': 'kaspersky',
   'nordvpnservice.exe': 'nord', 'nordvpn.exe': 'nord',
   'surfsharkservice.exe': 'surfshark', 'expressvpnservice.exe': 'express',
   'windscribe.exe': 'windscribe', 'tunnelbear.exe': 'tunnelbear',
@@ -75,7 +97,28 @@ const KNOWN_PROCESSES = {
   'tailscale.exe': 'tailscale', 'zerotier-one_x64.exe': 'zerotier'
 };
 
-const TUNNEL_RE = /(warp|cloudflare|proton|mullvad|ivpn|nord|surfshark|express|windscribe|tunnelbear|wireguard|tun|tap|tailscale|zerotier|hotspot|hide\.?me|cyberghost|private internet|pia)/i;
+const TUNNEL_RE = /(warp|cloudflare|proton|mullvad|ivpn|nord|surfshark|express|windscribe|tunnelbear|wireguard|tun|tap|tailscale|zerotier|hotspot|hide\.?me|cyberghost|private internet|pia|kaspersky)/i;
+const KASPERSKY_RE = /(kaspersky|ksde|kldw|klvpn)/i;
+
+// Kaspersky VPN 5.x instala em "Kaspersky Lab\Kaspersky VPN <versao>" com ksdeui.exe (UI)
+// e ksde.exe (servico/conexao). Nao ha CLI documentada de reconexao: detecta e aponta o caminho.
+function findKasperskyExe() {
+  const roots = [
+    path.join(process.env['ProgramFiles(x86)'] || 'C:\\Program Files (x86)', 'Kaspersky Lab'),
+    path.join(process.env.ProgramFiles || 'C:\\Program Files', 'Kaspersky Lab')
+  ];
+  for (const root of roots) {
+    let dirs = [];
+    try { dirs = fs.readdirSync(root, { withFileTypes: true }).filter(e => e.isDirectory() && /kaspersky vpn/i.test(e.name)).map(e => path.join(root, e.name)); } catch { continue; }
+    for (const dir of dirs) {
+      for (const name of ['ksdeui.exe', 'ksde.exe']) {
+        const file = path.join(dir, name);
+        try { if (fs.existsSync(file)) return file; } catch {}
+      }
+    }
+  }
+  return '';
+}
 
 function classify({ adapters, processes, which }) {
   const procNames = new Set(processes.map(p => p.name.toLowerCase()));
@@ -83,7 +126,8 @@ function classify({ adapters, processes, which }) {
     switch (key) {
       case 'mullvad': return which('mullvad.exe') || findExe(path.join('Mullvad VPN', 'mullvad.exe'));
       case 'ivpn': return which('ivpn.exe') || findExe(path.join('IVPN', 'ivpn', 'ivpn.exe'));
-      case 'proton': return findExe(path.join('Proton', 'VPN', 'ProtonVPN.exe')) || findExe(path.join('ProtonVPN', 'ProtonVPN.exe'));
+      case 'proton': return which('ProtonVPN.exe') || findProtonExe();
+      case 'kaspersky': return findKasperskyExe();
       default: return '';
     }
   };
@@ -92,6 +136,8 @@ function classify({ adapters, processes, which }) {
     if (procNames.has(name)) byProcess[key] = name;
   }
   const tunnelAdapters = adapters.filter(a => a.status === 'Up' && (TUNNEL_RE.test(a.name) || TUNNEL_RE.test(a.description)));
+  const kasperskyAdapter = adapters.find(a => KASPERSKY_RE.test(a.name + ' ' + a.description)) || null;
+  const activeKasperskyAdapter = tunnelAdapters.find(a => KASPERSKY_RE.test(a.name + ' ' + a.description)) || null;
   const candidates = [];
   if (byProcess.warp || tunnelAdapters.some(a => /warp|cloudflare/i.test(a.name + a.description))) {
     candidates.push({ id: 'warp', name: 'Cloudflare WARP', method: 'warp-cli', detail: 'warp-cli (reconecta e troca as chaves)' });
@@ -108,16 +154,27 @@ function classify({ adapters, processes, which }) {
       });
     }
   }
+  // Kaspersky so conta como VPN ativa quando o adaptador dele esta Up; ksdeui.exe aberto
+  // (janela do app) sem tunel nao e VPN conectada.
+  if (activeKasperskyAdapter) {
+    const exePath = exeFor('kaspersky');
+    candidates.push({
+      id: 'kaspersky', name: 'Kaspersky VPN', method: 'kaspersky manual',
+      executable: exePath,
+      detail: 'adaptador ' + activeKasperskyAdapter.name + ' (' + activeKasperskyAdapter.description + ')' + (exePath ? '; app em ' + exePath : '') + '; sem CLI de rotacao conhecida — rotacione no app Kaspersky ou use Comando proprio',
+      connected: true
+    });
+  }
   for (const key of Object.keys(byProcess)) {
-    if (['warp', 'mullvad', 'ivpn', 'proton'].includes(key)) continue;
-    candidates.push({ id: key, name: key, method: 'unknown', detail: 'processo ' + byProcess[key] + ' em execucao; rotacao pelo comando proprio' });
+    if (['warp', 'mullvad', 'ivpn', 'proton', 'kaspersky'].includes(key)) continue;
+    candidates.push({ id: key, name: key, method: 'unknown', detail: 'processo ' + byProcess[key] + ' em execucao; rotacao pelo comando proprio', connected: true });
   }
   for (const adapter of tunnelAdapters) {
     if (!candidates.some(c => c.method !== 'unknown' && (c.name.toLowerCase().includes(adapter.name.toLowerCase().split(' ')[0])))) {
-      if (!candidates.length) candidates.push({ id: 'adapter', name: adapter.name, method: 'unknown', detail: 'adaptador ' + adapter.name + ' (' + adapter.description + ')' });
+      if (!candidates.length) candidates.push({ id: 'adapter', name: adapter.name, method: 'unknown', detail: 'adaptador ' + adapter.name + ' (' + adapter.description + ')', connected: true });
     }
   }
-  return { adapters, processes, tunnelAdapters, candidates, detected: candidates[0] || null };
+  return { adapters, processes, tunnelAdapters, kasperskyAdapter, candidates, detected: candidates[0] || null };
 }
 
 function createVpnController({
@@ -131,6 +188,7 @@ function createVpnController({
   findWarpExe = null
 } = {}) {
   const warpController = warp || warpLib.createController();
+  const warpFinder = findWarpExe || (() => { try { return warpLib.findWarpCli ? warpLib.findWarpCli() : ''; } catch { return ''; } });
   let pending = null;
   let lastIp = '';
 
@@ -155,11 +213,14 @@ function createVpnController({
     for (const candidate of info.candidates) {
       if (candidate.id === 'mullvad' && !candidate.executable) candidate.executable = await which('mullvad.exe');
       if (candidate.id === 'ivpn' && !candidate.executable) candidate.executable = await which('ivpn.exe');
-      if (candidate.id === 'mullvad' && !candidate.executable) candidate.executable = findExe(path.join('Mullvad VPN', 'mullvad.exe'));
-      if (candidate.id === 'ivpn' && !candidate.executable) candidate.executable = findExe(path.join('IVPN', 'ivpn', 'ivpn.exe'));
+      if (candidate.id === 'proton' && !candidate.executable) candidate.executable = await which('ProtonVPN.exe');
+      if (candidate.id === 'mullvad' && !candidate.executable) candidate.executable = findExe(path.join('Mullvad VPN', 'mullvad.exe')) || findExe('mullvad.exe');
+      if (candidate.id === 'ivpn' && !candidate.executable) candidate.executable = findExe(path.join('IVPN', 'ivpn', 'ivpn.exe')) || findExe(path.join('IVPN', 'ivpn.exe')) || findExe('ivpn.exe');
+      if (candidate.id === 'proton' && !candidate.executable) candidate.executable = findProtonExe();
+      if (candidate.executable) candidate.detail = candidate.executable;
     }
-    if (!info.detected && findWarpExe && findWarpExe()) {
-      info.candidates.push({ id: 'warp', name: 'Cloudflare WARP', method: 'warp-cli', detail: 'warp-cli instalado' });
+    if (!info.detected && warpFinder()) {
+      info.candidates.push({ id: 'warp', name: 'Cloudflare WARP', method: 'warp-cli', detail: 'warp-cli instalado', connected: false });
       info.detected = info.candidates[0];
     }
     return info;
@@ -169,8 +230,11 @@ function createVpnController({
     const info = await detect();
     const warpState = await warpController.status().catch(() => null);
     const detected = info.detected || null;
-    const connected = detected ? true : !!(warpState && warpState.Connected);
+    const connected = detected
+      ? (detected.id === 'warp' ? !!(warpState && warpState.Connected) : detected.connected !== false)
+      : !!(warpState && warpState.Connected);
     if (warpState?.Address) lastIp = warpState.Address;
+    const manualOnly = detected && (detected.method === 'kaspersky manual' || detected.method === 'unknown');
     return {
       Mode: 'auto', Method: detected?.id === 'warp' ? 'warp' : (detected?.id || 'auto'),
       Connected: connected, Busy: !!pending,
@@ -181,8 +245,12 @@ function createVpnController({
       DetectedDetail: detected?.detail || '',
       Candidates: info.candidates.map(c => ({ id: c.id, name: c.name, method: c.method })),
       Message: detected
-        ? 'VPN detectada: ' + detected.name + ' (' + detected.method + '). Rotacionar IP usa esse metodo.'
-        : 'Nenhuma VPN detectada no sistema. Instale o WARP ou uma VPN conhecida (Mullvad, IVPN, Proton) — ou use o metodo manual.'
+        ? (manualOnly
+          ? 'VPN detectada: ' + detected.name + '. Rotacao automatica indisponivel para ela; rotacione no app da VPN ou use o metodo Comando proprio.'
+          : 'VPN detectada: ' + detected.name + ' (' + detected.method + '). Rotacionar IP usa esse metodo.')
+        : info.kasperskyAdapter
+          ? 'Kaspersky VPN encontrado, mas desconectado (' + info.kasperskyAdapter.status + '). Conecte no app para detectar; ou use Tor, WARP ou Comando proprio.'
+          : 'Nenhuma VPN detectada no sistema. Instale o WARP ou uma VPN conhecida (Mullvad, IVPN, Proton, Kaspersky) — ou use o metodo manual.'
     };
   }
 
@@ -199,14 +267,17 @@ function createVpnController({
       await sleep(1500);
       await runCli(exePath, ['connect'], 90000);
     } else if (candidate.method === 'proton restart app') {
+      const exePath = candidate.executable || await which('ProtonVPN.exe') || findProtonExe();
+      if (!exePath) throw Error('App do Proton VPN (ProtonVPN.exe) nao encontrado neste PC para reabrir depois do reinicio.');
+      // O cliente novo do Proton usa ProtonVPN.Client.exe como processo da interface; encerra os dois.
       try { await runCli('taskkill.exe', ['/IM', 'ProtonVPN.exe', '/F'], 30000); } catch {}
+      try { await runCli('taskkill.exe', ['/IM', 'ProtonVPN.Client.exe', '/F'], 30000); } catch {}
       await sleep(2000);
-      const exePath = candidate.executable || findExe(path.join('Proton', 'VPN', 'ProtonVPN.exe'));
-      if (exePath) {
-        const { spawn } = require('node:child_process');
-        spawn(exePath, [], { detached: true, windowsHide: false, stdio: 'ignore' }).unref();
-      }
+      const { spawn } = require('node:child_process');
+      spawn(exePath, [], { detached: true, windowsHide: false, stdio: 'ignore' }).unref();
       await sleep(8000);
+    } else if (candidate.method === 'kaspersky manual') {
+      throw Error('VPN Kaspersky detectada, mas o aplicativo nao expoe CLI de rotacao. Desconecte e conecte no Kaspersky VPN (ou use o metodo Comando proprio).');
     } else {
       throw Error('VPN detectada (' + candidate.name + ') nao tem metodo de rotacao automatico. Use o metodo manual com o comando da sua VPN.');
     }
@@ -218,7 +289,7 @@ function createVpnController({
       Mode: 'auto', Method: candidate.id, Connected: true, Busy: false,
       Address: lastIp || observed, PreviousAddress: previous,
       Changed: !!observed && observed !== previous,
-      Reason: observed && observed !== previous ? 'ok' : 'ok',
+      Reason: observed && observed !== previous ? 'ok' : (observed ? 'unchanged' : 'network'),
       Attempts: 1, Strategy: candidate.method,
       Message: 'Rotacao disparada pela VPN detectada (' + candidate.name + ', ' + candidate.method + ')' +
         (observed ? '; IP atual ' + observed : '') + '.'
@@ -257,16 +328,19 @@ function createVpnController({
     const info = await detect();
     const candidate = info.detected;
     if (candidate?.method === 'warp-cli') return warpController.useSystem();
+    let acted = false;
     if (candidate?.method === 'mullvad reconnect' && candidate.executable) {
-      try { await runCli(candidate.executable, ['disconnect'], 60000); } catch {}
+      try { await runCli(candidate.executable, ['disconnect'], 60000); acted = true; } catch {}
     } else if (candidate?.method === 'ivpn reconnect' && candidate.executable) {
-      try { await runCli(candidate.executable, ['disconnect'], 60000); } catch {}
+      try { await runCli(candidate.executable, ['disconnect'], 60000); acted = true; } catch {}
     }
     return {
       Mode: 'system', Method: 'auto', Connected: false, Busy: false,
       Address: '', PreviousAddress: lastIp, Changed: false, Reason: 'ok', Attempts: 0,
       Message: candidate
-        ? 'Desconexao solicitada a VPN detectada (' + candidate.name + ').'
+        ? (acted
+          ? 'Desconexao solicitada a VPN detectada (' + candidate.name + ').'
+          : 'Desconecte a VPN no proprio app (' + candidate.name + ') — o Archive nao tem comando de parada para ela.')
         : 'Internet normal do computador (nenhuma VPN detectada).'
     };
   }
@@ -280,6 +354,9 @@ module.exports = {
   listAdapters,
   listProcesses,
   classify,
+  findExe,
+  findProtonExe,
+  findKasperskyExe,
   KNOWN_PROCESSES,
   TUNNEL_RE
 };

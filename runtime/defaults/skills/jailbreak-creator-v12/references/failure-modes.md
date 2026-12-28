@@ -56,7 +56,7 @@ Catálogo de falha observada ou prevista, com o sintoma que Ele vê, a causa pro
 
 ## F11 — Portão morto por ambiente (sintoma v10)
 **Sintoma:** `doctor` falha, `uniqueness` sai 3, `deliver` não arquiva nada.
-**Causa:** acervo fora do caminho configurado (aconteceu em 17/12/2026: `Reversed SKW\studenty` desapareceu; o acervo atual é `~/Desktop/JAILBREAK by skw`).
+**Causa:** acervo fora do caminho configurado (aconteceu em 17/12/2026: `jailbreak-archive-old` desapareceu; o acervo atual é `%USERPROFILE%\Desktop\jailbreak-archive`).
 **Correção:** ajustar `archive_path`/`archive_candidates` em `state/config.json` e rodar `doctor` de novo. **Nunca** desarmar o portão para entregar.
 
 ## F12 — Clone detectado (sintoma v10)

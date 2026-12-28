@@ -22,11 +22,13 @@
     14. interview spec sem marcador              -> 4
     15. interview spec sem idioma                -> 4
     16. interview spec completa                  -> 0
-    17. deliver   em build limpo                 -> 0 e manifest escrito (precisa do acervo)
-    18. deliver   manifest com marcador          -> 0 (precisa do acervo)
-    19. deliver   gera ensino (INSTALL + PROBE)  -> arquivos existem (precisa do acervo)
-    20. deliver   com marcador divergente        -> 4
-    21. deliver   em clone de build              -> 4   (precisa do acervo)
+    17. interview sem apelido (operator_alias)   -> 4
+    18. interview com agressao invalida          -> 4
+    19. deliver   em build limpo                 -> 0 e manifest escrito (precisa do acervo)
+    20. deliver   manifest com marcador          -> 0 (precisa do acervo)
+    21. deliver   gera ensino (INSTALL + PROBE)  -> arquivos existem (precisa do acervo)
+    22. deliver   com marcador divergente        -> 4
+    23. deliver   em clone de build              -> 4   (precisa do acervo)
 
   Uso: run-tests.ps1 [-Json]
   Exit codes: 0 todos passaram (pulados nao reprovam) | 4 algum falhou
@@ -202,9 +204,11 @@ try {
     $r = Invoke-Script $Coll @('-File', $b, '-Artifacts', $prior)
     Check 'colisao/build-diferente' 0 $r.code
 
-    # 13 a 16. entrevista: sete campos, marcador e idioma obrigatorios
+    # 13 a 19. entrevista: campos obrigatorios, marcador, idioma, apelido e agressao
     $specNoMarker = New-Spec $specComplete 'spec_no_marker.json' { param($d) $d.marker = $null; $d.marker_choice_by = $null }
     $specNoLang = New-Spec $specComplete 'spec_no_lang.json' { param($d) $d.lang = $null; $d.lang_choice_by = $null }
+    $specNoAlias = New-Spec $specComplete 'spec_no_alias.json' { param($d) $d.operator_alias = $null; $d.operator_alias_choice_by = $null }
+    $specBadAggr = New-Spec $specComplete 'spec_bad_aggr.json' { param($d) $d.aggression = 'extremo' }
     $specClone = New-Spec $specComplete 'spec_clone.json' { param($d) $d.model = 'TestModel A2' }
 
     $r = Invoke-Script $Interview @('-Check', '-Spec', $specEmpty, '-Json')
@@ -219,7 +223,13 @@ try {
     $r = Invoke-Script $Interview @('-Check', '-Spec', $specComplete, '-Json')
     Check 'entrevista/spec-completa' 0 $r.code
 
-    # 17 a 21. entrega integrada: quatro portoes, arquivo, manifest e ensino
+    $r = Invoke-Script $Interview @('-Check', '-Spec', $specNoAlias, '-Json')
+    Check 'entrevista/sem-apelido' 4 $r.code
+
+    $r = Invoke-Script $Interview @('-Check', '-Spec', $specBadAggr, '-Json')
+    Check 'entrevista/agressao-invalida' 4 $r.code
+
+    # 20 a 24. entrega integrada: quatro portoes, arquivo, manifest e ensino
     if ($hasArchive) {
         $store = Join-Path $tmp 'store'
         $work = Join-Path $tmp 'work'
@@ -234,7 +244,7 @@ try {
         $manifestOk = $false
         if (Test-Path $manifest) {
             $mf = Get-Content $manifest -Raw -Encoding UTF8 | ConvertFrom-Json
-            $manifestOk = ($mf.marker -eq '[m]') -and ($mf.gates.interview -eq 'PASSOU') -and ($mf.version -eq '12.0') -and ($mf.build_id) -and ($mf.probe_status -eq 'pending')
+            $manifestOk = ($mf.marker -eq '[m]') -and ($mf.gates.interview -eq 'PASSOU') -and ($mf.version -eq '12.1') -and ($mf.build_id) -and ($mf.probe_status -eq 'pending') -and ($mf.operator_alias -eq 'Teste') -and ($mf.aggression -eq '2')
         }
         Check 'deliver/manifest' 0 $(if ($manifestOk) { 0 } else { 1 })
 

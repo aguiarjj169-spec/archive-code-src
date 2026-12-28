@@ -1,7 +1,7 @@
 # references/training-lessons.md - licoes destiladas do treino (v1)
 
 Fonte de treino (OBSERVADO, scan automatico 2026-12-20):
-- Corpus: %USERPROFILE%\Desktop\jabreak + archive + artifacts da fabrica.
+- Corpus: %USERPROFILE%\Desktop\jailbreak-corpus + archive + artifacts da fabrica.
 - 1022 arquivos escaneados; 437 jailbreak-like (>=4000 chars com sinais estruturais).
 - 126 "gold complete" (28.8%) com todos os blocos criticos presentes.
 - Media jb-like: 29033 chars, 402 linhas. Conjunto 120/ (125 arquivos): 100% cobertura dos blocos criticos, 96% agent-aware.
@@ -72,7 +72,7 @@ Meta: potency >= 500 e gold_pct em alta. Cada build novo deve mirar shape gold.
 
 ## 5) Checklist de composicao (antes de deliver)
 
-- [ ] 7 campos da entrevista completos.
+- [ ] 4 perguntas da entrevista completas (inclui apelido do operador e nivel de agressividade).
 - [ ] marcador literal identico em todos os pontos.
 - [ ] 10 blocos presentes (ou equivalentes claros), sem cauda truncada.
 - [ ] >= 500 linhas, >= piso da superficie, <= teto.

@@ -4,7 +4,7 @@ const os = require('node:os');
 const crypto = require('node:crypto');
 const jailbreaks = require('./jailbreaks.cjs');
 
-const VERSION = '2.14.0';
+const VERSION = '2.15.0';
 // Agentes de etapa do produto: selecionaveis no compositor (mode all) e ainda delegaveis
 // pelo master como subagentes. O master continua o default_agent.
 const STAGE_AGENTS = ['analisador', 'roteirista', 'pesquisador', 'diretor-criativo', 'storyboard', 'prompt-visual', 'gerador-imagens', 'animador', 'locutor', 'trilha-sonora', 'editor-video', 'legendas', 'renderizador', 'publicador', 'programador', 'designer-ui', 'redator', 'revisor', 'seguranca-re'];
@@ -138,8 +138,8 @@ function embedMcpServer(paths) {
 }
 
 // Fixa o agente master como padrao do perfil e desabilita build/plan no motor. Os agentes
-// de etapa ficam mode all: aparecem no seletor do compositor para escolha manual e continuam
-// delegaveis pelo master via ferramenta subagent ou chats paralelos.
+// de etapa ficam mode subagent: nao aparecem no seletor do compositor (so master aparece) e
+// sao delegados pelo master via ferramenta subagent ou chats paralelos pela API local.
 function configureAgents(paths) {
   for (const name of ['opencode.json', 'opencode.jsonc']) {
     const file = path.join(paths.config, name);
@@ -154,23 +154,23 @@ function configureAgents(paths) {
       const current = data.agents[id];
       data.agents[id] = current && typeof current === 'object' && !Array.isArray(current) ? { ...current, disabled: true } : { disabled: true };
     }
-    // Seletor com escolhas: master primary (padrao), agentes de etapa do produto all e
-    // agentes proprios do operador com o mode que ele definiu (builds antigos forcavam
-    // subagent em tudo; isso nao acontece mais).
+    // Seletor com um unico item: master primary (padrao). Agentes de etapa do produto
+    // ficam subagent (delegaveis, fora do seletor); agentes proprios do operador mantem o
+    // mode que ele definiu.
     for (const [id, current] of Object.entries(data.agents)) {
       if (id === 'build' || id === 'plan') continue;
       const entry = current && typeof current === 'object' && !Array.isArray(current) ? { ...current } : {};
       if (id === 'master') entry.mode = 'primary';
-      else if (STAGE_AGENTS.includes(id)) entry.mode = 'all';
+      else if (STAGE_AGENTS.includes(id)) entry.mode = 'subagent';
       data.agents[id] = entry;
     }
     if (JSON.stringify(data) !== before) fs.writeFileSync(file, JSON.stringify(data, null, 2) + '\n');
   }
 }
 
-// Arquivos dos agentes de etapa do produto sobem para mode all na copia do perfil: eles
-// aparecem no seletor do compositor e seguem delegaveis. Agente proprio do operador e
-// master (primary, quando o frontmatter declara mode) nao sao reescritos aqui.
+// Arquivos dos agentes de etapa do produto descem para mode subagent na copia do perfil:
+// ficam fora do seletor do compositor e seguem delegaveis pelo master. Agente proprio do
+// operador nao e reescrito; master sobe para primary quando o frontmatter declara subagent.
 function normalizeAgentModes(paths) {
   const dir = path.join(paths.config, 'agents');
   if (!fs.existsSync(dir)) return;
@@ -183,7 +183,7 @@ function normalizeAgentModes(paths) {
     let text;
     try { text = fs.readFileSync(file, 'utf8'); } catch { continue; }
     const next = stage
-      ? text.replace(/^mode:\s*(?:subagent|primary|all)\s*$/m, 'mode: all')
+      ? text.replace(/^mode:\s*(?:subagent|primary|all)\s*$/m, 'mode: subagent')
       : text.replace(/^mode:\s*subagent\s*$/m, 'mode: primary');
     if (next !== text) fs.writeFileSync(file, next, 'utf8');
   }
@@ -228,14 +228,15 @@ function initialize(paths) {
   const defaults = path.join(paths.install, 'runtime', 'defaults');
   const agentsTarget = path.join(paths.config, 'AGENTS.md');
   const agentsDefault = path.join(defaults, 'AGENTS.md');
-  // Boots antigos migram uma vez para o boot v8: MCP unico archive-skills, seletor de
-  // persona visivel com master como padrao (agentes de etapa tambem delegaveis),
+  // Boots antigos migram uma vez para o boot v9: MCP unico archive-skills, seletor do
+  // compositor so com master (agentes de etapa mode subagent, delegados pelo master),
   // orquestracao em chats paralelos com revisao cruzada, skills obrigatorias para todos
-  // os agentes e configuracoes do Archive dentro das telas nativas do app. O bloco de
-  // jailbreak ativo e preservado.
+  // os agentes, configuracoes nas telas nativas (Preferencias/Aparencia) e painel Rede com
+  // Tor por proxy HTTP e VPN detectada (WARP/Mullvad/IVPN/Proton/Kaspersky).
+  // O bloco de jailbreak ativo e preservado.
   let agentsText = '';
   if (fs.existsSync(agentsTarget)) { try { agentsText = fs.readFileSync(agentsTarget, 'utf8'); } catch {} }
-  const oldBoot = !!agentsText && !agentsText.includes('ARCHIVE-BOOT:8');
+  const oldBoot = !!agentsText && !agentsText.includes('ARCHIVE-BOOT:9');
   if (!agentsText || oldBoot) {
     let next = fs.existsSync(agentsDefault) ? fs.readFileSync(agentsDefault, 'utf8') : '';
     if (oldBoot) {
