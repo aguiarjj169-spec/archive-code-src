@@ -1423,7 +1423,7 @@
       '<p class="gb-welcome-lead">Seu perfil está salvo. Boa sessão.</p>',
       '<div class="gb-welcome-update" data-gb-welcome-update data-state="idle">',
       '<img src="' + LOGO_SRC + '" alt="">',
-      '<span class="gb-welcome-update-copy"><span class="gb-welcome-update-title">Archive Code <span data-gb-welcome-version>v2.15.0</span></span><span class="gb-welcome-update-sub" data-gb-welcome-update-msg>Procurando atualizações…</span></span>',
+      '<span class="gb-welcome-update-copy"><span class="gb-welcome-update-title">Archive Code <span data-gb-welcome-version>v2.15.1</span></span><span class="gb-welcome-update-sub" data-gb-welcome-update-msg>Procurando atualizações…</span></span>',
       '<span class="gb-welcome-update-dot" aria-hidden="true"></span>',
       '</div>',
       '<div class="gb-welcome-summary" data-gb-welcome-summary></div>',
@@ -1718,22 +1718,15 @@
     halo.attach(canvas);
   }
 
-  // ------------------------------------------- sidebar Infinity (v2.15.0)
+  // ------------------------------------------- sidebar Infinity (v2.15.1)
   // A barra nativa e substituida por uma navegacao no estilo Infinity: marca, perfil,
-  // Programar (Area de trabalho, Projetos e historico), Explorar (Marketplace), rodape
-  // com Suporte e Configuracoes. Fechada, vira um rail de 68px com icones.
+  // Programar (Area de trabalho, Projetos e historico) e rodape com Configuracoes.
+  // Fechada, vira um rail de 68px com icones.
   const SB_ICONS = {
     home: '<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9.5 10 3l7 6.5V17h-4.5v-4.5h-5V17H3z"/></svg>',
     history: '<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><circle cx="9" cy="9" r="5.5"/><path d="m13.2 13.2 3.8 3.8"/></svg>',
-    marketplace: '<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 7.5 4.7 3.8h10.6l1.2 3.7M4.4 7.5v8.8h11.2V7.5M8 16.3v-4.4h4v4.4"/><path d="M3.5 7.5a2.2 2.2 0 0 0 4.4 0 2.1 2.1 0 0 0 4.2 0 2.2 2.2 0 0 0 4.4 0"/></svg>',
-    support: '<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><circle cx="10" cy="10" r="7"/><circle cx="10" cy="10" r="2.8"/><path d="m5.1 5.1 2.9 2.9m4 4 2.9 2.9m0-9.8-2.9 2.9m-4 4-2.9 2.9"/></svg>',
     settings: '<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><circle cx="10" cy="10" r="3"/><path d="M10 2.6v2.2M10 15.2v2.2M2.6 10h2.2M15.2 10h2.2M4.8 4.8l1.5 1.5M13.7 13.7l1.5 1.5M15.2 4.8l-1.5 1.5M6.3 13.7l-1.5 1.5"/></svg>',
   };
-  const SB_LINKS = {
-    marketplace: 'https://github.com/aguiarjj169-spec/archive-code',
-    support: 'https://github.com/aguiarjj169-spec/archive-code/issues',
-  };
-
   function clickNative(action) {
     const el = document.querySelector('#vertical-tabs-sidebar [data-action="' + action + '"]') || document.querySelector('[data-action="' + action + '"]');
     if (!el) return false;
@@ -1741,25 +1734,36 @@
     return true;
   }
 
+  function settingsRouteOpen() {
+    return location.pathname.replace(/\/+$/, '') === '/settings' || location.hash === '#settings';
+  }
+
   function openSettingsFromSidebar() {
-    if (clickNative('vertical-tabs-settings')) return;
-    // Sem o botao nativo no DOM, dispara o atalho nativo de Configuracoes (settings.open, mod+,).
-    const event = new KeyboardEvent('keydown', { key: ',', code: 'Comma', ctrlKey: true, bubbles: true, cancelable: true });
-    window.dispatchEvent(event);
+    if (settingsRouteOpen()) return;
+    // 1) Botao nativo de Configuracoes, quando o layout o renderiza na sidebar.
+    if (clickNative('vertical-tabs-settings') && settingsRouteOpen()) return;
+    // 2) Atalho nativo settings.open (mod+,). O keymap escuta na captura do documentElement;
+    //    evento disparado em window nao desce para o documento e por isso nao chegava la.
+    //    O comando so existe quando o botao nativo e montado, entao o passo 3 cobre o resto.
+    document.documentElement.dispatchEvent(new KeyboardEvent('keydown', {
+      key: ',', code: 'Comma', ctrlKey: true, bubbles: true, cancelable: true, composed: true,
+    }));
+    // 3) Rota direta /settings pelo history (origem oc://renderer); o router resolve no popstate.
+    setTimeout(() => {
+      if (settingsRouteOpen()) return;
+      try {
+        history.pushState(null, '', '/settings');
+        window.dispatchEvent(new PopStateEvent('popstate', { state: null }));
+      } catch (error) {
+        toast('Configurações indisponível neste build.');
+      }
+    }, 160);
   }
 
   function toggleSidebar() {
     const button = document.querySelector('button[aria-controls="vertical-tabs-sidebar"]') || document.querySelector('[data-slot="collapsed-sidebar-toggle"] button');
     if (button) { button.click(); return; }
     window.dispatchEvent(new KeyboardEvent('keydown', { key: 'b', code: 'KeyB', ctrlKey: true, shiftKey: true, bubbles: true, cancelable: true }));
-  }
-
-  function openSidebarLink(kind) {
-    const api = bridge();
-    const url = SB_LINKS[kind];
-    if (!url) return;
-    if (!api || typeof api.openExternal !== 'function') { toast('Abrir link indisponível neste build.'); return; }
-    api.openExternal({ url }).catch(error => toast((kind === 'support' ? 'Suporte' : 'Marketplace') + ': ' + (error?.message || String(error))));
   }
 
   function sidebarRow(kind, label, icon) {
@@ -1775,9 +1779,6 @@
       sidebarRow('home', 'Área de trabalho', SB_ICONS.home),
       sidebarRow('history', 'Projetos e histórico', SB_ICONS.history),
       '</div>',
-      '<div class="gb-v6-sb-group"><span class="gb-v6-sb-group-label">Explorar</span>',
-      sidebarRow('marketplace', 'Marketplace', SB_ICONS.marketplace),
-      '</div>',
     ].join('');
     return nav;
   }
@@ -1785,14 +1786,13 @@
   function buildSidebarFooter() {
     const foot = document.createElement('div');
     foot.className = 'gb-v6-sb-footer';
-    foot.innerHTML = sidebarRow('support', 'Suporte', SB_ICONS.support) + sidebarRow('settings', 'Configurações', SB_ICONS.settings);
+    foot.innerHTML = sidebarRow('settings', 'Configurações', SB_ICONS.settings);
     return foot;
   }
 
   function onSidebarAction(kind) {
     if (kind === 'home') { if (!clickNative('vertical-tabs-home')) toast('Área de trabalho indisponível neste build.'); return; }
     if (kind === 'history') { if (!clickNative('vertical-tabs-search')) toast('Projetos e histórico indisponível neste build.'); return; }
-    if (kind === 'marketplace' || kind === 'support') { openSidebarLink(kind); return; }
     if (kind === 'settings') openSettingsFromSidebar();
   }
 
@@ -1819,10 +1819,8 @@
       '<div class="gb-v6-sb-rail-nav">',
       '<button type="button" class="gb-v6-sb-rail-btn" data-gb-sb-rail="home" aria-label="Área de trabalho" title="Área de trabalho">' + SB_ICONS.home + '</button>',
       '<button type="button" class="gb-v6-sb-rail-btn" data-gb-sb-rail="history" aria-label="Projetos e histórico" title="Projetos e histórico">' + SB_ICONS.history + '</button>',
-      '<button type="button" class="gb-v6-sb-rail-btn" data-gb-sb-rail="marketplace" aria-label="Marketplace" title="Marketplace">' + SB_ICONS.marketplace + '</button>',
       '</div>',
       '<div class="gb-v6-sb-rail-foot">',
-      '<button type="button" class="gb-v6-sb-rail-btn" data-gb-sb-rail="support" aria-label="Suporte" title="Suporte">' + SB_ICONS.support + '</button>',
       '<button type="button" class="gb-v6-sb-rail-btn" data-gb-sb-rail="settings" aria-label="Configurações" title="Configurações">' + SB_ICONS.settings + '</button>',
       '</div>',
     ].join('');

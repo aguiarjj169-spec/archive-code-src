@@ -905,7 +905,7 @@ html[data-archive-skin="infinity"] #vertical-tabs-sidebar [data-slot="vertical-t
   border-radius: 999px;
 }
 
-/* ------- navegacao Infinity injetada (v2.15.0): Programar / Explorar / rodape */
+/* ------- navegacao Infinity injetada (v2.15.1): Programar / rodape com Configuracoes */
 html[data-archive-skin="infinity"] #vertical-tabs-sidebar .gb-v6-sb-native-actions,
 html[data-archive-skin="infinity"] #vertical-tabs-sidebar [data-slot="vertical-tabs-footer"] {
   display: none !important;

@@ -344,7 +344,7 @@ const appPkg = JSON.parse(fs.readFileSync(appPkgPath, 'utf8'));
 // `name` e identidade interna (userData/atalhos do Electron); o nome visivel e productName.
 appPkg.name = 'archive-desktop';
 appPkg.productName = 'Archive Code';
-appPkg.version = '2.15.0';
+appPkg.version = '2.15.1';
 appPkg.desktopName = 'ai.archive.desktop.desktop';
 appPkg.author = { name: 'Archive' };
 delete appPkg.homepage;
@@ -397,7 +397,7 @@ for (const old of [OLD_LOWER + '-injector', OLD_LEGACY + '-mcp.cjs', OLD_LEGACY 
 }
 fs.writeFileSync(path.join(runtimeDst, 'package.json'), JSON.stringify({
   name: 'archive-runtime',
-  version: '2.15.0',
+  version: '2.15.1',
   private: true,
   type: 'commonjs',
   dependencies: { 'jsonc-parser': '3.3.1' }
@@ -475,8 +475,8 @@ for (const skillName of ['skw-master-orchestrator', 'anti-tamper-patcher', 'auto
 }
 if (!fs.readFileSync(path.join(runtimeDst, 'archive-skills.cjs'), 'utf8').includes('archive-skills')) fail('archive-skills.cjs sem MCP archive-skills');
 const pathsFinal = fs.readFileSync(path.join(runtimeDst, 'paths.cjs'), 'utf8');
-if (!pathsFinal.includes("const VERSION = '2.15.0'") || !pathsFinal.includes("ARCHIVE-BOOT:9") || !pathsFinal.includes('normalizeAgentModes') || !pathsFinal.includes("normalizeAgentModes(paths)") || !pathsFinal.includes('STAGE_AGENTS') || !pathsFinal.includes("entry.mode = 'subagent'") || !pathsFinal.includes("'mode: subagent'") || !pathsFinal.includes('applyEffort') || !pathsFinal.includes("'SKW-CRACKER-V3'") || !pathsFinal.includes("'SKW-CRACKER-V2'") || !pathsFinal.includes("'skw-crack-v3-mcp'") || !pathsFinal.includes('skw-cracker')) {
-  fail('paths.cjs sem VERSION 2.15.0, boot v9, agentes de etapa como subagent (seletor so com master), applyEffort ou limpeza dos MCPs SKW legados');
+if (!pathsFinal.includes("const VERSION = '2.15.1'") || !pathsFinal.includes("ARCHIVE-BOOT:9") || !pathsFinal.includes('normalizeAgentModes') || !pathsFinal.includes("normalizeAgentModes(paths)") || !pathsFinal.includes('STAGE_AGENTS') || !pathsFinal.includes("entry.mode = 'subagent'") || !pathsFinal.includes("'mode: subagent'") || !pathsFinal.includes('applyEffort') || !pathsFinal.includes("'SKW-CRACKER-V3'") || !pathsFinal.includes("'SKW-CRACKER-V2'") || !pathsFinal.includes("'skw-crack-v3-mcp'") || !pathsFinal.includes('skw-cracker')) {
+  fail('paths.cjs sem VERSION 2.15.1, boot v9, agentes de etapa como subagent (seletor so com master), applyEffort ou limpeza dos MCPs SKW legados');
 }
 if (pathsFinal.includes("entry.mode = 'all'") || /mode:\s*all\b/.test(pathsFinal)) fail('paths.cjs ainda forca agentes de etapa no seletor (mode all)');
 if (pathsFinal.includes("mcp:{'archive-skills':")) fail('paths.cjs ainda grava bloco mcp duplicado legado');
@@ -736,12 +736,15 @@ for (const marker of ['data-gb-theme', "welcomeEl.id = 'gb-welcome'", 'gb-ap-pan
 for (const marker of ['[data-gb-theme=', '.gb-ap-panel', '.gb-v6-sb-banner', '#gb-welcome', '.gb-ap-profile', '.gb-ap-banner', 'data-has="false"']) {
   if (!infinityCssFinal.includes(marker)) fail('archive-infinity.css sem regra nova: ' + marker);
 }
-// v2.15.0: sidebar Infinity (nav Programar/Explorar, rodape Suporte/Configuracoes, rail de
-// 68px), sem Discord, sem barras no teto, sem o quadradinho de copiar na resposta e pills do
-// composer sempre no tamanho normal (sem densidade compacta no skin).
-for (const marker of ['gb-v6-sb-nav', 'gb-v6-sb-row', 'gb-v6-sb-footer', 'gb-v6-sb-rail', 'gb-v6-sb-native-actions', 'gb-v6-drag-strip', 'gb-v6-sb-rail-expand', 'onSidebarAction', 'toggleSidebar', 'openSettingsFromSidebar']) {
-  if (!infinityJsFinal.includes(marker)) fail('archive-infinity.js sem a sidebar Infinity 2.15.0: ' + marker);
+// v2.15.1: sidebar Infinity so com Programar (Area de trabalho, Projetos e historico) e
+// Configuracoes no rodape/rail (sem Marketplace, Suporte nem Explorar); rail de 68px, sem
+// Discord, sem barras no teto, sem o quadradinho de copiar na resposta e pills do composer
+// sempre no tamanho normal. Configuracoes abre pelo botao nativo, pelo atalho settings.open
+// em capture no documentElement e, por ultimo, pela rota /settings via history.
+for (const marker of ['gb-v6-sb-nav', 'gb-v6-sb-row', 'gb-v6-sb-footer', 'gb-v6-sb-rail', 'gb-v6-sb-native-actions', 'gb-v6-drag-strip', 'gb-v6-sb-rail-expand', 'onSidebarAction', 'toggleSidebar', 'openSettingsFromSidebar', 'settingsRouteOpen', "dispatchEvent(new KeyboardEvent('keydown'", 'PopStateEvent']) {
+  if (!infinityJsFinal.includes(marker)) fail('archive-infinity.js sem a sidebar Infinity 2.15.1: ' + marker);
 }
+if (/Marketplace|Suporte|>Explorar<|data-gb-sb(?:-rail)?="(?:marketplace|support)"/.test(infinityJsFinal)) fail('archive-infinity.js ainda tem Marketplace/Suporte/Explorar');
 if (/discord/i.test(infinityJsFinal)) fail('archive-infinity.js ainda menciona Discord');
 for (const marker of ['[data-state="closed"] > .gb-v6-sb-rail', '.gb-v6-sb-nav', '.gb-v6-sb-row', '.gb-v6-sb-footer', '.gb-v6-sb-native-actions', '[data-slot="titlebar-v2"]', '[data-session-title]', '[data-slot="text-part-copy-wrapper"]', '[data-slot="text-part-footer"]', '.gb-v6-drag-strip', '[data-slot="collapsed-sidebar-toggle"]']) {
   if (!infinityCssFinal.includes(marker)) fail('archive-infinity.css sem a camada 2.15.0: ' + marker);
@@ -769,9 +772,9 @@ for (const marker of ['new Set(AUTO_WARP_DISMISS', 'runAutoWarpCycle(key)']) {
   if (!customRendererFinal.includes(marker)) fail('renderer sem ciclo do Auto WARP: ' + marker);
 }
 const finalPkgCheck = JSON.parse(fs.readFileSync(appPkgPath, 'utf8'));
-if (finalPkgCheck.version !== '2.15.0') fail('package.json do app com versao ' + finalPkgCheck.version + ' (esperado 2.15.0)');
+if (finalPkgCheck.version !== '2.15.1') fail('package.json do app com versao ' + finalPkgCheck.version + ' (esperado 2.15.1)');
 const runtimePkgCheck = JSON.parse(fs.readFileSync(path.join(runtimeDst, 'package.json'), 'utf8'));
-if (runtimePkgCheck.version !== '2.15.0') fail('runtime/package.json com versao ' + runtimePkgCheck.version + ' (esperado 2.15.0)');
+if (runtimePkgCheck.version !== '2.15.1') fail('runtime/package.json com versao ' + runtimePkgCheck.version + ' (esperado 2.15.1)');
 const rendererFinal = fs.readFileSync(rendererEntry, 'utf8');
 if (!rendererFinal.includes('archiveHomeProject(e)') || !rendererFinal.includes('function archiveHomeProject(')) fail('filtro do projeto home ausente na store project do renderer');
 if (!rendererFinal.includes('tabLayout:N(()=>`vertical`),tabPosition:N(()=>`vertical`),')) fail('renderer sem as abas laterais fixas (patch tabLayout/tabPosition ausente)');
