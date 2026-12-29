@@ -1145,7 +1145,11 @@ html[data-archive-skin="infinity"] .gb-v6-drag-strip {
   position: fixed;
   inset-inline: 0;
   top: 0;
-  height: 8px;
+  /* 24px: a borda invisivel de redimensionar do Windows ocupa os 8px de cima em
+     janela restaurada e vence o hit-test; com 8px a faixa inteira caia na borda e a
+     janela nao arrastava fora de maximizada. 24px deixa 16px uteis de arraste e
+     termina exatamente antes do conteudo da sidebar (topo = 6px margem + 18px padding). */
+  height: 24px;
   z-index: 45;
   -webkit-app-region: drag;
   app-region: drag;
