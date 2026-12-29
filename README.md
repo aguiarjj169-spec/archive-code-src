@@ -1,6 +1,6 @@
 # Archive Code
 
-Archive Code é o OpenCode 2.5.2 (Electron + CLI) com marca própria e algumas coisas que o OpenCode não tem: troca de IP com Cloudflare WARP, rede Tor e comando próprio (auto-rotação no limite grátis pelo daemon AutoWARP), ditado por voz offline, computer-use com visão da tela, agentes automáticos com skills, jailbreaks e a barra clássica da UI 2.5.4 no compositor. O motor continua sendo o OpenCode (MIT, `LICENSE`); o resto é este repositório. Nada aqui é oficial do OpenCode nem da Cloudflare.
+Archive Code é o OpenCode 2.5.2 (Electron + CLI) com marca própria e algumas coisas que o OpenCode não tem: troca de IP com Cloudflare WARP, rede Tor e comando próprio (auto-rotação no limite grátis pelo daemon AutoWARP), ditado por voz offline, computer-use com visão da tela, agentes automáticos com skills, jailbreaks, gateway de API local compatível com OpenAI em Configurações > Provedores e a barra clássica da UI 2.5.4 no compositor. O motor continua sendo o OpenCode (MIT, `LICENSE`); o resto é este repositório. Nada aqui é oficial do OpenCode nem da Cloudflare.
 
 ## Instalar no Windows
 

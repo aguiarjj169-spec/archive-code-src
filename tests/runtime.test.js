@@ -980,6 +980,143 @@ async function warpTests() {
   return warpChecks;
 }
 
+async function gatewayTests() {
+  const out = {};
+  const gateway = require(path.join(runtime, 'gateway.cjs'));
+  const http = require('node:http');
+  out.configDefault = JSON.stringify(gateway.normalizeConfig(null)) === JSON.stringify({ enabled: false, port: 4199 });
+  out.configInvalid = gateway.normalizeConfig({ enabled: true, port: 80 }).port === 4199
+    && gateway.normalizeConfig({ enabled: 'yes', port: 5000 }).enabled === false
+    && gateway.normalizeConfig({ enabled: true, port: 65535 }).enabled === true;
+  const catalog = [
+    { id: 'deepseek-x', modelID: 'deepseek-x', providerID: 'opencode', type: 'chat', enabled: true, name: 'DeepSeek X', variants: [{ id: 'low' }, { id: 'high' }] },
+    { id: 'alpha', modelID: 'alpha', providerID: 'vendor', type: 'chat', variants: [] },
+    { id: 'off', modelID: 'off', providerID: 'opencode', type: 'chat', enabled: false },
+    { id: 'embed', modelID: 'embed', providerID: 'opencode', type: 'embedding' }
+  ];
+  const chats = gateway.chatModels(catalog);
+  out.chatModels = chats.length === 2 && chats[0].id === 'deepseek-x' && chats[1].id === 'alpha';
+  const resolved = gateway.resolveModel(chats, 'opencode/deepseek-x');
+  out.resolveDefaultVariant = resolved.ref.id === 'deepseek-x' && resolved.ref.providerID === 'opencode' && resolved.ref.variant === 'low' && resolved.id === 'opencode/deepseek-x';
+  const explicit = gateway.resolveModel(chats, 'opencode/deepseek-x:high');
+  out.resolveExplicitVariant = explicit.ref.variant === 'high' && explicit.variant === 'high';
+  const bare = gateway.resolveModel(chats, 'deepseek-x');
+  out.resolveBare = bare.id === 'opencode/deepseek-x' && bare.ref.variant === 'low';
+  let unknown = false;
+  try { gateway.resolveModel(chats, 'nope/model'); } catch (error) { unknown = error.status === 404 && error.code === 'model_not_found'; }
+  out.resolveUnknown = unknown;
+  let badVariant = false;
+  try { gateway.resolveModel(chats, 'opencode/deepseek-x:ultra'); } catch (error) { badVariant = error.status === 404 && error.code === 'model_not_found'; }
+  out.resolveBadVariant = badVariant;
+  out.buildPromptSingle = gateway.buildPrompt([{ role: 'user', content: 'oi' }]) === 'oi';
+  const multi = gateway.buildPrompt([{ role: 'system', content: 'seja breve' }, { role: 'user', content: 'oi' }, { role: 'assistant', content: 'olá' }, { role: 'user', content: 'tudo bem?' }]);
+  out.buildPromptMulti = multi === 'System: seja breve\n\nUser: oi\n\nAssistant: olá\n\nUser: tudo bem?\n\nAssistant:';
+  const parsed = gateway.parseMessages({ messages: [{ role: 'developer', content: 'x' }, { role: 'user', content: [{ type: 'text', text: 'a' }, { type: 'image_url', image_url: {} }, { type: 'text', text: 'b' }] }] });
+  out.parseMessages = parsed.length === 2 && parsed[0].role === 'system' && parsed[1].content === 'ab';
+  let emptyMessages = false;
+  try { gateway.parseMessages({ messages: [] }); } catch (error) { emptyMessages = error.status === 400 && error.code === 'invalid_messages'; }
+  out.parseMessagesEmpty = emptyMessages;
+  const freePort = () => new Promise((resolve, reject) => {
+    const probe = http.createServer();
+    probe.once('error', reject);
+    probe.listen(0, '127.0.0.1', () => { const p = probe.address().port; probe.close(() => resolve(p)); });
+  });
+  const port = await freePort();
+  const calls = [];
+  let mode = 'ok';
+  const fakeRequest = async (method, route, body) => {
+    calls.push({ method, route, body });
+    if (route === '/api/model') return { status: 200, data: { location: {}, data: catalog } };
+    if (route === '/api/experimental/generate/text') {
+      if (mode === 'rate') return { status: 502, data: { _tag: 'ProviderRequestError', providerID: 'opencode', reason: 'rate_limit', message: 'Free usage limit reached', status: 429 } };
+      if (mode === 'model') return { status: 404, data: { _tag: 'ModelNotFoundError', message: 'Model not found' } };
+      if (mode === 'offline') return { status: 0, data: { message: 'serviço fora' } };
+      return { status: 200, data: { data: { text: 'resposta: ' + body.prompt.slice(0, 24) } } };
+    }
+    return { status: 404, data: { message: 'sem rota' } };
+  };
+  let stored = null;
+  const gw = gateway.createGateway({ request: fakeRequest, loadConfig: () => ({ enabled: false, port }), storeConfig: value => { stored = value; } });
+  const base = 'http://127.0.0.1:' + port;
+  const call = async (method, route, body, headers) => {
+    const response = await fetch(base + route, { method, headers: { 'Content-Type': 'application/json', ...(headers || {}) }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
+    const text = await response.text();
+    let json = null;
+    try { json = JSON.parse(text); } catch {}
+    return { status: response.status, text, json, contentType: response.headers.get('content-type') || '' };
+  };
+  try {
+    await gw.configure({ enabled: true });
+    out.configureStart = stored && stored.enabled === true && stored.port === port && gw.status().running === true && gw.status().baseURL === 'http://127.0.0.1:' + port + '/v1' && gw.status().apiKey === 'archive-local';
+    const health = await call('GET', '/health');
+    out.health = health.status === 200 && health.json && health.json.ok === true;
+    const options = await fetch(base + '/v1/models', { method: 'OPTIONS' });
+    out.cors = options.status === 204 && options.headers.get('access-control-allow-origin') === '*';
+    const models = await call('GET', '/v1/models');
+    out.models = models.status === 200 && models.json && models.json.object === 'list' && models.json.data.length === 2
+      && models.json.data[0].id === 'opencode/deepseek-x' && models.json.data[0].owned_by === 'opencode' && models.json.data[0].object === 'model'
+      && models.json.data[1].id === 'vendor/alpha';
+    const chat = await call('POST', '/v1/chat/completions', { model: 'opencode/deepseek-x', messages: [{ role: 'user', content: 'diga oi' }] });
+    const lastGenerate = calls.filter(item => item.route === '/api/experimental/generate/text').pop();
+    out.chat = chat.status === 200 && chat.json && chat.json.object === 'chat.completion' && chat.json.model === 'opencode/deepseek-x'
+      && chat.json.choices[0].message.role === 'assistant' && chat.json.choices[0].message.content === 'resposta: diga oi' && chat.json.choices[0].finish_reason === 'stop'
+      && chat.json.id.startsWith('chatcmpl-') && lastGenerate && lastGenerate.body.prompt === 'diga oi'
+      && lastGenerate.body.model.id === 'deepseek-x' && lastGenerate.body.model.providerID === 'opencode' && lastGenerate.body.model.variant === 'low';
+    const chatMulti = await call('POST', '/v1/chat/completions', { model: 'opencode/deepseek-x:high', messages: [{ role: 'system', content: 'seja breve' }, { role: 'user', content: 'oi' }] });
+    const multiGenerate = calls.filter(item => item.route === '/api/experimental/generate/text').pop();
+    out.chatMulti = chatMulti.status === 200 && multiGenerate.body.prompt === 'System: seja breve\n\nUser: oi\n\nAssistant:' && multiGenerate.body.model.variant === 'high';
+    const streamed = await call('POST', '/v1/chat/completions', { model: 'opencode/deepseek-x', stream: true, messages: [{ role: 'user', content: 'diga oi' }] });
+    out.chatStream = streamed.status === 200 && streamed.contentType.startsWith('text/event-stream')
+      && streamed.text.includes('"object":"chat.completion.chunk"') && streamed.text.includes('"content":"resposta: diga oi"')
+      && streamed.text.includes('"finish_reason":"stop"') && streamed.text.includes('data: [DONE]');
+    const legacy = await call('POST', '/v1/completions', { model: 'alpha', prompt: 'abc' });
+    out.completion = legacy.status === 200 && legacy.json && legacy.json.object === 'text_completion' && legacy.json.model === 'vendor/alpha'
+      && legacy.json.choices[0].text === 'resposta: abc' && legacy.json.choices[0].finish_reason === 'stop';
+    const missing = await call('POST', '/v1/chat/completions', { model: 'nope/model', messages: [{ role: 'user', content: 'oi' }] });
+    out.unknownModel = missing.status === 404 && missing.json && missing.json.error.code === 'model_not_found' && missing.json.error.type === 'invalid_request_error';
+    const noMessages = await call('POST', '/v1/chat/completions', { model: 'opencode/deepseek-x', messages: [] });
+    out.invalidMessages = noMessages.status === 400 && noMessages.json.error.code === 'invalid_messages';
+    const rawBad = await fetch(base + '/v1/chat/completions', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{' });
+    const rawBadJson = await rawBad.json();
+    out.invalidJson = rawBad.status === 400 && rawBadJson.error.code === 'invalid_json';
+    const wrongMethod = await call('GET', '/v1/chat/completions');
+    out.method = wrongMethod.status === 405 && wrongMethod.json.error.code === 'method_not_allowed';
+    const notFound = await call('GET', '/v1/nada');
+    out.notFound = notFound.status === 404 && notFound.json.error.code === 'not_found';
+    mode = 'rate';
+    const limited = await call('POST', '/v1/chat/completions', { model: 'opencode/deepseek-x', messages: [{ role: 'user', content: 'oi' }] });
+    out.rateLimit = limited.status === 429 && limited.json.error.code === 'rate_limit_exceeded' && limited.json.error.type === 'rate_limit_error' && /Free usage limit/.test(limited.json.error.message);
+    mode = 'model';
+    const gone = await call('POST', '/v1/chat/completions', { model: 'opencode/deepseek-x', messages: [{ role: 'user', content: 'oi' }] });
+    out.providerModelGone = gone.status === 404 && gone.json.error.code === 'model_not_found';
+    mode = 'offline';
+    const offline = await call('POST', '/v1/chat/completions', { model: 'opencode/deepseek-x', messages: [{ role: 'user', content: 'oi' }] });
+    out.offline = offline.status === 503 && offline.json.error.code === 'service_unavailable';
+    mode = 'ok';
+    let badPort = false;
+    try { await gw.configure({ port: 80 }); } catch (error) { badPort = error.status === 400 && error.code === 'invalid_port'; }
+    out.invalidPort = badPort && gw.status().port === port;
+    const disabled = await gw.configure({ enabled: false });
+    out.configureStop = disabled.running === false && stored.enabled === false && disabled.enabled === false;
+    let refused = false;
+    try { await fetch(base + '/health'); } catch { refused = true; }
+    out.stopped = refused;
+  } finally {
+    try { await gw.stop(); } catch {}
+  }
+  const busy = http.createServer((req, res) => { res.writeHead(200); res.end('busy'); });
+  const busyPort = await new Promise((resolve, reject) => { busy.once('error', reject); busy.listen(0, '127.0.0.1', () => resolve(busy.address().port)); });
+  try {
+    const gw2 = gateway.createGateway({ request: fakeRequest, loadConfig: () => ({ enabled: false, port: busyPort }), storeConfig: () => {} });
+    const status = await gw2.configure({ enabled: true });
+    out.portInUse = status.running === false && /já está em uso/.test(status.listenError) && status.enabled === true;
+    await gw2.configure({ enabled: false });
+  } finally {
+    await new Promise(resolve => busy.close(() => resolve()));
+  }
+  return out;
+}
+
 (async () => {
   try { checks.torRotate = await torRotatePromise; } catch { checks.torRotate = false; }
   let warpChecks = {};
@@ -988,7 +1125,13 @@ async function warpTests() {
   catch (error) { warpError = String(error?.stack || error); }
   for (const [name, value] of Object.entries(warpChecks)) checks['warp.' + name] = !!value;
   if (warpError) checks.warpRuntime = false;
-  console.log(JSON.stringify({ tmp, checks, warpError, speechSample: speechResult.text ? String(speechResult.text).slice(0, 120) : null, speechMs: speechResult.ms || null, routerSample: routerText.split(/\r?\n/).slice(0, 4), crackRouterSample: crackRouterText.split(/\r?\n/).slice(0, 4), mcpStderr: (mcpRun.stderr || '').trim().slice(0, 200), skwStderr: (skwRun.stderr || '').trim().slice(0, 300), speechStderr: (speechRun.stderr || '').trim().slice(0, 200) }, null, 2));
+  let gatewayChecks = {};
+  let gatewayError = null;
+  try { gatewayChecks = await gatewayTests(); }
+  catch (error) { gatewayError = String(error?.stack || error); }
+  for (const [name, value] of Object.entries(gatewayChecks)) checks['gateway.' + name] = !!value;
+  if (gatewayError) checks.gatewayRuntime = false;
+  console.log(JSON.stringify({ tmp, checks, warpError, gatewayError, speechSample: speechResult.text ? String(speechResult.text).slice(0, 120) : null, speechMs: speechResult.ms || null, routerSample: routerText.split(/\r?\n/).slice(0, 4), crackRouterSample: crackRouterText.split(/\r?\n/).slice(0, 4), mcpStderr: (mcpRun.stderr || '').trim().slice(0, 200), skwStderr: (skwRun.stderr || '').trim().slice(0, 300), speechStderr: (speechRun.stderr || '').trim().slice(0, 200) }, null, 2));
   let failed = 0;
   for (const [name, value] of Object.entries(checks)) {
     if (value === false || value === 0) { console.error('FALHOU: ' + name); failed++; }

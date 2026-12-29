@@ -9,6 +9,7 @@ const require=createRequire(import.meta.url);
 const root=globalThis.archivePaths.install;
 const network=require(path.join(root,'runtime','network.cjs'));
 const providers=require(path.join(root,'runtime','providers.cjs'));
+const gatewayLib=require(path.join(root,'runtime','gateway.cjs'));
 const createSettings=require(path.join(root,'runtime','agents-settings.cjs'));
 const { createLibrary }=require(path.join(root,'runtime','jailbreaks.cjs'));
 const projectLib=require(path.join(root,'runtime','project.cjs'));
@@ -225,6 +226,66 @@ async function api(route, method='GET', body, timeout=12000) {
     throw new Error('O serviço retornou HTTP '+response.status+(detail ? ' — '+detail.slice(0,200) : '')+'.');
   }
   return response.status === 204 ? null : response.json();
+}
+
+// Gateway de API local: chama o servico local sem lancar excecao; o gateway mapeia status/_tag.
+async function serviceRequest(method, route, body, timeout=15000) {
+  let cfg;
+  try {
+    cfg = JSON.parse(fs.readFileSync(paths.service, 'utf8'));
+  } catch {
+    return { status: 0, data: { message: 'O serviço local do Archive Code ainda não iniciou. Aguarde alguns segundos e tente novamente.' } };
+  }
+  if (!cfg || typeof cfg.password !== 'string' || !cfg.password) {
+    return { status: 0, data: { message: 'O serviço local do Archive Code não retornou credenciais válidas.' } };
+  }
+  const auth = Buffer.from('opencode:'+cfg.password).toString('base64');
+  let response;
+  try {
+    response = await fetch(serviceEndpoint(cfg)+route, {
+      method, signal:AbortSignal.timeout(timeout),
+      headers:{Authorization:'Basic '+auth, 'Content-Type':'application/json'},
+      ...(body === undefined ? {} : {body:JSON.stringify(body)})
+    });
+  } catch (error) {
+    if (error?.name === 'TimeoutError') return { status: 0, data: { message: 'O serviço local do Archive Code demorou demais para responder.' } };
+    return { status: 0, data: { message: 'O serviço local do Archive Code não respondeu. Verifique se ele está em execução.' } };
+  }
+  let data;
+  try { data = await response.json(); }
+  catch { data = { message: 'Resposta inválida do serviço local (HTTP '+response.status+').' }; }
+  return { status: response.status, data: data && typeof data === 'object' ? data : {} };
+}
+
+const gatewayFile = path.join(profile, 'archive-gateway.json');
+function readGatewayFile() {
+  try { return JSON.parse(fs.readFileSync(gatewayFile, 'utf8')); }
+  catch { return {}; }
+}
+function writeGatewayFile(value) {
+  fs.mkdirSync(path.dirname(gatewayFile), { recursive: true });
+  const tmp = gatewayFile + '.tmp';
+  fs.writeFileSync(tmp, JSON.stringify(value, null, 2));
+  fs.renameSync(tmp, gatewayFile);
+}
+const localGateway = gatewayLib.createGateway({
+  request: serviceRequest,
+  loadConfig: readGatewayFile,
+  storeConfig: writeGatewayFile,
+  log: message => console.log(message)
+});
+async function gatewayReport() {
+  const base = localGateway.status();
+  let models = [];
+  let modelsError = '';
+  try {
+    models = (await localGateway.listModels()).map(item => ({
+      id: String(item.providerID || '')+'/'+String(item.modelID || item.id),
+      name: String(item.name || item.modelID || item.id)
+    }));
+  } catch (error) { modelsError = error.message; }
+  const error = base.listenError || base.lastError || modelsError || '';
+  return { status: { ...base, error }, models };
 }
 
 let syncedProject = '';
@@ -1126,6 +1187,24 @@ ipcMain.handle('archive:save-provider', async (event, value) => {
   catch { return {...saved, reloadPending:true}; }
 });
 
+ipcMain.handle('archive:gateway-get', async event => {
+  check(event);
+  return gatewayReport();
+});
+
+ipcMain.handle('archive:gateway-set', async (event, value) => {
+  check(event);
+  try {
+    await localGateway.configure(value && typeof value === 'object' ? value : {});
+  } catch (error) {
+    const report = await gatewayReport();
+    return { ...report, ok: false, error: error.message };
+  }
+  const report = await gatewayReport();
+  const error = report.status.error || '';
+  return error ? { ...report, ok: false, error } : { ...report, ok: true };
+});
+
 ipcMain.handle('archive:improve', async (event, text) => {
   check(event);
   if (typeof text !== 'string' || !text.trim() || text.length > 20000) throw new Error('Digite um prompt de até 20 mil caracteres.');
@@ -1276,3 +1355,8 @@ setInterval(sweepLegacyService, 10000).unref?.();
 try { currentProject(); } catch (error) { console.error('[Archive] Projeto ativo indisponível no boot:', error.message); }
 // Auto-rotação: sobe o daemon AutoWARP junto do app (padrão ligada no perfil).
 if (readAutoWarp().enabled) ensureAutoWarpDaemon().catch(() => {});
+// Gateway de API local: sobe na porta configurada quando o operador deixou ligado.
+if (localGateway.status().enabled) {
+  localGateway.start().catch(error => console.error('[Archive] Gateway de API local não iniciou:', error.message));
+}
+app.on('before-quit', () => { localGateway.stop().catch(() => {}); });

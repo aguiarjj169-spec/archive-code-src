@@ -1953,88 +1953,18 @@
     syncBanner();
   }
 
-  // Sidebar de Configuracoes no formato Infinity: grupos (Aplicativo / Conexoes e projetos /
-  // Sistema / Outros) e subtitulo por item. O painel nativo e React: reagrupa quando o
-  // conteudo do nav muda de dono (dataset.gbGrouped some junto com o no recriado).
+  // Sidebar de Configuracoes no formato Infinity: rail arredondado e itens de uma
+  // linha so. Os grupos (Aplicativo / Conexoes e projetos / Sistema) sao os que o
+  // proprio app renderiza em .settings-nav-group; os rotulos entram por CSS
+  // (::before por data-value) para nao mover nos que o Solid reconcilia.
   function syncSettingsSidebar() {
-    const GROUPS = [
-      { label: 'APLICATIVO', match: ['Preferencias', 'Aparencia e desempenho', 'Notificacoes', 'Atalhos'] },
-      { label: 'CONEXOES E PROJETOS', match: ['Provedores', 'Modelos', 'Extensoes', 'Projetos', 'Espacos de trabalho', 'Pairing', 'Servidor', 'Browser'] },
-      { label: 'SISTEMA', match: ['Atualizacoes', 'Sobre'] },
-    ];
-    const SUBS = {
-      'Preferencias': 'Idioma',
-      'Aparencia e desempenho': 'Tema, fontes e animacoes',
-      'Notificacoes': 'Alertas e sons',
-      'Atalhos': 'Teclas de atalho',
-      'Provedores': 'APIs e conexoes',
-      'Modelos': 'Modelos disponiveis',
-      'Extensoes': 'MCPs, skills e plug-ins',
-      'Projetos': 'Pastas e repositorios',
-      'Espacos de trabalho': 'Workspaces',
-      'Pairing': 'Conectar dispositivos',
-      'Servidor': 'Conexao local',
-      'Browser': 'Navegacao integrada',
-      'Atualizacoes': 'Versao e updates',
-      'Sobre': 'Informacoes do app',
-    };
-    const norm = (s) => (s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, ' ').trim().toLowerCase();
     for (const nav of document.querySelectorAll('.settings-screen .settings-sidebar .settings-nav')) {
-      const items = Array.from(nav.querySelectorAll('[data-slot="tabs-v2-trigger-wrapper"]'));
-      if (!items.length) continue;
-      for (const item of items) {
-        const labelEl = item.querySelector('[data-slot="tabs-v2-trigger"]') || item;
-        const raw = (labelEl.textContent || '').replace(/\s+/g, ' ').trim();
-        const key = norm(raw);
-        let sub = item.querySelector('.gb-settings-item-sub');
-        const subText = SUBS[raw] || SUBS[Object.keys(SUBS).find(k => norm(k) === key)] || '';
-        if (subText) {
-          if (!sub) {
-            sub = document.createElement('span');
-            sub.className = 'gb-settings-item-sub';
-            labelEl.appendChild(sub);
-          }
-          if (sub.textContent !== subText) sub.textContent = subText;
-        }
-      }
-      const groupsHost = nav.querySelector('.settings-nav-groups') || nav;
-      if (groupsHost.dataset.gbGrouped === '1') continue;
-      const all = Array.from(groupsHost.querySelectorAll('[data-slot="tabs-v2-trigger-wrapper"]'));
-      if (!all.length) continue;
-      const used = new Set();
-      const frag = document.createDocumentFragment();
-      for (const g of GROUPS) {
-        const matchers = g.match.map(norm);
-        const matched = all.filter(el => {
-          const t = norm((el.textContent || '').trim());
-          return matchers.some(m => t === m || t.startsWith(m));
-        });
-        if (!matched.length) continue;
-        const wrap = document.createElement('div');
-        wrap.className = 'settings-nav-group';
-        const lab = document.createElement('div');
-        lab.className = 'gb-settings-group-label';
-        lab.textContent = g.label;
-        wrap.appendChild(lab);
-        matched.forEach(el => { used.add(el); wrap.appendChild(el); });
-        frag.appendChild(wrap);
-      }
-      const rest = all.filter(el => !used.has(el));
-      if (rest.length) {
-        const wrap = document.createElement('div');
-        wrap.className = 'settings-nav-group';
-        const lab = document.createElement('div');
-        lab.className = 'gb-settings-group-label';
-        lab.textContent = 'OUTROS';
-        wrap.appendChild(lab);
-        rest.forEach(el => wrap.appendChild(el));
-        frag.appendChild(wrap);
-      }
-      if (frag.childNodes.length) {
-        groupsHost.innerHTML = '';
-        groupsHost.appendChild(frag);
-        groupsHost.dataset.gbGrouped = '1';
-      }
+      nav.classList.add('gb-mac-sidebar-rail');
+      const back = nav.querySelector(':scope > .settings-back');
+      if (back) back.classList.add('gb-mac-back-btn');
+      for (const sub of nav.querySelectorAll('.gb-settings-item-sub')) sub.remove();
+      const groupsHost = nav.querySelector('.settings-nav-groups');
+      if (groupsHost) groupsHost.classList.add('gb-mac-nav-scroll');
     }
   }
 

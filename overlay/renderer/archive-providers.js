@@ -53,14 +53,206 @@
     dialog.showModal();
     field('providerName').focus();
   }
+  function fallbackCopy(text) {
+    try {
+      const area = document.createElement('textarea');
+      area.value = text;
+      area.setAttribute('readonly', '');
+      area.style.position = 'fixed';
+      area.style.opacity = '0';
+      document.body.appendChild(area);
+      area.select();
+      const ok = document.execCommand('copy');
+      area.remove();
+      return ok;
+    } catch { return false; }
+  }
+  function copyText(text) {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      return navigator.clipboard.writeText(text).then(() => true, () => fallbackCopy(text));
+    }
+    return Promise.resolve(fallbackCopy(text));
+  }
+  function flash(button, label, ms, restore) {
+    const previous = restore !== undefined ? restore : button.textContent;
+    const token = String(Date.now()) + Math.random();
+    button.dataset.flash = token;
+    button.textContent = label;
+    setTimeout(() => {
+      if (button.isConnected && button.dataset.flash === token) {
+        button.textContent = previous;
+        delete button.dataset.flash;
+      }
+    }, ms);
+  }
+  function createGatewaySection() {
+    const section = document.createElement('section');
+    section.className = 'settings-section archive-gateway-section';
+    section.innerHTML = [
+      '<h3 class="settings-section-title">Gateway de API local</h3>',
+      '<p class="archive-gw-desc">Exponha todos os modelos de texto ativos do Archive Code em uma única Base URL compatível com OpenAI (<code>/v1/chat/completions</code> e <code>/v1/models</code>) enquanto o app estiver aberto. Qualquer API key é aceita.</p>',
+      '<div class="archive-gw-panel">',
+      '<div class="archive-gw-row">',
+      '<div class="archive-gw-main"><span class="archive-gw-name">Ativar gateway</span><span class="archive-gw-status" data-state="stopped">Parado</span></div>',
+      '<label class="archive-gw-toggle"><input type="checkbox" class="archive-gw-switch" aria-label="Ativar gateway de API local"><span class="archive-gw-track" aria-hidden="true"></span></label>',
+      '</div>',
+      '<div class="archive-gw-row">',
+      '<div class="archive-gw-main"><span class="archive-gw-name">Modelos expostos</span><span class="archive-gw-hint">Clique para ver ou copiar os IDs</span></div>',
+      '<button type="button" class="archive-gw-count" aria-expanded="false">0 modelos</button>',
+      '</div>',
+      '<div class="archive-gw-models" hidden></div>',
+      '<div class="archive-gw-details" hidden>',
+      '<div class="archive-gw-row">',
+      '<div class="archive-gw-main"><span class="archive-gw-name">Base URL</span><code class="archive-gw-value" data-gw="base">http://127.0.0.1:4199/v1</code></div>',
+      '<button type="button" class="archive-gw-copy" data-copy="base">Copiar</button>',
+      '</div>',
+      '<div class="archive-gw-row">',
+      '<div class="archive-gw-main"><span class="archive-gw-name">API Key</span><code class="archive-gw-value" data-gw="key">archive-local</code></div>',
+      '<button type="button" class="archive-gw-copy" data-copy="key">Copiar</button>',
+      '</div>',
+      '<div class="archive-gw-row">',
+      '<div class="archive-gw-main"><span class="archive-gw-name">Porta</span><span class="archive-gw-hint">1024–65535 em 127.0.0.1</span></div>',
+      '<div class="archive-gw-port-wrap"><input type="number" class="archive-gw-port" min="1024" max="65535" step="1" aria-label="Porta do gateway"><button type="button" class="archive-gw-apply">Aplicar</button></div>',
+      '</div>',
+      '</div>',
+      '<p class="archive-gw-error" role="status" aria-live="polite" hidden></p>',
+      '</div>'
+    ].join('');
+    const find = selector => section.querySelector(selector);
+    const statusEl = find('.archive-gw-status');
+    const toggle = find('.archive-gw-switch');
+    const count = find('.archive-gw-count');
+    const modelsEl = find('.archive-gw-models');
+    const details = find('.archive-gw-details');
+    const baseEl = find('.archive-gw-value[data-gw="base"]');
+    const keyEl = find('.archive-gw-value[data-gw="key"]');
+    const portInput = find('.archive-gw-port');
+    const applyBtn = find('.archive-gw-apply');
+    const errorEl = find('.archive-gw-error');
+    let state = { status: { enabled: false, running: false, port: 4199, baseURL: 'http://127.0.0.1:4199/v1', apiKey: 'archive-local' }, models: [] };
+    let busy = false;
+    let openModels = false;
+    let localError = '';
+
+    function renderModels(models) {
+      modelsEl.textContent = '';
+      if (!models.length) {
+        const empty = document.createElement('span');
+        empty.className = 'archive-gw-empty';
+        empty.textContent = 'Nenhum modelo de texto ativo.';
+        modelsEl.appendChild(empty);
+        return;
+      }
+      for (const item of models) {
+        const chip = document.createElement('button');
+        chip.type = 'button';
+        chip.className = 'archive-gw-chip';
+        chip.textContent = item.id;
+        chip.title = 'Clique para copiar: ' + item.id;
+        chip.addEventListener('click', async () => {
+          const ok = await copyText(item.id);
+          flash(chip, ok ? 'Copiado ✓' : 'Falha ao copiar', 1300, item.id);
+        });
+        modelsEl.appendChild(chip);
+      }
+    }
+    function render() {
+      const status = state.status || {};
+      const running = !!status.running;
+      statusEl.dataset.state = running ? 'running' : 'stopped';
+      statusEl.textContent = running ? 'Online' : 'Parado';
+      toggle.checked = !!status.enabled;
+      baseEl.textContent = status.baseURL || ('http://127.0.0.1:' + (status.port || 4199) + '/v1');
+      keyEl.textContent = status.apiKey || 'archive-local';
+      if (document.activeElement !== portInput) portInput.value = String(status.port || 4199);
+      details.hidden = !status.enabled;
+      const models = Array.isArray(state.models) ? state.models : [];
+      count.textContent = models.length + (models.length === 1 ? ' modelo exposto' : ' modelos expostos');
+      const message = localError || status.error || '';
+      errorEl.textContent = message;
+      errorEl.hidden = !message;
+      if (openModels) renderModels(models);
+    }
+    async function send(patch) {
+      if (busy) return;
+      busy = true;
+      toggle.disabled = true;
+      applyBtn.disabled = true;
+      try {
+        const report = await api.gatewaySet(patch);
+        if (section.isConnected) {
+          state = { status: (report && report.status) || {}, models: (report && report.models) || [] };
+          if (!report || !report.ok) localError = (report && report.error) || 'Não foi possível aplicar a configuração.';
+          render();
+        }
+      } catch (error) {
+        if (section.isConnected) { localError = error.message || 'Falha ao falar com o app.'; render(); }
+      } finally {
+        busy = false;
+        if (section.isConnected) { toggle.disabled = false; applyBtn.disabled = false; }
+      }
+    }
+    async function refresh() {
+      try {
+        const report = await api.gatewayGet();
+        if (!section.isConnected) return;
+        state = { status: (report && report.status) || {}, models: (report && report.models) || [] };
+        render();
+      } catch (error) {
+        if (section.isConnected) { localError = error.message || 'Não foi possível consultar o gateway.'; render(); }
+      }
+    }
+    toggle.addEventListener('change', () => {
+      localError = '';
+      send({ enabled: toggle.checked });
+    });
+    applyBtn.addEventListener('click', () => {
+      const port = Number(portInput.value);
+      if (!Number.isInteger(port) || port < 1024 || port > 65535) {
+        localError = 'Porta inválida: use um número inteiro entre 1024 e 65535.';
+        render();
+        return;
+      }
+      localError = '';
+      send({ port });
+    });
+    portInput.addEventListener('keydown', event => {
+      if (event.key === 'Enter') { event.preventDefault(); applyBtn.click(); }
+    });
+    for (const button of section.querySelectorAll('.archive-gw-copy')) {
+      button.addEventListener('click', async () => {
+        const value = button.dataset.copy === 'key'
+          ? (state.status.apiKey || 'archive-local')
+          : (state.status.baseURL || baseEl.textContent);
+        const ok = await copyText(value);
+        flash(button, ok ? 'Copiado' : 'Falha', 1300, 'Copiar');
+      });
+    }
+    count.addEventListener('click', () => {
+      openModels = !openModels;
+      count.setAttribute('aria-expanded', openModels ? 'true' : 'false');
+      modelsEl.hidden = !openModels;
+      if (openModels) renderModels(Array.isArray(state.models) ? state.models : []);
+    });
+    render();
+    return { section, refresh };
+  }
   function mount() {
     for (const panel of document.querySelectorAll('.settings-providers')) {
-      if (panel.querySelector('.archive-provider-card')) continue;
-      const card = document.createElement('section');
-      card.className = 'settings-section archive-provider-card';
-      card.innerHTML = '<h3 class="settings-section-title">Provedor customizado</h3><p>Conecte uma API compatível com OpenAI usando sua Base URL e API key.</p><button type="button" class="archive-add-provider">Adicionar provedor customizado</button>';
-      card.querySelector('button').onclick = openProvider;
-      panel.prepend(card);
+      if (!panel.querySelector('.archive-provider-card')) {
+        const card = document.createElement('section');
+        card.className = 'settings-section archive-provider-card';
+        card.innerHTML = '<h3 class="settings-section-title">Provedor customizado</h3><p>Conecte uma API compatível com OpenAI usando sua Base URL e API key.</p><button type="button" class="archive-add-provider">Adicionar provedor customizado</button>';
+        card.querySelector('button').onclick = openProvider;
+        panel.prepend(card);
+      }
+      if (!panel.querySelector('.archive-gateway-section')) {
+        const gateway = createGatewaySection();
+        const card = panel.querySelector('.archive-provider-card');
+        if (card) card.insertAdjacentElement('afterend', gateway.section);
+        else panel.prepend(gateway.section);
+        gateway.refresh();
+      }
     }
   }
   let scheduled = false;

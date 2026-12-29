@@ -718,6 +718,21 @@ for (const marker of ['Adicionar provedor customizado', 'archive-provider-dialog
 for (const marker of ['archive-free-open', 'archive-free-signup', 'Criar chave', 'api.freeApis']) {
   if (providersRendererFinal.includes(marker)) fail('archive-providers.js ainda com catalogo/signup de APIs: ' + marker);
 }
+// Gateway de API local (Configuracoes > Provedores): runtime/gateway.cjs + IPC + UI.
+if (!fs.existsSync(path.join(runtimeDst, 'gateway.cjs'))) fail('runtime/gateway.cjs ausente (gateway de API local)');
+const gatewayFinal = fs.readFileSync(path.join(runtimeDst, 'gateway.cjs'), 'utf8');
+for (const marker of ['/v1/chat/completions', '/v1/models', '/api/experimental/generate/text', '127.0.0.1', 'archive-local', 'createGateway']) {
+  if (!gatewayFinal.includes(marker)) fail('gateway.cjs sem o gateway OpenAI-compativel: ' + marker);
+}
+for (const marker of ["ipcMain.handle('archive:gateway-get'", "ipcMain.handle('archive:gateway-set'", 'archive-gateway.json', "'gateway.cjs'", 'serviceRequest', 'localGateway.stop()']) {
+  if (!customMainFinal.includes(marker)) fail('main sem o gateway de API local: ' + marker);
+}
+for (const marker of ['gatewayGet:', 'gatewaySet:']) {
+  if (!customPreloadFinal.includes(marker)) fail('preload sem a ponte do gateway: ' + marker);
+}
+for (const marker of ['archive-gateway-section', 'api.gatewayGet()', 'api.gatewaySet(', 'Gateway de API local']) {
+  if (!providersRendererFinal.includes(marker)) fail('archive-providers.js sem a secao do gateway: ' + marker);
+}
 // Auto-update 2.13.0: consulta o ultimo release no GitHub, baixa com progresso, confere
 // SHA-256 e instala por cima via /wait-pid.
 const updFinal = fs.readFileSync(path.join(outDir, 'main', 'archive-updates.js'), 'utf8');
