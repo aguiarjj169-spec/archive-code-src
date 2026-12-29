@@ -922,11 +922,15 @@
   }, true);
 
   // ---------------------------------------------------------------- Auto WARP
-  // Ao aparecer a mensagem de limite grátis no chat (linhas Error/Notice recentes da timeline,
-  // depuis da última mensagem do usuário) com o toggle ligado: fecha o aviso de upsell, troca
-  // o IP do Cloudflare WARP e envia a continuação pelo compositor. Qualquer etapa que ainda não
-  // esteja pronta só reagenda a tentativa: o ciclo insiste até a mensagem sair, ou até o toggle
-  // ser desligado. O estado do toggle fica gravado no perfil (main).
+  // Motor padrão: daemon AutoWARP do main (runtime/autowarp.mjs, upstream ckfranckk/autowarp).
+  // Ele vigia o serviço local, detecta o limite grátis pela API, troca o IP pelo Cloudflare WARP
+  // e reenvia a continuação na mesma sessão. Quando o main responde daemon: true, o detector
+  // abaixo não roda para não duplicar troca de IP nem continuação.
+  // Reserva (daemon fora do ar): ao aparecer a mensagem de limite grátis no chat (linhas
+  // Error/Notice recentes da timeline, desde da última mensagem do usuário) com o toggle ligado:
+  // fecha o aviso de upsell, troca o IP do Cloudflare WARP e envia a continuação pelo compositor.
+  // Qualquer etapa que ainda não esteja pronta só reagenda a tentativa: o ciclo insiste até a
+  // mensagem sair, ou até o toggle ser desligado. O estado do toggle fica gravado no perfil (main).
   const AUTO_WARP_MESSAGE = 'Continue de onde você parou. Retome exatamente a tarefa anterior do ponto em que foi interrompida e siga até concluir.';
   // Além dos textos antigos de limite grátis, cobre a resposta real do gateway
   // ("Free usage limit reached. Free models work in OpenCode...") e o erro de compactação que
@@ -936,6 +940,7 @@
   const AUTO_WARP_RETRY_MS = 2500;
   const autoWarpHandled = new Set();
   let autoWarpEnabled = false;
+  let autoWarpDaemon = false;
   let autoWarpBusy = false;
   let autoWarpCheckTimer = 0;
   let autoWarpDismissTimer = 0;
@@ -948,13 +953,16 @@
       button.setAttribute('aria-pressed', String(autoWarpEnabled));
       button.dataset.busy = autoWarpBusy ? '1' : '0';
       button.title = autoWarpEnabled
-        ? 'Auto-rotação ligada: quando a mensagem de limite grátis aparecer no chat, troca o IP pelo método escolhido (WARP, Tor ou comando próprio) e envia a continuação, insistindo até conseguir'
+        ? (autoWarpDaemon
+          ? 'Auto-rotação ligada (daemon AutoWARP): quando a mensagem de limite grátis aparecer no chat, troca o IP pelo Cloudflare WARP e envia a continuação, insistindo até conseguir'
+          : 'Auto-rotação ligada: quando a mensagem de limite grátis aparecer no chat, troca o IP pelo método escolhido (WARP, Tor ou comando próprio) e envia a continuação, insistindo até conseguir')
         : 'Auto-rotação desligada: clicar liga a troca do IP pelo método escolhido + envio automático da continuação quando a mensagem de limite grátis aparecer no chat';
     });
   }
 
-  function applyAutoWarp(enabled) {
+  function applyAutoWarp(enabled, info) {
     autoWarpEnabled = !!enabled;
+    autoWarpDaemon = autoWarpEnabled && !!info?.daemon;
     applyAutoWarpButtons();
   }
 
@@ -963,9 +971,11 @@
     const next = !autoWarpEnabled;
     try {
       const saved = await api.autoWarpSet({ enabled: next });
-      applyAutoWarp(saved?.enabled === true);
+      applyAutoWarp(saved?.enabled === true, saved);
       toast(autoWarpEnabled
-        ? 'Auto-rotação ativada: ao aparecer a mensagem de limite grátis no chat, troca o IP pelo método escolhido e envia a continuação até conseguir.'
+        ? (autoWarpDaemon
+          ? 'Auto-rotação ativada (daemon AutoWARP): ao aparecer a mensagem de limite grátis no chat, o daemon troca o IP pelo Cloudflare WARP e envia a continuação até conseguir.'
+          : 'Auto-rotação ativada: ao aparecer a mensagem de limite grátis no chat, troca o IP pelo método escolhido e envia a continuação até conseguir.')
         : 'Auto-rotação desativada.', 9000);
     } catch (error) { toast('Auto WARP: ' + (error?.message || String(error))); }
   }
@@ -1026,7 +1036,7 @@
   // olhar só a última linha perdia o gatilho. A chave é o data-message-id (userMessageID)
   // da linha, que muda a cada continuação enviada.
   function checkAutoWarp() {
-    if (!autoWarpEnabled || autoWarpBusy) return;
+    if (!autoWarpEnabled || autoWarpDaemon || autoWarpBusy) return;
     const rows = timelineRows();
     if (!rows.length) return;
     let match = null, matchIndex = -1;
@@ -1091,7 +1101,7 @@
   }
 
   async function runAutoWarpCycle(key) {
-    if (autoWarpBusy) return;
+    if (autoWarpBusy || autoWarpDaemon) return;
     autoWarpBusy = true;
     applyAutoWarpButtons();
     autoWarpDismissTimer = setInterval(dismissUpsell, 250);
@@ -2381,7 +2391,7 @@
 
   mount();
   api.get().then(value => { apply(value); checkUpdateOnStartup(); }).catch(error => toast(error.message || String(error)));
-  api.autoWarpGet?.().then(value => { applyAutoWarp(!!value?.enabled); if (autoWarpEnabled) scheduleAutoWarpCheck(800); }).catch(() => {});
+  api.autoWarpGet?.().then(value => { applyAutoWarp(!!value?.enabled, value); if (autoWarpEnabled) scheduleAutoWarpCheck(800); }).catch(() => {});
   waitForMotion();
   setInterval(warpStatus, 15000);
   setInterval(checkAutoWarp, 5000);

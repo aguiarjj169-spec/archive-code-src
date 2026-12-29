@@ -1,6 +1,6 @@
 # Archive Code
 
-Archive Code é o OpenCode 2.5.2 (Electron + CLI) com marca própria e algumas coisas que o OpenCode não tem: troca de IP com Cloudflare WARP, rede Tor e comando próprio (auto-rotação no limite grátis), ditado por voz offline, computer-use com visão da tela, agentes automáticos com skills, jailbreaks e a barra clássica da UI 2.5.4 no compositor. O motor continua sendo o OpenCode (MIT, `LICENSE`); o resto é este repositório. Nada aqui é oficial do OpenCode nem da Cloudflare.
+Archive Code é o OpenCode 2.5.2 (Electron + CLI) com marca própria e algumas coisas que o OpenCode não tem: troca de IP com Cloudflare WARP, rede Tor e comando próprio (auto-rotação no limite grátis pelo daemon AutoWARP), ditado por voz offline, computer-use com visão da tela, agentes automáticos com skills, jailbreaks e a barra clássica da UI 2.5.4 no compositor. O motor continua sendo o OpenCode (MIT, `LICENSE`); o resto é este repositório. Nada aqui é oficial do OpenCode nem da Cloudflare.
 
 ## Instalar no Windows
 
@@ -50,7 +50,7 @@ A **troca de IP** tem duas partes: as ações **Rotacionar IP**, **Auto-rotaçã
 - **Comando próprio** — um comando do operador que troca o IP na ferramenta dele, com comando de restauração opcional.
 - **Internet normal** — encerra Tor/WARP e volta à conexão do PC.
 
-Com a **auto-rotação** ligada, quando aparece o limite grátis no chat (a resposta real do gateway `Free usage limit reached...`, o erro de compactação ou os avisos antigos em linhas `Error`/`Notice` desde a última mensagem do usuário), o app fecha o aviso, troca o IP pelo método escolhido e manda a IA continuar de onde parou. O estado fica em `%USERPROFILE%\.config\archive\archive-auto-warp.json`; o estado do Tor fica em `tor-state.json`/`tor-data` no perfil. O resto do runtime segue igual: computer-use completo no Windows (mouse, teclado, janelas, OCR, UI Automation e stream de tela em MJPEG) e jailbreaks em `jailbreaks\` do projeto, criados pela skill `jailbreak-creator-v12` (a pasta sai vazia na instalação nova).
+A **auto-rotação** vem ligada por padrão e roda pelo daemon **AutoWARP** (`runtime/autowarp.mjs`, MIT, do projeto `ckfranckk/autowarp`): sobe junto com o app, vigia os serviços locais da família OpenCode pelo arquivo de serviço, detecta o limite grátis pela API da sessão (a resposta real do gateway `Free usage limit reached...`, `FreeUsageLimitError`, o erro de compactação e afins), troca o IP pelo **Cloudflare WARP** até sair um IP novo confirmado em `cdn-cgi/trace`, limpa a trava `provider-limits.json` do provedor e reenvia a continuação na mesma sessão. O estado e o log ficam em `%LOCALAPPDATA%\autowarp` (`state.json`, `autowarp.log`, `daemon.pid`); o liga/desliga fica no toggle **Auto-rotação** da barrinha e em `%USERPROFILE%\.config\archive\archive-auto-warp.json` (arquivo ausente = ligado). Pelo terminal: `tools\autowarp.cmd status` (ou `start`, `stop`, `scan`, `log [n]`, `run`). Com o daemon de pé, o ciclo antigo do renderer (que usa o método escolhido no painel Rede) não roda, para não duplicar troca de IP nem continuação; ele fica só como reserva se o daemon não estiver ativo. O estado do Tor fica em `tor-state.json`/`tor-data` no perfil. O resto do runtime segue igual: computer-use completo no Windows (mouse, teclado, janelas, OCR, UI Automation e stream de tela em MJPEG) e jailbreaks em `jailbreaks\` do projeto, criados pela skill `jailbreak-creator-v12` (a pasta sai vazia na instalação nova).
 
 ## Assinatura e falsos positivos
 
@@ -98,4 +98,5 @@ O build Linux (AppImage 2.5.4) é feito no Windows com `node tools/build-linux.j
 - Base: OpenCode 2.5.2 no Windows e OpenCode Desktop 2.5.1 no Linux (MIT).
 - Ditado: whisper.cpp `b5907` (MIT) e os pesos do Whisper da OpenAI.
 - Skills de terceiros: CRACKER SKW v3, Thox UI 2.3 e o pacote de design & motion, com os originais em `runtime\defaults\skills`.
+- AutoWARP (daemon de troca de IP e continuação automática): `ckfranckk/autowarp` (MIT), incluído em `runtime/autowarp.mjs` com a licença em `runtime/autowarp.LICENSE`.
 - Runtime, overlay, Auto WARP, stream de tela, build Linux e instalador: este repositório.

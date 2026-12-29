@@ -2,6 +2,7 @@ import './archive-env.js';
 import { app, ipcMain, shell, dialog, BrowserWindow } from 'electron';
 import {createRequire} from 'node:module';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 const require=createRequire(import.meta.url);
@@ -26,17 +27,114 @@ const jailbreaks = createLibrary({
 const preferencesFile = path.join(profile, 'archive-ui.json');
 const autoWarpFile = path.join(profile, 'archive-auto-warp.json');
 
-function readAutoWarp() {
+// Auto-rotação: o daemon AutoWARP (runtime/autowarp.mjs, upstream ckfranckk/autowarp) é o
+// motor padrão. Ele vigia os serviços locais da família OpenCode pelo arquivo de serviço,
+// detecta o limite grátis, troca o IP pelo Cloudflare WARP até sair um IP novo e reenvia a
+// continuação na mesma sessão. O perfil guarda só o liga/desliga; arquivo ausente = ligado.
+const autoWarpScript = path.join(root, 'runtime', 'autowarp.mjs');
+
+function autoWarpStateDir() {
+  if (process.env.AUTOWARP_STATE_DIR) return process.env.AUTOWARP_STATE_DIR;
+  if (process.platform === 'win32') {
+    return path.join(process.env.LOCALAPPDATA || path.join(os.homedir(), 'AppData', 'Local'), 'autowarp');
+  }
+  return path.join(process.env.XDG_STATE_HOME || path.join(os.homedir(), '.local', 'state'), 'autowarp');
+}
+
+function autoWarpDaemonPid() {
   try {
-    const saved = JSON.parse(fs.readFileSync(autoWarpFile, 'utf8'));
-    return { enabled: saved?.enabled === true };
-  } catch {
-    return { enabled: false };
+    const pid = Number(fs.readFileSync(path.join(autoWarpStateDir(), 'daemon.pid'), 'utf8').trim());
+    if (!Number.isInteger(pid) || pid <= 0) return null;
+    try { process.kill(pid, 0); return pid; }
+    catch (error) { return error?.code === 'EPERM' ? pid : null; }
+  } catch { return null; }
+}
+
+function autoWarpNode() {
+  const names = process.platform === 'win32' ? ['node.exe'] : ['node', 'node.exe'];
+  for (const name of names) {
+    const file = path.join(root, 'runtime', name);
+    try { if (fs.statSync(file).isFile()) return file; } catch {}
+  }
+  return '';
+}
+
+function autoWarpRunner() {
+  const node = autoWarpNode();
+  if (node) return { command: node, env: process.env };
+  // Sem node.exe no runtime (ex.: build Linux): o próprio Electron roda o .mjs como Node.
+  return { command: process.execPath, env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' } };
+}
+
+function runAutoWarpCli(args, timeoutMs = 15000) {
+  if (!fs.existsSync(autoWarpScript)) return Promise.resolve({ ok: false, code: -1, output: 'runtime/autowarp.mjs ausente' });
+  const { command, env } = autoWarpRunner();
+  return new Promise(resolve => {
+    let settled = false;
+    const finish = result => { if (!settled) { settled = true; resolve(result); } };
+    let child;
+    try { child = spawn(command, [autoWarpScript, ...args], { env, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] }); }
+    catch (error) { finish({ ok: false, code: -1, output: error?.message || String(error) }); return; }
+    let output = '';
+    const collect = chunk => { if (output.length < 8000) output += chunk.toString('utf8'); };
+    child.stdout?.on('data', collect);
+    child.stderr?.on('data', collect);
+    const timer = setTimeout(() => { try { child.kill(); } catch {} finish({ ok: false, code: -1, output: (output + '\nTempo esgotado.').trim() }); }, timeoutMs);
+    child.on('error', error => { clearTimeout(timer); finish({ ok: false, code: -1, output: error?.message || String(error) }); });
+    child.on('close', code => { clearTimeout(timer); finish({ ok: code === 0, code, output: output.trim() }); });
+  });
+}
+
+function startAutoWarpDaemon() {
+  if (autoWarpDaemonPid()) return true;
+  if (!fs.existsSync(autoWarpScript)) return false;
+  const { command, env } = autoWarpRunner();
+  try {
+    // Destacado e sem stdio; não morre com o app. O estado fica no diretório padrão do CLI
+    // (%LOCALAPPDATA%\autowarp) — nada de AUTOWARP_STATE_DIR aqui — para o pid ser único e o
+    // daemon ser o mesmo entre o app e `autowarp.cmd`; o toggle ou `autowarp stop` encerram.
+    const child = spawn(command, [autoWarpScript, '__daemon'], { detached: true, stdio: 'ignore', windowsHide: true, env });
+    child.unref();
+    return true;
+  } catch (error) {
+    console.error('[Archive] AutoWARP: falha ao iniciar o daemon:', error?.message || String(error));
+    return false;
   }
 }
 
+let autoWarpStarting = null;
+async function ensureAutoWarpDaemon() {
+  if (autoWarpDaemonPid()) return true;
+  if (autoWarpStarting) return autoWarpStarting;
+  autoWarpStarting = (async () => {
+    if (!startAutoWarpDaemon()) return false;
+    const deadline = Date.now() + 3000;
+    while (Date.now() < deadline) {
+      await new Promise(resolve => setTimeout(resolve, 100));
+      if (autoWarpDaemonPid()) return true;
+    }
+    return false;
+  })().finally(() => { autoWarpStarting = null; });
+  return autoWarpStarting;
+}
+
+async function stopAutoWarpDaemon() {
+  if (!autoWarpDaemonPid()) return true;
+  await runAutoWarpCli(['stop'], 12000);
+  return !autoWarpDaemonPid();
+}
+
+function readAutoWarp() {
+  let enabled = true;
+  try {
+    const saved = JSON.parse(fs.readFileSync(autoWarpFile, 'utf8'));
+    enabled = saved?.enabled !== false;
+  } catch {}
+  return { enabled, daemon: !!autoWarpDaemonPid() };
+}
+
 function writeAutoWarp(value) {
-  const next = { enabled: value?.enabled === true };
+  const next = { enabled: value?.enabled !== false };
   fs.mkdirSync(profile, { recursive: true });
   fs.writeFileSync(autoWarpFile + '.tmp', JSON.stringify(next, null, 2));
   fs.renameSync(autoWarpFile + '.tmp', autoWarpFile);
@@ -328,12 +426,17 @@ ipcMain.handle('archive:system', async event => {
 
 ipcMain.handle('archive:auto-warp-get', async event => {
   check(event);
+  const current = readAutoWarp();
+  if (current.enabled && !current.daemon) await ensureAutoWarpDaemon();
   return readAutoWarp();
 });
 
 ipcMain.handle('archive:auto-warp-set', async (event, value) => {
   check(event);
-  return writeAutoWarp(value);
+  const saved = writeAutoWarp(value);
+  if (saved.enabled) await ensureAutoWarpDaemon();
+  else await stopAutoWarpDaemon();
+  return { enabled: saved.enabled, daemon: !!autoWarpDaemonPid() };
 });
 
 // Skills nativas: lista a instalacao + pasta do usuario e abre o SKILL.md ou a pasta no Explorador.
@@ -1137,3 +1240,5 @@ ipcMain.handle('archive:jailbreak', async (event, request) => {
 sweepLegacyService();
 setInterval(sweepLegacyService, 10000).unref?.();
 try { currentProject(); } catch (error) { console.error('[Archive] Projeto ativo indisponível no boot:', error.message); }
+// Auto-rotação: sobe o daemon AutoWARP junto do app (padrão ligada no perfil).
+if (readAutoWarp().enabled) ensureAutoWarpDaemon().catch(() => {});
