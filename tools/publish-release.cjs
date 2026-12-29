@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Publica a release do Archive Code no GitHub.
-//   1. Empurra o main local (fast-forward) pela API do GitHub.
+//   1. Empurra o main local (fast-forward) por git push com o token.
 //   2. Cria (ou atualiza) a release da tag com ArchiveCode-Setup.exe e o .sha256.
 //   3. Confere tamanho e digest sha256 dos assets enviados.
 //   4. Apaga as releases antigas e as tags delas (--keep-old desliga isso).
@@ -96,6 +96,33 @@ async function listReleases() {
     if (batch.length < 100) break;
   }
   return all;
+}
+
+// Push precisa ser git de verdade: a API de refs recusa sha que o remoto ainda nao tem.
+// O token vai por env (GIT_CONFIG_*), fora da linha de comando e dos logs.
+function pushMain() {
+  const auth = Buffer.from('x-access-token:' + token).toString('base64');
+  const result = spawnSync('git', ['-C', project, 'push', '--porcelain', 'origin', 'refs/heads/main:refs/heads/main'], {
+    encoding: 'utf8',
+    timeout: 300000,
+    env: {
+      ...process.env,
+      GIT_TERMINAL_PROMPT: '0',
+      GIT_ASKPASS: '',
+      GIT_CONFIG_COUNT: '2',
+      GIT_CONFIG_KEY_0: 'http.https://github.com/.extraheader',
+      GIT_CONFIG_VALUE_0: 'AUTHORIZATION: Basic ' + auth,
+      GIT_CONFIG_KEY_1: 'credential.helper',
+      GIT_CONFIG_VALUE_1: '',
+    },
+  });
+  if (result.error) fail('git push: ' + result.error.message);
+  if (result.status !== 0) {
+    const detail = ((result.stderr || '') + '\n' + (result.stdout || '')).replace(/Authorization: Basic \S+/gi, 'Authorization: Basic ***').trim().slice(0, 700);
+    fail('git push falhou (exit ' + result.status + '): ' + detail);
+  }
+  const line = ((result.stdout || '').trim().split(/\r?\n/).pop() || 'refs/heads/main atualizado');
+  log('git push main ok:', line.slice(0, 160));
 }
 
 function sha256File(file) {
@@ -222,14 +249,30 @@ async function main() {
     const ancestor = git('merge-base', '--is-ancestor', remoteSha, head);
     if (ancestor.status !== 0) fail('main remoto (' + remoteSha + ') tem commits fora do main local (' + head + '); faca merge/rebase antes de publicar');
     log('empurrando main: ' + remoteSha + ' -> ' + head);
-    const updated = await api('PATCH', '/repos/' + repo + '/git/refs/heads/main', { sha: head, force: false });
-    if (!updated || !updated.object || updated.object.sha !== head) fail('a API nao confirmou o main em ' + head + ': ' + JSON.stringify(updated).slice(0, 200));
+    pushMain();
+    const after = await api('GET', '/repos/' + repo + '/git/ref/heads/main');
+    const afterSha = after && after.object ? after.object.sha : '';
+    if (afterSha !== head) fail('o main remoto nao foi para ' + head + ' (esta em ' + (afterSha || '?') + ')');
     git('fetch', 'origin', 'main');
   } else {
     log('main remoto ja esta em ' + head);
   }
 
   // 2. release
+  let remoteTagSha = '';
+  try {
+    const tagRef = await api('GET', '/repos/' + repo + '/git/ref/tags/' + encodeURIComponent(tag));
+    if (tagRef && tagRef.object) {
+      if (tagRef.object.type === 'commit') remoteTagSha = tagRef.object.sha;
+      else if (tagRef.object.type === 'tag') {
+        const tagObj = await api('GET', '/repos/' + repo + '/git/tags/' + tagRef.object.sha);
+        remoteTagSha = tagObj && tagObj.object ? tagObj.object.sha : '';
+      }
+    }
+  } catch (error) {
+    if (!(error instanceof HttpError && error.status === 404)) throw error;
+  }
+  if (remoteTagSha && remoteTagSha !== head) fail('tag remota ' + tag + ' ja existe apontando para ' + remoteTagSha + ', diferente de ' + head);
   let release;
   if (existing) {
     release = await api('PATCH', '/repos/' + repo + '/releases/' + existing.id, { name: tag, body, draft: false, prerelease: false });
