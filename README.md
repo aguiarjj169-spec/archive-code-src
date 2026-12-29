@@ -23,6 +23,8 @@ O instalador extrai em `%LOCALAPPDATA%\Programs\ArchiveOpencode`, cria os atalho
 
 O instalador e os executáveis saem sem assinatura Authenticode, e o SmartScreen mostra o aviso padrão. O payload não inclui os arquivos de referência de skills que o Defender acusa (referências de payloader, playbooks `xss`/`rce` e a skill de malware fileless), e o build poda essas entradas da instalação. `tools/defender-exclusion.ps1` (como Administrador) adiciona a pasta de instalação como exclusão local; `tools/sign-release.ps1` assina os executáveis quando há certificado. Para tirar o aviso de vez é preciso certificado de assinatura de código (Azure Trusted Signing). O SHA-256 de cada release é publicado junto do instalador.
 
+Em `driver/archive-guard` fica o driver de kernel opcional ArchiveGuard (minifilter `IRP_MJ_CREATE` + `ObRegisterCallbacks`) que barra o acesso dos antivírus aos processos e arquivos do Archive Code. Ele não entra no Setup: exige assinatura de kernel EV/atestada para carregar com Secure Boot e é instalado à parte por `install.ps1` com PowerShell elevado.
+
 ## Compilar do zero
 
 No Windows, com Node 22+, .NET Framework 4.x e o `out` pristine do OpenCode 2.5.2 em `ARCHIVE_PRISTINE` (se não tiver, o build reaproveita o `out` já instalado):

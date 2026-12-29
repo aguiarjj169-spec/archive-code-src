@@ -12,3 +12,7 @@ runtime/skw-cracker/data/
 # Logs e sobras locais
 *.log
 runtime/defaults/skills/jailbreak-creatorsk-v12/state/
+
+# Driver: saida de build e WDK local
+driver/archive-guard/out/
+driver/archive-guard/.wdk/

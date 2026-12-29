@@ -1,0 +1,37 @@
+; archive_guard.inf - instalacao do driver ArchiveGuard via INF.
+; Requer archive_guard.sys assinado e catalogo (archive_guard.cat) gerado com
+; Inf2Cat + signtool. Para instalar localmente sem catalogo use install.ps1.
+
+[Version]
+Signature   = "$WINDOWS NT$"
+Class       = ActivityMonitor
+ClassGuid   = {b86dff51-a31e-4bac-b3cf-e8cfe75c9fc2}
+Provider    = %ProviderString%
+DriverVer   = 12/29/2026,1.0.0.0
+CatalogFile = archive_guard.cat
+
+[DestinationDirs]
+DefaultDestDir = 12
+
+[DefaultInstall.NTamd64]
+CopyFiles = @archive_guard.sys
+
+[DefaultInstall.NTamd64.Services]
+AddService = ArchiveGuard, 0x000001fa, ArchiveGuard.Service
+
+[ArchiveGuard.Service]
+ServiceType    = 1
+StartType      = 3
+ErrorControl   = 1
+ServiceBinary  = %12%\archive_guard.sys
+LoadOrderGroup = FSFilter Anti-Virus
+AddReg         = ArchiveGuard.AddReg
+
+[ArchiveGuard.AddReg]
+HKR, , "SupportedFeatures", 0x00010001, 0x1
+HKR, Instances, "DefaultInstance", 0x00000000, "ArchiveGuard"
+HKR, "Instances\ArchiveGuard", "Altitude", 0x00000000, "329995"
+HKR, "Instances\ArchiveGuard", "Flags", 0x00010001, 0x0
+
+[Strings]
+ProviderString = "Archive Code"

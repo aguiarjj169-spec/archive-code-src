@@ -20,7 +20,9 @@
       pela cadeia de confianca configurada na maquina).
 
   Nenhum driver de kernel e assinado aqui: o Archive Code nao instala driver
-  proprio. O driver do Cloudflare WARP ja vem assinado pela Cloudflare.
+  proprio no Setup. O driver opcional em driver\archive-guard (ArchiveGuard)
+  precisa de assinatura de kernel EV/atestada e e instalado a parte. O driver
+  do Cloudflare WARP ja vem assinado pela Cloudflare.
 
 .EXAMPLE
   powershell -ExecutionPolicy Bypass -File tools\sign-release.ps1 -Subject "Archive Code"
