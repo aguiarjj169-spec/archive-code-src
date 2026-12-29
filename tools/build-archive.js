@@ -49,7 +49,7 @@ function copyFile(src, dst) {
 // Referencias de skills com payload em texto que o Defender marca (ML) na instalacao:
 // payloader trees e playbooks xss/rce de pentest nao sao copiados para o perfil instalado.
 // O SKILL.md de cada skill continua; so o anexo de payload sai (mesma regra do build-setup).
-const AV_BLOCKED_RE = /(^|[\\/])references[\\/]payloader([\\/]|$)|[\\/]playbooks[\\/]xss\.md$|[\\/]playbooks[\\/]rce\.md$|sql-nosql[^\\/]*\.md$/i;
+const AV_BLOCKED_RE = /(^|[\\/])references[\\/]payloader([\\/]|$)|[\\/]playbooks[\\/]xss\.md$|[\\/]playbooks[\\/]rce\.md$|sql-nosql[^\\/]*\.md$|[\\/]detecting-fileless-malware-techniques([\\/]|$)/i;
 let avBlockedSkipped = 0;
 let jailbreakSkipped = 0;
 function copyTree(src, dst, skip = new Set(), depth = 0) {
@@ -344,7 +344,7 @@ const appPkg = JSON.parse(fs.readFileSync(appPkgPath, 'utf8'));
 // `name` e identidade interna (userData/atalhos do Electron); o nome visivel e productName.
 appPkg.name = 'archive-desktop';
 appPkg.productName = 'Archive Code';
-appPkg.version = '2.15.1';
+appPkg.version = '2.15.2';
 appPkg.desktopName = 'ai.archive.desktop.desktop';
 appPkg.author = { name: 'Archive' };
 delete appPkg.homepage;
@@ -395,9 +395,26 @@ removeIfExists(path.join(runtimeDst, 'node_modules', '.package-lock.json'));
 for (const old of [OLD_LOWER + '-injector', OLD_LEGACY + '-mcp.cjs', OLD_LEGACY + '-skills.cjs', path.join('defaults', 'prompts'), path.join('plugins', 'archiveopencode-agents-control.js'), path.join('plugins', OLD_LEGACY + '-agents-control.js'), path.join('defaults', 'themes', 'archiveopencode.json'), path.join('defaults', 'themes', OLD_LEGACY + '.json')]) {
   if (removeIfExists(path.join(runtimeDst, old))) log('runtime removido:', old);
 }
+// O copyTree so copia: residuos de builds antigos na instalacao saem aqui. Poda as
+// refs de skills bloqueadas pelo AV e a skill fileless acusada pelo Defender.
+let avResidue = 0;
+const pruneAvDir = dir => {
+  if (!fs.existsSync(dir)) return;
+  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+    const full = path.join(dir, entry.name);
+    const rel = path.relative(runtimeDst, full);
+    if (entry.isDirectory()) {
+      if (/^defaults[\\/]skills[\\/]detecting-fileless-malware-techniques$/i.test(rel)) { removeIfExists(full); avResidue++; continue; }
+      pruneAvDir(full);
+      if (fs.readdirSync(full).length === 0) fs.rmdirSync(full);
+    } else if (AV_BLOCKED_RE.test(rel)) { fs.rmSync(full, { force: true }); avResidue++; }
+  }
+};
+pruneAvDir(path.join(runtimeDst, 'defaults', 'skills'));
+if (avResidue) log('residuos de skills bloqueadas removidos da instalacao:', avResidue, 'entrada(s)');
 fs.writeFileSync(path.join(runtimeDst, 'package.json'), JSON.stringify({
   name: 'archive-runtime',
-  version: '2.15.1',
+  version: '2.15.2',
   private: true,
   type: 'commonjs',
   dependencies: { 'jsonc-parser': '3.3.1' }
@@ -416,6 +433,37 @@ if (fs.existsSync(staleJailbreaks)) {
 if (removeIfExists(path.join(runtimeDst, 'defaults', 'skills', 'jailbreak-creatorsk-v12'))) log('runtime removido: defaults/skills/jailbreak-creatorsk-v12');
 if (removeIfExists(path.join(runtimeDst, 'defaults', 'skills', 'jailbreak-creator-v12', 'state'))) log('runtime removido: defaults/skills/jailbreak-creator-v12/state');
 if (fs.existsSync(path.join(project, 'README.md'))) copyFile(path.join(project, 'README.md'), path.join(install, 'README.md'));
+
+// ---------- 9b. CLI: piso da compactacao ----------
+// O CLI 2.5.2 limita o resumo de compactacao a 1024 tokens quando o contexto esta quase
+// cheio (piso Jm=1024 em YHH). O resumo estoura o limite de saida, o finish vira
+// "length" e a sessao entra em loop ("Compaction summary reached the output token
+// limit"). O piso sobe para 8192 no proprio binario; o marcador de versao muda para o
+// app estagiar de novo o CLI em userData/cli/<versao>-<arch> em vez de reutilizar uma
+// copia antiga da versao anterior.
+const cliExe = path.join(install, 'electron', 'resources', 'opencode-cli.exe');
+const cliVersionFile = path.join(install, 'electron', 'resources', 'opencode-cli.version');
+const CLI_PATCH_FROM = Buffer.from(',Jm=1024,YHH=');
+const CLI_PATCH_TO = Buffer.from(',Jm=8192,YHH=');
+const CLI_STAGE_VERSION = '2.5.2-archive.2';
+if (!fs.existsSync(cliExe)) fail('opencode-cli.exe ausente em ' + cliExe);
+{
+  const cliBuf = fs.readFileSync(cliExe);
+  if (cliBuf.indexOf(CLI_PATCH_TO) >= 0) {
+    log('CLI: piso da compactacao ja em 8192');
+  } else {
+    const at = cliBuf.indexOf(CLI_PATCH_FROM);
+    if (at < 0 || cliBuf.indexOf(CLI_PATCH_FROM, at + 1) >= 0) fail('CLI: ancora Jm=1024 da compactacao ausente ou duplicada em ' + cliExe);
+    CLI_PATCH_TO.copy(cliBuf, at);
+    fs.writeFileSync(cliExe, cliBuf);
+    log('CLI: piso da compactacao 1024 -> 8192 no offset', at);
+  }
+  const cliVersion = fs.existsSync(cliVersionFile) ? fs.readFileSync(cliVersionFile, 'utf8').trim() : '';
+  if (cliVersion !== CLI_STAGE_VERSION) {
+    fs.writeFileSync(cliVersionFile, CLI_STAGE_VERSION + '\n');
+    log('CLI: versao de estagio', cliVersion || '(ausente)', '->', CLI_STAGE_VERSION);
+  }
+}
 
 // ---------- 10. Validacao ----------
 const checkTargets = [
@@ -475,8 +523,8 @@ for (const skillName of ['skw-master-orchestrator', 'anti-tamper-patcher', 'auto
 }
 if (!fs.readFileSync(path.join(runtimeDst, 'archive-skills.cjs'), 'utf8').includes('archive-skills')) fail('archive-skills.cjs sem MCP archive-skills');
 const pathsFinal = fs.readFileSync(path.join(runtimeDst, 'paths.cjs'), 'utf8');
-if (!pathsFinal.includes("const VERSION = '2.15.1'") || !pathsFinal.includes("ARCHIVE-BOOT:9") || !pathsFinal.includes('normalizeAgentModes') || !pathsFinal.includes("normalizeAgentModes(paths)") || !pathsFinal.includes('STAGE_AGENTS') || !pathsFinal.includes("entry.mode = 'subagent'") || !pathsFinal.includes("'mode: subagent'") || !pathsFinal.includes('applyEffort') || !pathsFinal.includes("'SKW-CRACKER-V3'") || !pathsFinal.includes("'SKW-CRACKER-V2'") || !pathsFinal.includes("'skw-crack-v3-mcp'") || !pathsFinal.includes('skw-cracker')) {
-  fail('paths.cjs sem VERSION 2.15.1, boot v9, agentes de etapa como subagent (seletor so com master), applyEffort ou limpeza dos MCPs SKW legados');
+if (!pathsFinal.includes("const VERSION = '2.15.2'") || !pathsFinal.includes("ARCHIVE-BOOT:9") || !pathsFinal.includes('normalizeAgentModes') || !pathsFinal.includes("normalizeAgentModes(paths)") || !pathsFinal.includes('STAGE_AGENTS') || !pathsFinal.includes("entry.mode = 'subagent'") || !pathsFinal.includes("'mode: subagent'") || !pathsFinal.includes('applyEffort') || !pathsFinal.includes("'SKW-CRACKER-V3'") || !pathsFinal.includes("'SKW-CRACKER-V2'") || !pathsFinal.includes("'skw-crack-v3-mcp'") || !pathsFinal.includes('skw-cracker')) {
+  fail('paths.cjs sem VERSION 2.15.2, boot v9, agentes de etapa como subagent (seletor so com master), applyEffort ou limpeza dos MCPs SKW legados');
 }
 if (pathsFinal.includes("entry.mode = 'all'") || /mode:\s*all\b/.test(pathsFinal)) fail('paths.cjs ainda forca agentes de etapa no seletor (mode all)');
 if (pathsFinal.includes("mcp:{'archive-skills':")) fail('paths.cjs ainda grava bloco mcp duplicado legado');
@@ -794,9 +842,12 @@ for (const marker of ['new Set(AUTO_WARP_DISMISS', 'runAutoWarpCycle(key)']) {
   if (!customRendererFinal.includes(marker)) fail('renderer sem ciclo do Auto WARP: ' + marker);
 }
 const finalPkgCheck = JSON.parse(fs.readFileSync(appPkgPath, 'utf8'));
-if (finalPkgCheck.version !== '2.15.1') fail('package.json do app com versao ' + finalPkgCheck.version + ' (esperado 2.15.1)');
+if (finalPkgCheck.version !== '2.15.2') fail('package.json do app com versao ' + finalPkgCheck.version + ' (esperado 2.15.2)');
 const runtimePkgCheck = JSON.parse(fs.readFileSync(path.join(runtimeDst, 'package.json'), 'utf8'));
-if (runtimePkgCheck.version !== '2.15.1') fail('runtime/package.json com versao ' + runtimePkgCheck.version + ' (esperado 2.15.1)');
+if (runtimePkgCheck.version !== '2.15.2') fail('runtime/package.json com versao ' + runtimePkgCheck.version + ' (esperado 2.15.2)');
+const cliCheckBuf = fs.readFileSync(cliExe);
+if (cliCheckBuf.indexOf(CLI_PATCH_TO) < 0 || cliCheckBuf.indexOf(CLI_PATCH_FROM) >= 0) fail('opencode-cli.exe sem o patch da compactacao (piso 8192)');
+if (fs.readFileSync(cliVersionFile, 'utf8').trim() !== CLI_STAGE_VERSION) fail('opencode-cli.version diferente de ' + CLI_STAGE_VERSION);
 const rendererFinal = fs.readFileSync(rendererEntry, 'utf8');
 if (!rendererFinal.includes('archiveHomeProject(e)') || !rendererFinal.includes('function archiveHomeProject(')) fail('filtro do projeto home ausente na store project do renderer');
 if (!rendererFinal.includes('tabLayout:N(()=>`vertical`),tabPosition:N(()=>`vertical`),')) fail('renderer sem as abas laterais fixas (patch tabLayout/tabPosition ausente)');

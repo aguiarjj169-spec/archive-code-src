@@ -303,7 +303,7 @@ async function main() {
     if (blocked.length) log('removido do payload (bloqueado pelo antivirus):', blocked.length, 'arquivo(s) em runtime/defaults/skills:', blocked.join(', '));
     // Proativo (v2.13.0): payloader trees e playbooks xss/rce saem do payload mesmo quando
     // o host le o arquivo — em outra maquina o Defender marcaria o instalador por eles.
-    const avBlockedRe = /(^|[\\/])references[\\/]payloader([\\/]|$)|[\\/]playbooks[\\/]xss\.md$|[\\/]playbooks[\\/]rce\.md$|sql-nosql[^\\/]*\.md$/i;
+    const avBlockedRe = /(^|[\\/])references[\\/]payloader([\\/]|$)|[\\/]playbooks[\\/]xss\.md$|[\\/]playbooks[\\/]rce\.md$|sql-nosql[^\\/]*\.md$|[\\/]detecting-fileless-malware-techniques([\\/]|$)/i;
     const skillsStage = path.join(stage, 'runtime', 'defaults', 'skills');
     let proactive = 0;
     if (fs.existsSync(skillsStage)) {
