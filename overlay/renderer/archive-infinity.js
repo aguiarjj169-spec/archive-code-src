@@ -1723,6 +1723,7 @@
   // Programar (Area de trabalho, Projetos e historico) e rodape com Configuracoes.
   // Fechada, vira um rail de 68px com icones.
   const SB_ICONS = {
+    newchat: '<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M10 4v12M4 10h12"/></svg>',
     home: '<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9.5 10 3l7 6.5V17h-4.5v-4.5h-5V17H3z"/></svg>',
     history: '<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><circle cx="9" cy="9" r="5.5"/><path d="m13.2 13.2 3.8 3.8"/></svg>',
     settings: '<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><circle cx="10" cy="10" r="3"/><path d="M10 2.6v2.2M10 15.2v2.2M2.6 10h2.2M15.2 10h2.2M4.8 4.8l1.5 1.5M13.7 13.7l1.5 1.5M15.2 4.8l-1.5 1.5M6.3 13.7l-1.5 1.5"/></svg>',
@@ -1734,30 +1735,65 @@
     return true;
   }
 
-  function settingsRouteOpen() {
-    return location.pathname.replace(/\/+$/, '') === '/settings' || location.hash === '#settings';
+  let settingsOpening = false;
+
+  // Painel de Configuracoes renderizado e com tamanho (o preview mantem o root em hidden).
+  function settingsVisible() {
+    const el = document.querySelector('.settings-screen, [data-slot="settings-window-shell"]');
+    if (!el) return false;
+    const rect = el.getBoundingClientRect();
+    return rect.width > 0 && rect.height > 0;
   }
 
-  function openSettingsFromSidebar() {
-    if (settingsRouteOpen()) return;
-    // 1) Botao nativo de Configuracoes, quando o layout o renderiza na sidebar.
-    if (clickNative('vertical-tabs-settings') && settingsRouteOpen()) return;
-    // 2) Atalho nativo settings.open (mod+,). O keymap escuta na captura do documentElement;
-    //    evento disparado em window nao desce para o documento e por isso nao chegava la.
-    //    O comando so existe quando o botao nativo e montado, entao o passo 3 cobre o resto.
+  function settingsRouteOpen() {
+    return location.pathname.replace(/\/+$/, '') === '/settings' || location.hash === '#settings' || settingsVisible();
+  }
+
+  // A navegacao nativa e assincrona: o clique no botao so agenda a troca de rota. Espera o
+  // painel aparecer no DOM em vez de ler a rota no mesmo tique (que era o que quebrava).
+  function waitSettingsVisible(timeoutMs) {
+    return new Promise(resolve => {
+      const started = Date.now();
+      const tick = () => {
+        if (settingsVisible() || location.hash === '#settings') { resolve(true); return; }
+        if (Date.now() - started >= timeoutMs) { resolve(false); return; }
+        setTimeout(tick, 70);
+      };
+      tick();
+    });
+  }
+
+  async function openSettingsFromSidebar() {
+    if (settingsOpening || settingsVisible()) return;
+    // 1) Botao nativo de Configuracoes, quando o layout o renderiza (sidebar, rail ou menu).
+    if (clickNative('vertical-tabs-settings')) {
+      if (settingsVisible() || location.hash === '#settings') return;
+      settingsOpening = true;
+      try {
+        if (await waitSettingsVisible(900)) return;
+      } finally {
+        settingsOpening = false;
+      }
+    }
+    // 2) Atalho nativo settings.open (mod+,) como fallback unico quando nao ha botao nativo.
+    //    O keymap escuta na captura do documentElement; evento disparado em window nao chega la.
     document.documentElement.dispatchEvent(new KeyboardEvent('keydown', {
       key: ',', code: 'Comma', ctrlKey: true, bubbles: true, cancelable: true, composed: true,
     }));
-    // 3) Rota direta /settings pelo history (origem oc://renderer); o router resolve no popstate.
-    setTimeout(() => {
-      if (settingsRouteOpen()) return;
+    if (settingsVisible() || location.hash === '#settings') return;
+    settingsOpening = true;
+    try {
+      if (await waitSettingsVisible(500)) return;
+      // 3) Ultimo recurso: rota direta /settings pelo history (origem oc://renderer).
       try {
         history.pushState(null, '', '/settings');
         window.dispatchEvent(new PopStateEvent('popstate', { state: null }));
-      } catch (error) {
-        toast('Configurações indisponível neste build.');
-      }
-    }, 160);
+      } catch (error) {}
+      if (await waitSettingsVisible(700)) return;
+      if (!settingsRouteOpen()) toast('Configurações indisponível neste build.');
+    } finally {
+      settingsOpening = false;
+    }
   }
 
   function toggleSidebar() {
@@ -1776,6 +1812,7 @@
     nav.setAttribute('aria-label', 'Navegação principal');
     nav.innerHTML = [
       '<div class="gb-v6-sb-group"><span class="gb-v6-sb-group-label">Programar</span>',
+      sidebarRow('newchat', 'Novo chat', SB_ICONS.newchat),
       sidebarRow('home', 'Área de trabalho', SB_ICONS.home),
       sidebarRow('history', 'Projetos e histórico', SB_ICONS.history),
       '</div>',
@@ -1790,8 +1827,21 @@
     return foot;
   }
 
+  // Novo chat de verdade: aciona o botao nativo de nova sessao (cria o draft no servidor).
+  // Fallbacks: atalho nativo tab.new (mod+n) e, por ultimo, a acao de nova sessao da home.
+  function goNewChat() {
+    if (clickNative('vertical-tabs-new-session')) return;
+    document.documentElement.dispatchEvent(new KeyboardEvent('keydown', {
+      key: 'n', code: 'KeyN', ctrlKey: true, bubbles: true, cancelable: true, composed: true,
+    }));
+    if (clickNative('home-new-session')) return;
+    if (clickNative('vertical-tabs-home')) return;
+    toast('Novo chat indisponível neste build.');
+  }
+
   function onSidebarAction(kind) {
-    if (kind === 'home') { if (!clickNative('vertical-tabs-home')) toast('Área de trabalho indisponível neste build.'); return; }
+    if (kind === 'newchat') { goNewChat(); return; }
+    if (kind === 'home') { if (!clickNative('vertical-tabs-home')) goNewChat(); return; }
     if (kind === 'history') { if (!clickNative('vertical-tabs-search')) toast('Projetos e histórico indisponível neste build.'); return; }
     if (kind === 'settings') openSettingsFromSidebar();
   }
@@ -1817,6 +1867,7 @@
       '<button type="button" class="gb-v6-sb-rail-avatar" data-gb-sb-rail="account" aria-label="Perfil e configurações" title="Perfil e configurações"><img alt=""></button>',
       '</div>',
       '<div class="gb-v6-sb-rail-nav">',
+      '<button type="button" class="gb-v6-sb-rail-btn" data-gb-sb-rail="newchat" aria-label="Novo chat" title="Novo chat">' + SB_ICONS.newchat + '</button>',
       '<button type="button" class="gb-v6-sb-rail-btn" data-gb-sb-rail="home" aria-label="Área de trabalho" title="Área de trabalho">' + SB_ICONS.home + '</button>',
       '<button type="button" class="gb-v6-sb-rail-btn" data-gb-sb-rail="history" aria-label="Projetos e histórico" title="Projetos e histórico">' + SB_ICONS.history + '</button>',
       '</div>',
@@ -1902,6 +1953,91 @@
     syncBanner();
   }
 
+  // Sidebar de Configuracoes no formato Infinity: grupos (Aplicativo / Conexoes e projetos /
+  // Sistema / Outros) e subtitulo por item. O painel nativo e React: reagrupa quando o
+  // conteudo do nav muda de dono (dataset.gbGrouped some junto com o no recriado).
+  function syncSettingsSidebar() {
+    const GROUPS = [
+      { label: 'APLICATIVO', match: ['Preferencias', 'Aparencia e desempenho', 'Notificacoes', 'Atalhos'] },
+      { label: 'CONEXOES E PROJETOS', match: ['Provedores', 'Modelos', 'Extensoes', 'Projetos', 'Espacos de trabalho', 'Pairing', 'Servidor', 'Browser'] },
+      { label: 'SISTEMA', match: ['Atualizacoes', 'Sobre'] },
+    ];
+    const SUBS = {
+      'Preferencias': 'Idioma',
+      'Aparencia e desempenho': 'Tema, fontes e animacoes',
+      'Notificacoes': 'Alertas e sons',
+      'Atalhos': 'Teclas de atalho',
+      'Provedores': 'APIs e conexoes',
+      'Modelos': 'Modelos disponiveis',
+      'Extensoes': 'MCPs, skills e plug-ins',
+      'Projetos': 'Pastas e repositorios',
+      'Espacos de trabalho': 'Workspaces',
+      'Pairing': 'Conectar dispositivos',
+      'Servidor': 'Conexao local',
+      'Browser': 'Navegacao integrada',
+      'Atualizacoes': 'Versao e updates',
+      'Sobre': 'Informacoes do app',
+    };
+    const norm = (s) => (s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, ' ').trim().toLowerCase();
+    for (const nav of document.querySelectorAll('.settings-screen .settings-sidebar .settings-nav')) {
+      const items = Array.from(nav.querySelectorAll('[data-slot="tabs-v2-trigger-wrapper"]'));
+      if (!items.length) continue;
+      for (const item of items) {
+        const labelEl = item.querySelector('[data-slot="tabs-v2-trigger"]') || item;
+        const raw = (labelEl.textContent || '').replace(/\s+/g, ' ').trim();
+        const key = norm(raw);
+        let sub = item.querySelector('.gb-settings-item-sub');
+        const subText = SUBS[raw] || SUBS[Object.keys(SUBS).find(k => norm(k) === key)] || '';
+        if (subText) {
+          if (!sub) {
+            sub = document.createElement('span');
+            sub.className = 'gb-settings-item-sub';
+            labelEl.appendChild(sub);
+          }
+          if (sub.textContent !== subText) sub.textContent = subText;
+        }
+      }
+      const groupsHost = nav.querySelector('.settings-nav-groups') || nav;
+      if (groupsHost.dataset.gbGrouped === '1') continue;
+      const all = Array.from(groupsHost.querySelectorAll('[data-slot="tabs-v2-trigger-wrapper"]'));
+      if (!all.length) continue;
+      const used = new Set();
+      const frag = document.createDocumentFragment();
+      for (const g of GROUPS) {
+        const matchers = g.match.map(norm);
+        const matched = all.filter(el => {
+          const t = norm((el.textContent || '').trim());
+          return matchers.some(m => t === m || t.startsWith(m));
+        });
+        if (!matched.length) continue;
+        const wrap = document.createElement('div');
+        wrap.className = 'settings-nav-group';
+        const lab = document.createElement('div');
+        lab.className = 'gb-settings-group-label';
+        lab.textContent = g.label;
+        wrap.appendChild(lab);
+        matched.forEach(el => { used.add(el); wrap.appendChild(el); });
+        frag.appendChild(wrap);
+      }
+      const rest = all.filter(el => !used.has(el));
+      if (rest.length) {
+        const wrap = document.createElement('div');
+        wrap.className = 'settings-nav-group';
+        const lab = document.createElement('div');
+        lab.className = 'gb-settings-group-label';
+        lab.textContent = 'OUTROS';
+        wrap.appendChild(lab);
+        rest.forEach(el => wrap.appendChild(el));
+        frag.appendChild(wrap);
+      }
+      if (frag.childNodes.length) {
+        groupsHost.innerHTML = '';
+        groupsHost.appendChild(frag);
+        groupsHost.dataset.gbGrouped = '1';
+      }
+    }
+  }
+
   function syncAll() {
     syncQueued = false;
     rememberSession();
@@ -1911,6 +2047,7 @@
     syncSidebar();
     syncSettingsFooter();
     ensureApPanel();
+    syncSettingsSidebar();
     hideSplash(false);
   }
 

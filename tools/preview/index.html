@@ -1,0 +1,870 @@
+<!doctype html>
+<html lang="pt-BR" data-theme="oc-2" data-color-scheme="dark" data-am="force" data-archive-skin="infinity" data-archive-palette="tropa" data-archive-wallpaper="off">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Archive Code — preview do skin Infinity</title>
+<!-- Ordem igual a do app: overlay do Archive primeiro, CSS nativo depois (chunks lazy por ultimo). -->
+<link rel="stylesheet" href="../../overlay/renderer/archive-custom.css" />
+<link rel="stylesheet" href="../../overlay/renderer/archive-motion.css" />
+<link rel="stylesheet" href="../../overlay/renderer/archive-infinity.css" />
+<link rel="stylesheet" href="./assets/main-iJ-jL0Bt.css" />
+<link rel="stylesheet" href="./assets/shell-CiLbOM0d.css" />
+<link rel="stylesheet" href="./assets/route-CaD-bm5O.css" />
+<link rel="stylesheet" href="./assets/dropzone-DCFRU2s2.css" />
+<link rel="stylesheet" href="./assets/settings-JGBkk4Pp.css" />
+<script>
+  // Stub do preload (window.archive) so para o overlay real montar no preview.
+  (function () {
+    const state = {
+      opacity: 1, blur: 0, wallpaper: false, background: 'tropa', autoUpdate: true,
+      activeJailbreak: '', ipMethod: 'warp', compact: false,
+      ipCommand: '', ipRestore: '', ipProxy: '', torPath: '', language: 'pt', instructionsEnabled: true,
+      clickSound: '', clickSoundName: '',
+      userName: '', userAvatar: '', userBanner: '', discordHandle: '', welcomeDone: true,
+      infinityTheme: 'ink', liteMode: false, gbMotion: true, gbSounds: true, gbXmas: false
+    };
+    const PV_CLICK_WAV = 'UklGRvQCAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YdACAAAAAIsgAzJ+LKMSZvB+1THOu93e/EIdEzDILAMVw/NO2CzPcdzn+fwZ/S3ULCgXBfcu21vQZtsg978WxSujLBIZJ/oZ3rrRm9qK9I8TcCk4LMAaJ/0L4UbTDtoo8nAQAieWKzEcAAD94/nUvdn772cNgSTBKmcdsALs5tDWp9kE7ngK8SG7KWAeNAXT6cfYydlF7KYHVx+IKB8fiweu7NjaIdq96vUEuBwtJ6QfsQl47wDdq9pu6WcCFxqsJfEfpQsu8jnfZttX6AAAexcLJAcgZw3L9IDhTdx358L95hRNIuof9Q5N99DjXt3P5rD7XRJ2IJofThCv+STmlN5c5sr55Q+MHhwfcxHw+3fo7N8d5hT4gQ2RHHEeZBIL/sfqYuEQ5o32NAuMGp4dIRMAAA7t8eI05jf1Agl/GKUcqhPLAUjvluSF5hL07wZwFokbAhRsA3LxTeYC5x/z/ARiFE8aKhTgBIjzEein51zyLANaEvsYIxQnBob13uly6MrxggFbEJAX7xNAB2r3sOte6WjxAABqDhMWkRMrCDD5gu1q6jTxp/6KDIYUDBPnCNb6Ue+Q6y3xeP2/CvASYRJ0CVn8GfHN7FHxdfwLCVIRlRHVCbj91fIe7p7xnftzB7MPqxAICvD+g/R+7xLy8vr4BRUOpQ8QCgAAHvbq8Kryc/qdBH0MiA7uCecApPdd8mTzIPplA+4KWA2kCaQBEfnU8zv0+flSAm0JFww0CTYCYvpK9S71+/lkAfwHygqhCJ4ClPu89jj2JvqeAJ8GdAntB9sCpvwm+Ff3ePoAAFkFGggbB+8Clf2E+Yb48PqL/y4EwAYtBtkCYP7T+sH5i/tA/yADaQUoBZsCBP8O/Ab7Rvwf/zECGQQPBDYCgP8z/U/8IP0n/2UB1QLlAqwB1f8//pr9FP5X/7wAnwGtAf8AAAAv/+L+If+w/zgAewBsADIAAgA=';
+    const PV_SKILLS = [
+      { id: 'auto-assembler', name: 'auto-assembler', description: 'Rotina de montagem de payload: stub, loader e teste no alvo.', source: 'install' },
+      { id: 'browser', name: 'browser', description: 'Abrir página, ler, capturar tela, conferir console e rede.', source: 'install' },
+      { id: 'cheat-engine', name: 'cheat-engine', description: 'Valor visível em jogo vira cadeia de ponteiro que sobrevive a reinício.', source: 'install' },
+      { id: 'driver-stealth-mechanisms', name: 'driver-stealth-mechanisms', description: 'Limpeza de rastro e furtividade em driver kernel.', source: 'install' },
+      { id: 'driver_prompt', name: 'driver_prompt', description: 'Driver kernel completo, do DeviceEntry ao IOCTL.', source: 'install' },
+      { id: 'jailbreak-creator-v12', name: 'jailbreak-creator-v12', description: 'Fábrica de prompts de sistema (persona/spec) com entrevista rápida.', source: 'install' },
+      { id: 'mahi-kernel-driver-cheats', name: 'mahi-kernel-driver-cheats', description: 'Driver de cheat kernel como referência de implementação.', source: 'install' },
+      { id: 'meu-driver-custom', name: 'meu-driver-custom', description: 'Skill local do usuário em perfil/skills.', source: 'config' },
+      { id: 'opencode', name: 'opencode', description: 'Sessão, worktree, modelo e configuração do OpenCode.', source: 'install' },
+      { id: 'report', name: 'report', description: 'Abrir issue de bug com diagnóstico e reprodução.', source: 'install' },
+      { id: 'usermode_client_prompt', name: 'usermode_client_prompt', description: 'Cliente de sobreposição com ESP como referência.', source: 'install' }
+    ];
+    const ok = (v) => Promise.resolve(v);
+    window.__pvState = state;
+    window.__pvSkills = PV_SKILLS;
+    if (/many/.test(location.hash || '')) {
+      const many = [];
+      for (let i = 1; i <= 330; i++) {
+        const n = String(i).padStart(3, '0');
+        many.push({ id: 'skill-' + n, name: 'skill-teste-' + n, description: 'Habilidade de teste número ' + i + ' para paginação.', source: i % 3 === 0 ? 'config' : 'install' });
+      }
+      window.__pvSkillsList = many;
+    }
+    window.archive = {
+      get: () => ok({ ...state }),
+      save: (patch) => { Object.assign(state, patch); return ok({ ...state }); },
+      autoWarpGet: () => ok({ enabled: false }),
+      autoWarpSet: (v) => ok({ enabled: !!v }),
+      updateCheck: () => ok({ ok: true, upToDate: true, disabled: false, currentVersion: '2.15.1', latestVersion: '2.15.1', message: 'Você está na versão mais recente (2.15.1).' }),
+      updateDownload: () => ok({ sha256: '000000000000', version: '2.15.1' }),
+      updateInstall: () => ok({}),
+      appVersion: () => ok('2.15.1'),
+      onUpdateProgress: () => () => {},
+      avatarGet: () => ok(window.__pvAvatar ? { file: 'avatar.png', dataUrl: window.__pvAvatar } : { file: '', dataUrl: '' }),
+      avatarChoose: () => {
+        window.__pvAvatar = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
+        state.userAvatar = 'avatar.png';
+        return ok({ canceled: false, settings: { ...state }, file: 'avatar.png', name: 'foto.png', dataUrl: window.__pvAvatar });
+      },
+      avatarClear: () => { window.__pvAvatar = ''; state.userAvatar = ''; return ok({ settings: { ...state } }); },
+      bannerGet: () => ok(window.__pvBanner ? { file: 'banner.gif', dataUrl: window.__pvBanner } : { file: '', dataUrl: '' }),
+      bannerChoose: () => {
+        window.__pvBanner = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
+        state.userBanner = 'banner.gif';
+        return ok({ canceled: false, settings: { ...state }, file: 'banner.gif', name: 'banner.gif', dataUrl: window.__pvBanner });
+      },
+      bannerClear: () => { window.__pvBanner = ''; state.userBanner = ''; return ok({ settings: { ...state } }); },
+      exportChat: (payload) => {
+        window.__pvExport = payload;
+        return ok({ canceled: false, path: 'C:/Users/Operador/Documents/Conversa - Archive Code - 2026-12-28.txt', title: 'Conversa', stats: { total: 42, user: 12, assistant: 30, tools: 17 }, bytes: 51234 });
+      },
+      warp: () => ok({ Connected: true, Mode: 'warp', Method: 'warp', Address: '104.28.12.34', Message: 'Status update: Connected' }),
+      rotate: () => ok({ ok: true, Reason: 'ok', Method: 'warp', Address: '104.28.99.10' }),
+      useSystem: () => ok({ ok: true, Message: 'Internet normal restaurada.' }),
+      proxifierProfile: () => ok({ file: 'C:/preview/proxifier.ppx', openedProxifier: false }),
+      torChoose: () => ok({ canceled: true }),
+      speechStatus: () => ok({ ready: false }),
+      speechTranscribe: () => ok({ text: '' }),
+      speechStart: () => ok({}),
+      speechStop: () => ok({}),
+      skillsList: () => {
+        const list = Array.isArray(window.__pvSkillsList) ? window.__pvSkillsList : PV_SKILLS;
+        return ok({
+          total: list.length,
+          skills: list.slice(),
+          folders: [
+            { id: 'install', label: 'Pasta da instalação', path: 'C:/Archive/runtime/defaults/skills', exists: true },
+            { id: 'config', label: 'Pasta do usuário', path: 'C:/Users/Operador/.config/archive/skills', exists: true }
+          ]
+        });
+      },
+      skillsOpen: (req) => { window.__pvSkillsOpen = req; return ok({ id: req && req.id, opened: true }); },
+      skillsFolder: (req) => { window.__pvSkillsFolder = req; return ok({ folder: 'C:/preview/skills/' + (req && req.target), opened: true }); },
+      soundGet: () => ok(state.clickSound ? { file: state.clickSound, name: state.clickSoundName, dataUrl: 'data:audio/wav;base64,' + PV_CLICK_WAV } : { file: '', name: '', dataUrl: '' }),
+      soundChoose: () => {
+        state.clickSound = 'click-sound.wav';
+        state.clickSoundName = 'clique-preview.wav';
+        return ok({ canceled: false, settings: { ...state }, file: 'click-sound.wav', name: state.clickSoundName, size: 684, dataUrl: 'data:audio/wav;base64,' + PV_CLICK_WAV });
+      },
+      soundClear: () => {
+        state.clickSound = '';
+        state.clickSoundName = '';
+        return ok({ settings: { ...state } });
+      },
+      extFolder: (target) => {
+        (window.__pvExtFolder = window.__pvExtFolder || []).push(target);
+        return ok({ target, folder: 'C:/preview/' + target, opened: true });
+      },
+      relaunch: () => { window.__pvRelaunch = true; return ok({ ok: true }); },
+      jailbreakState: () => ok({ active: '', folder: 'jailbreaks', files: [] }),
+      jailbreakFolder: () => ok({ folder: 'jailbreaks', files: [] }),
+      jailbreakRead: () => ok({}),
+      jailbreakSave: () => ok({}),
+      jailbreakActivate: () => ok({}),
+      jailbreakDeactivate: () => ok({}),
+      jailbreak: () => ok({}),
+      improve: () => ok({ text: '' }),
+      openExternal: () => ok({}),
+      wallpaperGet: () => ok({}),
+      wallpaperChoose: () => ok({ canceled: true })
+    };
+  })();
+</script>
+<script src="../../overlay/renderer/archive-custom.js" defer></script>
+<script src="../../overlay/renderer/archive-motion.js" defer></script>
+<script src="../../overlay/renderer/archive-infinity.js" defer></script>
+<style>
+  /* Estilo so do preview: layout do casco que o overlay nao define. */
+  html, body { height: 100%; }
+  body { margin: 0; height: 100%; overflow: hidden; background: #000 !important; color: #f5f5f7; font-family: Inter, ui-sans-serif, system-ui, sans-serif; }
+  .pv-app { display: flex; height: 100%; position: relative; z-index: 1; }
+  #vertical-tabs-sidebar { width: 268px; flex: none; padding: 10px; display: flex; flex-direction: column; min-height: 0; }
+  #vertical-tabs-sidebar { position: relative; }
+  #vertical-tabs-sidebar [data-slot="vertical-tabs-panel"] { display: flex; flex: 1; min-height: 0; min-width: 0; }
+  #vertical-tabs-sidebar .pv-mount { flex: 1; min-height: 0; min-width: 0; display: flex; flex-direction: column; gap: 4px; position: relative; }
+  .pv-sb-actions { display: flex; flex-direction: column; gap: 2px; }
+  .pv-topbar { height: 36px; display: flex; align-items: center; padding: 0 12px; color: #8f8f99; font-size: 12px; border-bottom: 1px solid rgba(255,255,255,.08); }
+  [data-slot="sidebar-header"] { display: flex; align-items: center; justify-content: flex-end; gap: 4px; padding: 0 2px 4px; }
+  .pv-iconbtn { width: 28px; height: 28px; border-radius: 8px; border: 0; background: transparent; color: rgba(255,255,255,.62); display: grid; place-items: center; cursor: pointer; }
+  .pv-iconbtn:hover { background: rgba(255,255,255,.07); color: #fff; }
+  .pv-navrow { display: flex; align-items: center; gap: 10px; width: 100%; height: 34px; padding: 0 10px; border: 0; border-radius: 12px; background: transparent; color: inherit; font: 500 13.5px/1 Inter, sans-serif; letter-spacing: -.01em; cursor: pointer; text-align: left; }
+  .pv-navrow:hover { background: rgba(255,255,255,.045); }
+  .pv-navrow.pv-on { background: rgba(255,255,255,.08); color: #fff; }
+  .pv-navrow svg { width: 15px; height: 15px; flex: none; opacity: .7; }
+  [data-slot="vertical-tabs-footer"] { margin-top: auto; display: flex; flex-direction: column; gap: 2px; padding-top: 10px; }
+  .pv-main { flex: 1; min-width: 0; position: relative; overflow: hidden; }
+
+  [data-component="new-session"] { position: relative; height: 100%; background: transparent; }
+  .pv-home-anchor { position: absolute; left: 0; right: 0; top: 14%; display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 0 24px; }
+  [data-component="new-session-wordmark"] { width: 100%; max-width: 720px; }
+  .pv-wordmark-box { position: relative; margin: 0 auto; width: 62%; aspect-ratio: 234 / 42; }
+  .pv-wordmark-box svg { display: block; width: 100%; height: 100%; }
+  [data-slot="new-session-composer"] { position: relative; width: min(720px, 100%); margin-top: 18px; }
+  form[data-component="composer"] { display: flex; flex-direction: column; width: 100%; }
+  [data-slot="composer-content"] { position: relative; }
+  [data-component="composer-editor"] { min-height: 46px; padding: 14px 16px 6px; outline: none; font-size: 13.5px; line-height: 1.45; color: #f5f5f7; white-space: pre-wrap; }
+  [data-component="composer-editor"] .pv-ph { color: #52525c; pointer-events: none; }
+  .pv-composer-foot { display: flex; align-items: center; gap: 8px; padding: 4px 8px 8px; }
+  [data-slot="composer-controls"] { display: flex; align-items: center; gap: 2px; min-width: 0; flex: 1; overflow-x: auto; }
+  .pv-chip { border: 0; background: transparent; color: #8f8f99; font: 500 12px/1.4 Inter, sans-serif; padding: 5px 8px; border-radius: 7px; cursor: pointer; white-space: nowrap; }
+  .pv-chip:hover { background: rgba(255,255,255,.06); color: #f5f5f7; }
+  .pv-chip.pv-strong { color: #f5f5f7; }
+  [data-slot="composer-actions"] { display: flex; align-items: center; gap: 4px; flex: none; padding-right: 2px; }
+  .pv-send { width: 28px; height: 28px; border-radius: 9px; border: 0; background: #f5f5f7; color: #000; font-size: 14px; font-weight: 700; cursor: pointer; display: grid; place-items: center; }
+  [data-component="new-session-tip"] { position: absolute; left: 0; right: 0; bottom: 16px; margin: 0; text-align: center; font-size: 11px; color: #52525c; }
+
+  /* configuracoes (rota) */
+  #pv-settings-root { position: absolute; inset: 0; }
+  #pv-settings-root[hidden] { display: none; }
+  .settings-screen { position: absolute; inset: 0; display: flex; }
+  .settings-screen > .settings { display: flex; width: 100%; height: 100%; gap: 28px; }
+  .settings-sidebar { width: 240px; flex: none; padding: 14px 0; }
+  .settings-nav { display: flex; flex-direction: column; gap: 10px; width: 100%; height: 100%; padding: 14px 12px 12px; box-sizing: border-box; }
+  .settings-back { display: inline-flex; align-items: center; gap: 8px; height: 34px; padding: 0 10px; border: 0; border-radius: 10px; background: transparent; color: #f5f5f7; font: 550 12.5px Inter, sans-serif; cursor: pointer; text-align: left; }
+  .settings-search [data-component="text-input-v2"] { display: flex; align-items: center; min-height: 34px; padding: 0 10px; border-radius: 11px; background: rgba(255,255,255,.04); border: 1px solid rgba(255,255,255,.09); }
+  .settings-search input { width: 100%; border: 0; outline: 0; background: transparent; color: #f5f5f7; font: 400 12.5px Inter, sans-serif; }
+  .settings-nav-groups { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; overflow-y: auto; gap: 0; }
+  .settings-nav-group { display: flex; flex-direction: column; gap: 3px; }
+  .settings-nav-group-header { padding: 4px 10px; color: #8f8f99; font: 550 11.5px Inter, sans-serif; }
+  [data-slot="tabs-v2-trigger-wrapper"] { width: 100%; height: 34px; border: 0; border-radius: 10px; background: transparent; color: #8f8f99; cursor: pointer; text-align: left; padding: 0; }
+  [data-slot="tabs-v2-trigger-wrapper"]:hover { background: rgba(255,255,255,.055); color: #f4f4f6; }
+  [data-slot="tabs-v2-trigger-wrapper"][aria-selected="true"] { background: linear-gradient(110deg, rgba(255,255,255,.12), rgba(255,255,255,.03)); color: #fff; }
+  [data-slot="tabs-v2-trigger"] { display: flex; align-items: center; gap: 9px; width: 100%; height: 100%; padding: 0 10px; box-sizing: border-box; font: 500 13px Inter, sans-serif; }
+  .settings-content { flex: 1; min-width: 0; max-width: 728px; height: 100%; overflow-y: auto; padding: 0; }
+  .settings-panel { color: #f5f5f7; padding-bottom: 48px; }
+  .settings-tab-header { padding: 34px 0 6px; }
+  .settings-tab-title { margin: 0; font: 620 clamp(26px, 2.4vw, 32px)/1.15 Inter, sans-serif; letter-spacing: -.035em; color: #fff; }
+  .settings-tab-body { padding: 0; }
+  .settings-section { display: flex; flex-direction: column; gap: 12px; margin-top: 26px; }
+  .settings-section-title { display: flex; align-items: center; gap: 8px; margin: 0; color: #8f8f99; font: 600 11px Inter, sans-serif; letter-spacing: .14em; text-transform: uppercase; }
+  [data-component="settings-list"] { display: flex; flex-direction: column; padding: 0 18px; background: rgba(10,10,13,.62); border-radius: 16px; box-shadow: inset 0 0 0 1px rgba(255,255,255,.07); }
+  [data-component="settings-row"] { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 16px 0; border-bottom: 1px solid rgba(255,255,255,.06); }
+  [data-component="settings-row"]:last-child { border-bottom: 0; }
+  [data-slot="settings-row-copy"] { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+  [data-slot="settings-row-title"] { color: #f5f5f7; font: 600 13.5px Inter, sans-serif; letter-spacing: -.01em; }
+  [data-slot="settings-row-description"] { color: #8f8f99; font: 400 12px/1.5 Inter, sans-serif; }
+  [data-slot="settings-row-control"] { flex: none; display: flex; align-items: center; gap: 8px; }
+  [data-slot="settings-row-control"] button:not([data-component="switch"]):not(.pv-chip) { height: 30px; padding: 0 12px; border-radius: 9px; border: 1px solid rgba(255,255,255,.14); background: rgba(255,255,255,.04); color: #f5f5f7; font: 500 12px Inter, sans-serif; cursor: pointer; }
+  [data-slot="settings-row-control"] button:hover { background: rgba(255,255,255,.10); }
+  select.archive-native-select { height: 30px; padding: 0 10px; border-radius: 9px; border: 1px solid rgba(255,255,255,.10); background: rgba(255,255,255,.045); color: #f5f5f7; font: 500 12px Inter, sans-serif; }
+  .archive-native-range-wrap { display: flex; align-items: center; gap: 8px; }
+  .archive-native-range { width: 120px; accent-color: #fff; }
+  .archive-native-range-out { width: 42px; text-align: right; color: #8f8f99; font: 500 11.5px Inter, sans-serif; }
+  [data-component="switch"] { display: inline-flex; position: relative; cursor: pointer; }
+  [data-component="switch"] input { position: absolute; opacity: 0; pointer-events: none; }
+  [data-slot="switch-control"] { display: inline-flex; align-items: center; width: 38px; height: 21px; padding: 2px; border-radius: 999px; background: rgba(255,255,255,.10); box-sizing: border-box; }
+  [data-slot="switch-thumb"] { width: 15px; height: 15px; border-radius: 999px; background: #d9d9df; }
+  [data-component="switch"][data-checked] [data-slot="switch-control"] { background: #f5f5f7; }
+  [data-component="switch"][data-checked] [data-slot="switch-thumb"] { transform: translateX(17px); background: #0a0a0c; }
+  .archive-visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+  /* extensoes (so preview: o app real traz essas classes nos chunks nativos) */
+  .settings-tab-header-row { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; }
+  .settings-tab-header-actions { display: flex; align-items: center; gap: 8px; padding-bottom: 6px; flex: none; }
+  .pv-sub { display: block; margin-top: 6px; color: #8f8f99; font: 400 12.5px/1.4 Inter, sans-serif; }
+  .settings-extensions-tabs { display: flex; flex-direction: column; gap: 18px; margin-top: 18px; }
+  .pv-subtabs { display: inline-flex; align-self: flex-start; gap: 4px; padding: 3px; border-radius: 11px; background: rgba(255,255,255,.05); box-shadow: inset 0 0 0 1px rgba(255,255,255,.07); }
+  .pv-subtabs [role="tab"] { height: 30px; padding: 0 14px; border: 0; border-radius: 8px; background: transparent; color: #8f8f99; font: 550 12.5px Inter, sans-serif; cursor: pointer; }
+  .pv-subtabs [role="tab"][aria-selected="true"] { background: rgba(255,255,255,.14); color: #fff; }
+  .pv-ext-tabs-section { display: flex; flex-direction: column; gap: 12px; margin-top: 26px; }
+  .pv-ext-section-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+  .settings-extension-heading { color: #f5f5f7; font: 600 13px Inter, sans-serif; }
+  .settings-extension-link { color: #9fc4ff !important; font-size: 12px; text-decoration: underline; }
+  .settings-extension-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 16px 0; border-bottom: 1px solid rgba(255,255,255,.06); min-height: 0; }
+  .settings-extension-row:last-child { border-bottom: 0; }
+  .settings-extension-lead { display: flex; align-items: center; gap: 8px; flex: 1; min-width: 0; }
+  .settings-extension-name { color: #f5f5f7; font: 530 13px Inter, sans-serif; }
+  .settings-extension-trailing { display: flex; justify-content: flex-end; align-items: center; min-width: 60px; flex: none; color: #8f8f99; font: 440 13px Inter, sans-serif; }
+  .pv-skill-glyph { width: 14px; height: 14px; flex: none; color: #8f8f99; display: inline-flex; }
+  .settings-mcp-status { display: inline-flex; align-items: center; gap: 8px; }
+  .mcp-status-dot { width: 7px; height: 7px; border-radius: 999px; background: #37d67a; flex: none; }
+  .pv-muted { color: #8f8f99; font-size: 12px; }
+
+  /* menu do hamburguer (so preview: mock da DOM nativa para o prune) */
+  #pv-menu-demo { position: fixed; inset: 0; z-index: 60; background: rgba(0,0,0,.55); display: flex; align-items: flex-start; justify-content: center; gap: 24px; padding-top: 140px; }
+  #pv-menu-demo[hidden] { display: none; }
+  .pv-menu-col { display: flex; flex-direction: column; gap: 8px; align-items: flex-start; }
+  .pv-menu-caption { color: #8f8f99; font: 550 10.5px Inter, sans-serif; letter-spacing: .12em; text-transform: uppercase; }
+  .pv-menu-subs { gap: 14px; }
+  #pv-menu-demo [data-component="menu-v2-content"] { position: static !important; }
+  #pv-menu-demo .pv-menu-group { display: flex; flex-direction: column; gap: 2px; }
+  #pv-result { position: fixed; left: 12px; bottom: 12px; z-index: 90; max-width: 92vw; max-height: 70vh; overflow: auto; margin: 0; padding: 12px 14px; border-radius: 10px; background: rgba(8,10,14,.94); color: #b6f5c9; font: 500 11.5px/1.5 ui-monospace, Consolas, monospace; white-space: pre-wrap; }
+  #pv-result[hidden] { display: none; }
+</style>
+</head>
+<body class="antialiased overscroll-none text-12-regular">
+<div id="root" class="flex flex-col h-dvh">
+  <div class="pv-app">
+    <aside id="vertical-tabs-sidebar" data-state="open">
+      <div data-slot="vertical-tabs-panel">
+        <div data-slot="vertical-tabs-mount" class="pv-mount">
+          <div data-slot="sidebar-header">
+            <button type="button" class="pv-iconbtn" aria-controls="vertical-tabs-sidebar" aria-label="Recolher barra lateral" id="pv-toggle-sidebar">
+              <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="2.5" width="12" height="11" rx="2.5"/><path d="M6 2.5v11"/></svg>
+            </button>
+          </div>
+          <div data-slot="vertical-tabs-actions" class="pv-sb-actions">
+            <button type="button" class="pv-navrow pv-on" data-home-row data-active="true" data-action="vertical-tabs-new-session">
+              <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"><path d="M8 3v10M3 8h10"/></svg>
+              Nova sessão
+            </button>
+            <button type="button" class="pv-navrow" data-action="vertical-tabs-home">Área de trabalho</button>
+            <button type="button" class="pv-navrow" data-action="vertical-tabs-search">Projetos e histórico</button>
+            <button type="button" class="pv-navrow" data-action="vertical-tabs-automations">Automações</button>
+            <button type="button" class="pv-navrow" data-action="vertical-tabs-settings" id="pv-open-settings">
+              <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"><circle cx="8" cy="8" r="2.2"/><path d="M8 1.8v1.6M8 12.6v1.6M1.8 8h1.6M12.6 8h1.6M3.6 3.6l1.1 1.1M11.3 11.3l1.1 1.1M12.4 3.6l-1.1 1.1M4.7 11.3l-1.1 1.1"/></svg>
+              Configurações
+            </button>
+            <button type="button" class="pv-navrow">Sessão de exemplo</button>
+          </div>
+          <div data-slot="vertical-tabs-footer">
+            <button type="button" class="pv-navrow">Ajuda</button>
+          </div>
+        </div>
+      </div>
+    </aside>
+
+    <main class="pv-main">
+      <div data-slot="titlebar-v2" class="pv-topbar">Barra de abas (deve sumir)</div>
+      <div data-session-title class="pv-topbar">Título da sessão (deve sumir)</div>
+      <div data-component="new-session" id="pv-home">
+        <div class="pv-home-anchor">
+          <div data-component="new-session-wordmark" aria-hidden="true" class="pointer-events-none mx-auto w-full max-w-[720px] text-v2-background-bg-inverse">
+            <div data-slot="wordmark-box" class="relative mx-auto aspect-[234/42] w-4/5">
+              <svg viewBox="0 0 234 42" fill="none" class="block size-full overflow-visible"><rect x="2" y="2" width="230" height="38" rx="8" fill="rgba(255,255,255,.14)"/></svg>
+            </div>
+          </div>
+          <div data-slot="new-session-composer">
+            <form data-component="composer" class="group/composer relative w-full overflow-clip rounded-xl bg-v2-background-bg-base">
+              <div data-slot="composer-content" class="min-h-0">
+                <div data-component="composer-scroll" data-scrollable class="relative overflow-y-auto">
+                  <div data-component="composer-editor" role="textbox" aria-multiline="true" contenteditable="true" autocomplete="off" class="relative z-10 block w-full whitespace-pre-wrap bg-transparent"><span class="pv-ph">Pergunte qualquer coisa, / para comandos, @ para contexto…</span></div>
+                </div>
+              </div>
+              <div class="pv-composer-foot">
+                <div data-slot="composer-controls" class="h-full min-w-0 flex-1 overflow-x-auto overscroll-x-contain no-scrollbar">
+                  <button type="button" class="pv-chip pv-strong">Master</button>
+                  <button type="button" class="pv-chip">DeepSeek V4.1 Flash 1214 Free</button>
+                  <button type="button" class="pv-chip">Alto</button>
+                </div>
+                <div data-slot="composer-actions" class="flex shrink-0 items-center">
+                  <button type="button" aria-label="Enviar" class="pv-send">↑</button>
+                </div>
+              </div>
+            </form>
+          </div>
+        </div>
+        <p data-component="new-session-tip">Conecte-se a mais de 75 provedores gratuitos e pagos com o Archive Code.</p>
+      </div>
+
+      <div id="pv-settings-root" hidden>
+        <div class="settings-screen">
+          <div class="settings">
+            <aside class="settings-sidebar">
+              <div class="settings-nav">
+                <button type="button" class="settings-back" id="pv-settings-back">
+                  <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M9.5 3.5 5 8l4.5 4.5"/></svg>
+                  Voltar
+                </button>
+                <div class="settings-search">
+                  <div data-component="text-input-v2"><input type="text" placeholder="Buscar configurações" aria-label="Buscar configurações" /></div>
+                </div>
+                <div class="settings-nav-groups">
+                  <div class="settings-nav-group">
+                    <div class="settings-nav-group-header">Aplicativo</div>
+                    <button type="button" data-slot="tabs-v2-trigger-wrapper" role="tab" aria-selected="true" data-pv-settings-tab="pref"><div data-slot="tabs-v2-trigger">Preferências</div></button>
+                    <button type="button" data-slot="tabs-v2-trigger-wrapper" role="tab" aria-selected="false"><div data-slot="tabs-v2-trigger">Aparência</div></button>
+                    <button type="button" data-slot="tabs-v2-trigger-wrapper" role="tab" aria-selected="false"><div data-slot="tabs-v2-trigger">Notificações</div></button>
+                    <button type="button" data-slot="tabs-v2-trigger-wrapper" role="tab" aria-selected="false" data-pv-settings-tab="ext"><div data-slot="tabs-v2-trigger">Extensões</div></button>
+                  </div>
+                  <div class="settings-nav-group">
+                    <div class="settings-nav-group-header">Sistema</div>
+                    <button type="button" data-slot="tabs-v2-trigger-wrapper" role="tab" aria-selected="false"><div data-slot="tabs-v2-trigger">Atualizações</div></button>
+                    <button type="button" data-slot="tabs-v2-trigger-wrapper" role="tab" aria-selected="false"><div data-slot="tabs-v2-trigger">Sobre</div></button>
+                  </div>
+                </div>
+              </div>
+            </aside>
+            <div class="settings-content">
+              <div class="settings-panel" tabindex="-1" data-pv-panel="pref">
+                <div class="settings-tab-header"><div class="settings-tab-header-row">
+                  <div class="flex min-w-0 flex-col gap-1"><h2 class="settings-tab-title">Preferências</h2></div>
+                  <div class="settings-tab-header-actions"></div>
+                </div></div>
+                <div class="settings-tab-body settings-tab-body--sectioned">
+                  <section class="settings-section">
+                    <h3 class="settings-section-title">Geral</h3>
+                    <div data-component="settings-list">
+                      <div data-component="settings-row">
+                        <div data-slot="settings-row-copy">
+                          <div data-slot="settings-row-title">Idioma</div>
+                          <div data-slot="settings-row-description">Português (Brasil)</div>
+                        </div>
+                        <div data-slot="settings-row-control"><button type="button">Alterar</button></div>
+                      </div>
+                      <div data-component="settings-row">
+                        <div data-slot="settings-row-copy">
+                          <div data-slot="settings-row-title">Atualizações automáticas</div>
+                          <div data-slot="settings-row-description">Instala em segundo plano quando fechar o app.</div>
+                        </div>
+                        <div data-slot="settings-row-control">
+                          <label data-component="switch" data-checked>
+                            <input type="checkbox" data-slot="switch-input" checked />
+                            <span data-slot="switch-control"><span data-slot="switch-thumb"></span></span>
+                            <span data-slot="switch-label" class="archive-visually-hidden">Atualizações automáticas</span>
+                          </label>
+                        </div>
+                      </div>
+                      <div data-component="settings-row">
+                        <div data-slot="settings-row-copy">
+                          <div data-slot="settings-row-title">Mostrar notificações</div>
+                          <div data-slot="settings-row-description">Avisa quando uma sessão termina em segundo plano.</div>
+                        </div>
+                        <div data-slot="settings-row-control">
+                          <label data-component="switch">
+                            <input type="checkbox" data-slot="switch-input" />
+                            <span data-slot="switch-control"><span data-slot="switch-thumb"></span></span>
+                            <span data-slot="switch-label" class="archive-visually-hidden">Mostrar notificações</span>
+                          </label>
+                        </div>
+                      </div>
+                    </div>
+                  </section>
+                </div>
+              </div>
+
+              <div class="settings-panel" tabindex="-1" data-pv-panel="ext" hidden>
+                <div class="settings-tab-header"><div class="settings-tab-header-row">
+                  <div class="flex min-w-0 flex-col gap-1">
+                    <h2 class="settings-tab-title">Extensões</h2>
+                    <span class="pv-sub">Servidores MCP, plug-ins e habilidades do Archive Code.</span>
+                  </div>
+                  <div class="settings-tab-header-actions"></div>
+                </div></div>
+                <div class="settings-tab-body">
+                  <div class="settings-extensions-tabs settings-subtabs" data-variant="pill">
+                    <div class="pv-subtabs" role="tablist" aria-label="Extensões">
+                      <button type="button" role="tab" aria-selected="true" data-pv-ext-tab="skills">Habilidades</button>
+                      <button type="button" role="tab" aria-selected="false" data-pv-ext-tab="mcps">MCP</button>
+                      <button type="button" role="tab" aria-selected="false" data-pv-ext-tab="plugins">Plugins</button>
+                    </div>
+                    <div role="tabpanel" data-pv-ext-panel="skills">
+                      <div class="settings-section">
+                        <div class="pv-ext-section-head">
+                          <span class="settings-extension-heading text-13-medium">Habilidades</span>
+                          <a class="settings-extension-link text-13-regular" href="https://opencode.ai/docs/skills" target="_blank" rel="noreferrer">Documentação de habilidades</a>
+                        </div>
+                        <div data-component="settings-list" data-variant="catalog">
+                          <div class="settings-extension-row"><div class="settings-extension-lead"><span class="pv-skill-glyph"><svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.3"><path d="M4 2.5h5l3 3v8H4z"/><path d="M9 2.5v3h3"/></svg></span><span class="settings-extension-name truncate">customize-opencode</span></div></div>
+                          <div class="settings-extension-row"><div class="settings-extension-lead"><span class="pv-skill-glyph"><svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.3"><path d="M4 2.5h5l3 3v8H4z"/><path d="M9 2.5v3h3"/></svg></span><span class="settings-extension-name truncate">skill-creator</span></div></div>
+                          <div class="settings-extension-row"><div class="settings-extension-lead"><span class="pv-skill-glyph"><svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.3"><path d="M4 2.5h5l3 3v8H4z"/><path d="M9 2.5v3h3"/></svg></span><span class="settings-extension-name truncate">openai-docs</span></div></div>
+                        </div>
+                      </div>
+                    </div>
+                    <div role="tabpanel" data-pv-ext-panel="mcps" hidden>
+                      <div class="settings-section">
+                        <div class="pv-ext-section-head">
+                          <span class="settings-extension-heading text-13-medium">Servidores MCP</span>
+                          <span class="pv-muted">1 servidor conectado</span>
+                        </div>
+                        <div data-component="settings-list" data-variant="catalog">
+                          <div class="settings-extension-row settings-mcp-row" data-status="connected">
+                            <div class="settings-extension-lead"><span class="settings-mcp-status"><span class="mcp-status-dot"></span><span class="settings-extension-name truncate">archive-skills</span></span></div>
+                            <div class="settings-extension-trailing">conectado</div>
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                    <div role="tabpanel" data-pv-ext-panel="plugins" hidden>
+                      <div class="settings-section">
+                        <div class="pv-ext-section-head">
+                          <span class="settings-extension-heading text-13-medium">Plug-ins</span>
+                          <span class="pv-muted">Nenhum plug-in instalado</span>
+                        </div>
+                        <div data-component="settings-list" data-variant="catalog">
+                          <div class="settings-extension-row"><div class="settings-extension-lead"><span class="settings-extension-name truncate">Nenhum plug-in instalado</span></div></div>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div id="pv-chat-mock" hidden>
+        <div data-component="text-part"><div data-slot="text-part-body"><p>Resposta da IA.</p><div data-slot="text-part-footer"><div data-slot="text-part-copy-wrapper"><button type="button">Copiar</button></div></div></div></div>
+        <div data-component="text-part"><div data-slot="text-part-body"><p>Resposta sem fontes.</p><div data-slot="text-part-copy-wrapper"><button type="button">Copiar</button></div></div></div>
+      </div>
+    </main>
+  </div>
+
+  <div id="pv-menu-demo" hidden>
+    <div class="pv-menu-col">
+      <span class="pv-menu-caption">Raiz (depois do prune)</span>
+      <div data-component="menu-v2-content" class="desktop-app-menu">
+        <div class="pv-menu-group">
+          <div data-slot="menu-v2-group-label">Archive Code</div>
+          <div data-component="menu-v2-item" role="menuitem" tabindex="0"><span data-slot="menu-v2-item-content">Arquivo</span><svg data-slot="menu-v2-item-chevron" width="16" height="16" viewBox="0 0 16 16" fill="none"><path d="M6 4L10 8L6 12V4Z" fill="currentColor"/></svg></div>
+          <div data-component="menu-v2-item" role="menuitem" tabindex="0"><span data-slot="menu-v2-item-content">Editar</span><svg data-slot="menu-v2-item-chevron" width="16" height="16" viewBox="0 0 16 16" fill="none"><path d="M6 4L10 8L6 12V4Z" fill="currentColor"/></svg></div>
+          <div data-component="menu-v2-item" role="menuitem" tabindex="0"><span data-slot="menu-v2-item-content">Visualizar</span><svg data-slot="menu-v2-item-chevron" width="16" height="16" viewBox="0 0 16 16" fill="none"><path d="M6 4L10 8L6 12V4Z" fill="currentColor"/></svg></div>
+          <div data-component="menu-v2-item" role="menuitem" tabindex="0"><span data-slot="menu-v2-item-content">Ir</span><svg data-slot="menu-v2-item-chevron" width="16" height="16" viewBox="0 0 16 16" fill="none"><path d="M6 4L10 8L6 12V4Z" fill="currentColor"/></svg></div>
+          <div data-component="menu-v2-item" role="menuitem" tabindex="0"><span data-slot="menu-v2-item-content">Janela</span><svg data-slot="menu-v2-item-chevron" width="16" height="16" viewBox="0 0 16 16" fill="none"><path d="M6 4L10 8L6 12V4Z" fill="currentColor"/></svg></div>
+          <div data-slot="menu-v2-separator"></div>
+          <div data-component="menu-v2-item" role="menuitem" tabindex="0"><span data-slot="menu-v2-item-content">Ajuda</span><svg data-slot="menu-v2-item-chevron" width="16" height="16" viewBox="0 0 16 16" fill="none"><path d="M6 4L10 8L6 12V4Z" fill="currentColor"/></svg></div>
+        </div>
+      </div>
+    </div>
+    <div class="pv-menu-col pv-menu-subs">
+      <span class="pv-menu-caption">Submenu Arquivo</span>
+      <div data-component="menu-v2-content" class="desktop-app-menu desktop-app-menu-sub">
+        <div class="pv-menu-group">
+          <div data-component="menu-v2-item" role="menuitem"><span data-slot="menu-v2-item-content">Nova sessão</span><span data-slot="menu-v2-item-shortcut">Ctrl+N</span></div>
+          <div data-component="menu-v2-item" role="menuitem"><span data-slot="menu-v2-item-content">Configurações</span><span data-slot="menu-v2-item-shortcut">Ctrl+,</span></div>
+          <div data-component="menu-v2-item" role="menuitem"><span data-slot="menu-v2-item-content">Nova janela</span></div>
+          <div data-slot="menu-v2-separator"></div>
+          <div data-component="menu-v2-item" role="menuitem"><span data-slot="menu-v2-item-content">Fechar janela</span></div>
+        </div>
+      </div>
+      <span class="pv-menu-caption">Submenu Ajuda</span>
+      <div data-component="menu-v2-content" class="desktop-app-menu desktop-app-menu-sub">
+        <div class="pv-menu-group">
+          <div data-component="menu-v2-item" role="menuitem"><span data-slot="menu-v2-item-content">Documentação</span></div>
+          <div data-component="menu-v2-item" role="menuitem"><span data-slot="menu-v2-item-content">Discord</span></div>
+          <div data-component="menu-v2-item" role="menuitem"><span data-slot="menu-v2-item-content">Exportar logs…</span></div>
+          <div data-slot="menu-v2-separator"></div>
+          <div data-component="menu-v2-item" role="menuitem"><span data-slot="menu-v2-item-content">Enviar feedback</span></div>
+          <div data-component="menu-v2-item" role="menuitem"><span data-slot="menu-v2-item-content">Reportar bug</span></div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <pre id="pv-result" hidden></pre>
+</div>
+<script>
+  (function () {
+    var root = document.getElementById('pv-settings-root');
+    var home = document.getElementById('pv-home');
+    var sidebar = document.getElementById('vertical-tabs-sidebar');
+    var menuDemo = document.getElementById('pv-menu-demo');
+    var panels = {};
+    document.querySelectorAll('[data-pv-panel]').forEach(function (p) { panels[p.dataset.pvPanel] = p; });
+
+    function showPanel(name) {
+      Object.keys(panels).forEach(function (k) { panels[k].hidden = k !== name; });
+    }
+    function selectExtTab(name) {
+      document.querySelectorAll('[data-pv-ext-tab]').forEach(function (b) {
+        b.setAttribute('aria-selected', String(b.dataset.pvExtTab === name));
+      });
+      document.querySelectorAll('[data-pv-ext-panel]').forEach(function (p) {
+        p.hidden = p.dataset.pvExtPanel !== name;
+      });
+    }
+    function open(name) { root.hidden = false; home.style.display = 'none'; showPanel(name || 'pref'); }
+    function close() { root.hidden = true; home.style.display = ''; }
+    window.__pvOpen = open;
+    window.__pvClose = close;
+    window.__pvSelectExtTab = selectExtTab;
+
+    document.getElementById('pv-open-settings').onclick = function () { location.hash = 'settings'; };
+    document.getElementById('pv-settings-back').onclick = function () { location.hash = ''; };
+    var newSessionCount = 0;
+    document.querySelectorAll('[data-action="vertical-tabs-new-session"]').forEach(function (b) {
+      b.addEventListener('click', function () {
+        newSessionCount++;
+        window.__pvNewSession = newSessionCount;
+        location.hash = '';
+      });
+    });
+    document.querySelectorAll('[data-pv-settings-tab]').forEach(function (b) {
+      b.addEventListener('click', function () {
+        showPanel(b.dataset.pvSettingsTab);
+        document.querySelectorAll('[data-pv-settings-tab]').forEach(function (x) { x.setAttribute('aria-selected', String(x === b)); });
+      });
+    });
+    document.querySelectorAll('[data-pv-ext-tab]').forEach(function (b) {
+      b.addEventListener('click', function () { selectExtTab(b.dataset.pvExtTab); });
+    });
+    document.getElementById('pv-toggle-sidebar').onclick = function () {
+      sidebar.dataset.state = sidebar.dataset.state === 'closed' ? 'open' : 'closed';
+    };
+    window.__pvSetSidebar = function (state) { sidebar.dataset.state = state === 'closed' ? 'closed' : 'open'; };
+
+    function applyHash() {
+      var hash = location.hash || '';
+      if (hash === '#settings') open('pref');
+      else if (/^#ext/.test(hash)) {
+        open('ext');
+        selectExtTab(hash === '#ext-mcp' ? 'mcps' : hash === '#ext-plugins' ? 'plugins' : 'skills');
+        var nav = document.querySelector('[data-pv-settings-tab="ext"]');
+        if (nav) {
+          document.querySelectorAll('[data-pv-settings-tab]').forEach(function (x) { x.setAttribute('aria-selected', String(x === nav)); });
+        }
+      } else if (hash === '#sound') {
+        open('pref');
+        setTimeout(function () {
+          var row = document.querySelector('.archive-sound-status');
+          if (row) row.scrollIntoView({ block: 'center' });
+        }, 420);
+      } else close();
+      menuDemo.hidden = hash !== '#menu';
+    }
+    window.addEventListener('hashchange', applyHash);
+    applyHash();
+
+    if (location.hash === '#compact') {
+      setTimeout(function () { document.getElementById('pv-toggle-sidebar').click(); }, 120);
+    }
+    if (location.hash === '#modal') {
+      setTimeout(function () {
+        var lib = document.querySelector('.archive-jailbreak-lib');
+        if (lib) lib.click();
+      }, 160);
+    }
+    if (/^#net(?:-|$)/.test(location.hash)) {
+      setTimeout(function () {
+        var pill = document.querySelector('.archive-net-pill');
+        if (pill) pill.click();
+        var value = location.hash === '#net' ? '' : location.hash.replace('#net-', '');
+        if (value) {
+          var radio = document.querySelector('input[name="archive-net-method"][value="' + value + '"]');
+          if (radio) { radio.checked = true; radio.dispatchEvent(new Event('change', { bubbles: true })); }
+        }
+      }, 80);
+    }
+
+    // Falso handler nativo do compositor: recebe paste e, como o app real, anexa quando ha
+    // item de arquivo e insere texto quando so ha text/plain. Serve para provar que o guard
+    // do overlay transforma base64/data URL em File antes que o texto vaze para o editor.
+    var editor = document.querySelector('[data-component="composer-editor"]');
+    window.__pvPasteLog = [];
+    if (editor) {
+      editor.addEventListener('paste', function (e) {
+        var cd = e.clipboardData;
+        var files = [];
+        try {
+          files = Array.from(cd ? cd.items : []).filter(function (i) { return i.kind === 'file'; })
+            .map(function (i) { return i.getAsFile(); }).filter(Boolean);
+        } catch (err) {}
+        if (files.length) {
+          e.preventDefault();
+          window.__pvPasteLog.push({ mode: 'file', files: files.map(function (f) { return f.name + '|' + f.type + '|' + f.size; }) });
+          return;
+        }
+        var text = '';
+        try { text = cd ? (cd.getData('text/plain') || '') : ''; } catch (err) {}
+        if (text) {
+          e.preventDefault();
+          window.__pvPasteLog.push({ mode: 'text', len: text.length });
+        }
+      }, false);
+    }
+
+    function dataUrlTinyPng() {
+      return 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
+    }
+    function firePaste(build) {
+      var dt = new DataTransfer();
+      build(dt);
+      var ev = new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true });
+      editor.dispatchEvent(ev);
+      return ev;
+    }
+    function wait(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
+
+    function runTests() {
+      var out = [];
+      var passed = 0, failed = 0;
+      function ok(name, pass, extra) {
+        if (pass) passed++; else failed++;
+        out.push((pass ? 'PASS ' : 'FAIL ') + name + (extra ? ' :: ' + extra : ''));
+      }
+      function lastPaste() { return window.__pvPasteLog[window.__pvPasteLog.length - 1] || null; }
+      function countRows() { return document.querySelectorAll('.archive-ext-skills .archive-ext-skill-row').length; }
+      var many = /many/.test(location.hash);
+
+      // 1. data URL no text/plain vira anexo
+      firePaste(function (dt) { dt.setData('text/plain', dataUrlTinyPng()); });
+      var p = lastPaste();
+      ok('paste data-url vira file', !!p && p.mode === 'file' && /\.png\|image\/png\|/.test(p.files[0] || ''), JSON.stringify(p));
+
+      // 2. base64 cru no text/plain
+      firePaste(function (dt) { dt.setData('text/plain', 'iVBORw0KGgo' + 'A'.repeat(169)); });
+      p = lastPaste();
+      ok('paste base64 cru vira file', !!p && p.mode === 'file' && /\.png\|image\/png\|/.test(p.files[0] || ''), JSON.stringify(p));
+
+      // 3. <img src=data:> no text/html
+      firePaste(function (dt) { dt.setData('text/html', '<img src="' + dataUrlTinyPng() + '">'); });
+      p = lastPaste();
+      ok('paste html img vira file', !!p && p.mode === 'file' && /\.png\|image\/png\|/.test(p.files[0] || ''), JSON.stringify(p));
+
+      // 4. texto comum passa intacto
+      firePaste(function (dt) { dt.setData('text/plain', 'olá mundo'); });
+      p = lastPaste();
+      ok('texto comum nao e bloqueado', !!p && p.mode === 'text' && p.len === 9, JSON.stringify(p));
+
+      if (many) {
+        ok('paginacao: 1a pagina = 120', countRows() === 120, 'rows=' + countRows());
+        var more = document.querySelector('.archive-ext-skills .archive-ext-more');
+        ok('paginacao: botao mostrar mais visivel', !!more && more.hidden === false, more ? more.textContent : 'sem botao');
+        if (more) more.click();
+        ok('paginacao: 2a pagina = 240', countRows() === 240, 'rows=' + countRows());
+        if (more) more.click();
+        ok('paginacao: 3a pagina = 330', countRows() === 330, 'rows=' + countRows());
+        ok('paginacao: botao some no fim', !!more && more.hidden === true, more ? ('hidden=' + more.hidden) : 'sem botao');
+      } else {
+        ok('biblioteca: 11 skills do preview', countRows() === 11, 'rows=' + countRows());
+        var countEl = document.querySelector('.archive-ext-skills-count');
+        ok('biblioteca: contador', !!countEl && countEl.textContent === '11 habilidades', countEl ? countEl.textContent : '');
+        var input = document.querySelector('.archive-ext-search-input');
+        if (input) {
+          input.value = 'mahi';
+          input.dispatchEvent(new Event('input', { bubbles: true }));
+          ok('busca: filtra por mahi', countRows() === 1, 'rows=' + countRows());
+          var firstName = document.querySelector('.archive-ext-skill-row .settings-extension-name');
+          ok('busca: nome certo', !!firstName && firstName.textContent === 'mahi-kernel-driver-cheats', firstName ? firstName.textContent : '');
+          input.value = '';
+          input.dispatchEvent(new Event('input', { bubbles: true }));
+          ok('busca: limpar restaura 11', countRows() === 11, 'rows=' + countRows());
+          var row = document.querySelector('.archive-ext-skill-row');
+          var btnOpen = row ? row.querySelector('.archive-ext-row-btn') : null;
+          if (btnOpen) btnOpen.click();
+          ok('linha: Abrir chama skillsOpen', window.__pvSkillsOpen && window.__pvSkillsOpen.id === 'auto-assembler', JSON.stringify(window.__pvSkillsOpen));
+          var btns = row ? row.querySelectorAll('.archive-ext-row-btn') : [];
+          if (btns[1]) btns[1].click();
+          ok('linha: Pasta chama skillsFolder', window.__pvSkillsFolder && window.__pvSkillsFolder.target === 'auto-assembler', JSON.stringify(window.__pvSkillsFolder));
+        } else ok('busca: input existe', false);
+      }
+
+      // 5. Som do clique: escolher, aplicar no motor, limpar
+      window.__pvOpen('pref');
+      var choose = document.querySelector('.archive-sound-choose');
+      var clear = document.querySelector('.archive-sound-clear');
+      var nameEl = document.querySelector('.archive-sound-name');
+      ok('som: linha presente', !!choose && !!clear && !!nameEl);
+      if (choose) choose.click();
+      return wait(120).then(function () {
+        ok('som: escolher aplica nome', nameEl.textContent === 'clique-preview.wav', nameEl.textContent);
+        ok('som: botao limpar aparece', clear.hidden === false);
+        ok('som: motor recebeu o audio', !!(window.ArchiveMotion && window.ArchiveMotion.clickSound === 'clique-preview.wav'), window.ArchiveMotion ? String(window.ArchiveMotion.clickSound) : 'sem ArchiveMotion');
+        ok('som: estado salvo', window.__pvState.clickSound === 'click-sound.wav');
+        clear.click();
+        return wait(120);
+      }).then(function () {
+        ok('som: limpar volta ao padrao', nameEl.textContent === 'Padrão do Archive', nameEl.textContent);
+        ok('som: limpar esconde botao', clear.hidden === true);
+        ok('som: motor limpo', !!(window.ArchiveMotion && window.ArchiveMotion.clickSound === ''), window.ArchiveMotion ? String(window.ArchiveMotion.clickSound) : 'sem ArchiveMotion');
+        // 6. Extensoes: botao de pasta segue a subaba ativa
+        window.__pvOpen('ext');
+        window.__pvSelectExtTab('skills');
+        return wait(160);
+      }).then(function () {
+        var folderBtn = document.querySelector('.settings-tab-header-actions .archive-ext-folder');
+        ok('ext: botao no cabecalho', !!folderBtn && folderBtn.hidden === false, folderBtn ? folderBtn.textContent : 'sem botao');
+        ok('ext: habilidades -> skills-install', !!folderBtn && folderBtn.dataset.target === 'skills-install' && folderBtn.textContent === 'Abrir pasta de habilidades', folderBtn ? folderBtn.dataset.target + ' / ' + folderBtn.textContent : '');
+        if (folderBtn) folderBtn.click();
+        window.__pvSelectExtTab('mcps');
+        return wait(200);
+      }).then(function () {
+        var folderBtn = document.querySelector('.settings-tab-header-actions .archive-ext-folder');
+        var targets = window.__pvExtFolder || [];
+        ok('ext: clique gravou skills-install', targets[targets.length - 1] === 'skills-install', JSON.stringify(targets));
+        ok('ext: MCP -> mcp', !!folderBtn && folderBtn.dataset.target === 'mcp' && folderBtn.textContent === 'Abrir pasta do MCP', folderBtn ? folderBtn.dataset.target + ' / ' + folderBtn.textContent : '');
+        if (folderBtn) folderBtn.click();
+        window.__pvSelectExtTab('plugins');
+        return wait(200);
+      }).then(function () {
+        var folderBtn = document.querySelector('.settings-tab-header-actions .archive-ext-folder');
+        var targets = window.__pvExtFolder || [];
+        ok('ext: clique gravou mcp', targets[targets.length - 1] === 'mcp', JSON.stringify(targets));
+        ok('ext: Plugins -> plugins', !!folderBtn && folderBtn.dataset.target === 'plugins' && folderBtn.textContent === 'Abrir pasta de plug-ins', folderBtn ? folderBtn.dataset.target + ' / ' + folderBtn.textContent : '');
+        if (folderBtn) folderBtn.click();
+        return wait(120);
+      }).then(function () {
+        var targets = window.__pvExtFolder || [];
+        ok('ext: clique gravou plugins', targets[targets.length - 1] === 'plugins', JSON.stringify(targets));
+        var root = document.querySelector('[data-component="menu-v2-content"].desktop-app-menu:not(.desktop-app-menu-sub)');
+        var visible = root ? Array.from(root.querySelectorAll('[data-component="menu-v2-item"]')).filter(function (el) { return getComputedStyle(el).display !== 'none'; }).map(function (el) { return (el.querySelector('[data-slot="menu-v2-item-content"]') || el).textContent.trim(); }) : [];
+        ok('menu: raiz visivel = Recarregar, Reiniciar, Arquivo, Ajuda', visible.join(',') === 'Recarregar,Reiniciar,Arquivo,Ajuda', visible.join(','));
+        var subs = document.querySelectorAll('.desktop-app-menu-sub');
+        var kept = Array.from(subs).map(function (m) { return Array.from(m.querySelectorAll('[data-component="menu-v2-item"]')).filter(function (el) { return getComputedStyle(el).display !== 'none'; }).map(function (el) { return (el.querySelector('[data-slot="menu-v2-item-content"]') || el).textContent.trim(); }).join(','); });
+        ok('menu: submenu Arquivo so Configuracoes', kept[0] === 'Configurações', kept[0]);
+        ok('menu: submenu Ajuda so Exportar logs', kept[1] === 'Exportar logs…', kept[1]);
+        var relaunch = root ? root.querySelector('[data-archive-menu-item="relaunch"]') : null;
+        if (relaunch) relaunch.click();
+        ok('menu: Reiniciar chama api.relaunch', window.__pvRelaunch === true, String(window.__pvRelaunch));
+
+        // 7. v2.15.1: sidebar Infinity, rail, barras do teto, quadradinho de copiar, pills do composer
+        var infAside = document.getElementById('vertical-tabs-sidebar');
+        var settingsRoot = document.getElementById('pv-settings-root');
+        var navEl = infAside ? infAside.querySelector('.gb-v6-sb-nav') : null;
+        var footEl = infAside ? infAside.querySelector('.gb-v6-sb-footer') : null;
+        var sbLabels = navEl ? Array.from(navEl.querySelectorAll('.gb-v6-sb-row-label')).map(function (e) { return e.textContent; }).join('|') : '';
+        ok('sidebar: Programar com Novo chat, Area de trabalho e historico', sbLabels === 'Novo chat|Área de trabalho|Projetos e histórico', sbLabels);
+        var newChatRow = navEl ? navEl.querySelector('[data-gb-sb="newchat"]') : null;
+        window.__pvNewSession = 0;
+        if (newChatRow) newChatRow.click();
+        ok('sidebar: Novo chat aciona a nova sessao nativa', window.__pvNewSession === 1, String(window.__pvNewSession));
+        ok('sidebar: rodape so Configuracoes (sem Marketplace/Suporte)', !!footEl && footEl.querySelectorAll('.gb-v6-sb-row').length === 1 && footEl.textContent.indexOf('Configurações') >= 0 && !/Suporte|Marketplace/i.test(footEl.textContent), footEl ? footEl.textContent : 'sem rodape');
+        var navText = navEl ? navEl.textContent : '';
+        ok('sidebar: sem Marketplace, Suporte nem Explorar', !infAside.querySelector('[data-gb-sb="marketplace"], [data-gb-sb="support"]') && !/Marketplace|Suporte|Explorar/i.test(navText), navText);
+        ok('sidebar: sem nenhuma mencao a Discord', !/discord/i.test(infAside ? infAside.outerHTML : ''), '');
+        var nativeActions = infAside ? infAside.querySelector('.gb-v6-sb-native-actions') : null;
+        ok('sidebar: acoes nativas escondidas', !!nativeActions && getComputedStyle(nativeActions).display === 'none', nativeActions ? getComputedStyle(nativeActions).display : 'sem wrapper');
+        var nativeFooter = infAside ? infAside.querySelector('[data-slot="vertical-tabs-footer"]') : null;
+        ok('sidebar: rodape nativo escondido', !!nativeFooter && getComputedStyle(nativeFooter).display === 'none', nativeFooter ? getComputedStyle(nativeFooter).display : 'sem rodape nativo');
+        var rail = infAside ? infAside.querySelector(':scope > .gb-v6-sb-rail') : null;
+        ok('rail: existe e some com sidebar aberta', !!rail && getComputedStyle(rail).display === 'none', rail ? getComputedStyle(rail).display : 'sem rail');
+        var railButtons = rail ? Array.from(rail.querySelectorAll('[data-gb-sb-rail]')).map(function (b) { return b.getAttribute('data-gb-sb-rail'); }) : [];
+        ok('rail: sem Marketplace nem Suporte', railButtons.indexOf('marketplace') < 0 && railButtons.indexOf('support') < 0 && railButtons.indexOf('newchat') >= 0 && railButtons.indexOf('home') >= 0 && railButtons.indexOf('history') >= 0 && railButtons.indexOf('settings') >= 0, railButtons.join(','));
+        ok('topo: titlebar-v2 e titulo de sessao escondidos', getComputedStyle(document.querySelector('[data-slot="titlebar-v2"]')).display === 'none' && getComputedStyle(document.querySelector('[data-session-title]')).display === 'none', '');
+        var copyWraps = Array.from(document.querySelectorAll('[data-slot="text-part-copy-wrapper"]'));
+        ok('chat: quadradinho de copiar escondido', copyWraps.length === 2 && copyWraps.every(function (e) { return getComputedStyle(e).display === 'none'; }), copyWraps.map(function (e) { return getComputedStyle(e).display; }).join(','));
+        ok('janela: faixa de arraste no topo', !!document.querySelector('.gb-v6-drag-strip'), '');
+
+        var homeWrap = document.querySelector('[data-slot="new-session-composer"]');
+        var bar = document.querySelector('.archive-tools');
+        var prevWidth = homeWrap ? homeWrap.style.width : '';
+        var prevHomeDisplay = home.style.display;
+        home.style.display = '';
+        if (homeWrap) homeWrap.style.width = '728px';
+        var barRect = bar ? bar.getBoundingClientRect() : null;
+        var pills = bar ? Array.from(bar.querySelectorAll('button')).filter(function (b) { return b.offsetParent !== null; }).map(function (b) {
+          var r = b.getBoundingClientRect();
+          return { label: b.textContent.trim(), h: Math.round(r.height * 10) / 10, font: parseFloat(getComputedStyle(b).fontSize), left: r.left, right: r.right, fit: !!barRect && r.left >= barRect.left - 1 && r.right <= barRect.right + 1 && r.right <= window.innerWidth + 1 };
+        }) : [];
+        var pillDump = JSON.stringify(pills.map(function (x) { return x.label + ':' + x.h + ':' + Math.round(x.left) + '-' + Math.round(x.right); }));
+        ok('composer 728px: barra presente', !!bar && pills.length >= 6, bar ? ('pills=' + pills.length + ' bar=' + Math.round(barRect.width) + 'x' + Math.round(barRect.height)) : 'sem .archive-tools');
+        if (pills.length) {
+          var minH = Math.min.apply(null, pills.map(function (x) { return x.h; }));
+          var minFont = Math.min.apply(null, pills.map(function (x) { return x.font; }));
+          ok('composer 728px: botoes no tamanho normal (>=26px)', minH >= 26, 'minH=' + minH + ' pills=' + pillDump);
+          ok('composer 728px: fonte >= 12px', minFont >= 12, 'minFont=' + minFont);
+          ok('composer 728px: nenhum botao cortado', pills.every(function (x) { return x.fit; }), pillDump);
+        }
+        if (homeWrap) homeWrap.style.width = prevWidth;
+        home.style.display = prevHomeDisplay;
+        // Configuracoes fechadas antes de testar a abertura pelo rail e pela sidebar.
+        window.__pvClose();
+        location.hash = '';
+
+        window.__pvSetSidebar('closed');
+        ok('rail: sidebar fechada vira 68px', Math.round(infAside.getBoundingClientRect().width) === 68, String(infAside.getBoundingClientRect().width));
+        ok('rail: painel some e rail aparece', getComputedStyle(infAside.querySelector('[data-slot="vertical-tabs-panel"]')).display === 'none' && !!rail && getComputedStyle(rail).display !== 'none', rail ? getComputedStyle(rail).display : 'sem rail');
+        var railExpand = rail ? rail.querySelector('[data-gb-sb-rail="expand"]') : null;
+        if (railExpand) railExpand.click();
+        ok('rail: expandir volta a sidebar aberta', infAside.dataset.state === 'open' && getComputedStyle(infAside.querySelector('[data-slot="vertical-tabs-panel"]')).display !== 'none', infAside.dataset.state);
+        window.__pvSetSidebar('closed');
+        var beforeNew = window.__pvNewSession || 0;
+        var railNew = rail ? rail.querySelector('[data-gb-sb-rail="newchat"]') : null;
+        if (railNew) railNew.click();
+        ok('rail: mais abre nova sessao', window.__pvNewSession === beforeNew + 1, String(window.__pvNewSession));
+        var railSettings = rail ? rail.querySelector('[data-gb-sb-rail="settings"]') : null;
+        location.hash = '';
+        if (railSettings) railSettings.click();
+        ok('rail: engrenagem abre Configuracoes', location.hash === '#settings', location.hash);
+        window.__pvSetSidebar('open');
+        var footSettings = footEl ? footEl.querySelector('[data-gb-sb="settings"]') : null;
+        location.hash = '';
+        if (footSettings) footSettings.click();
+        ok('sidebar: Configuracoes do rodape abre a tela', location.hash === '#settings', location.hash);
+        location.hash = '';
+
+        // sem botao nativo (layout padrao): o atalho sintetico precisa chegar ao documentElement
+        var nativeSettingsBtn = document.getElementById('pv-open-settings');
+        var keyFallback = 0;
+        function onPvKeyFallback(ev) {
+          if (ev.ctrlKey && ev.key === ',' && ev.target === document.documentElement) { keyFallback++; location.hash = 'settings'; }
+        }
+        document.documentElement.addEventListener('keydown', onPvKeyFallback, true);
+        if (nativeSettingsBtn) nativeSettingsBtn.remove();
+        var footSettings2 = footEl ? footEl.querySelector('[data-gb-sb="settings"]') : null;
+        if (footSettings2) footSettings2.click();
+        ok('configuracoes: fallback sem botao nativo chega ao documentElement', keyFallback === 1 && location.hash === '#settings', 'key=' + keyFallback + ' hash=' + location.hash);
+        document.documentElement.removeEventListener('keydown', onPvKeyFallback, true);
+        location.hash = '';
+
+        var text = 'RESULT ' + passed + '/' + (passed + failed) + '\n' + out.join('\n');
+        var pre = document.getElementById('pv-result');
+        pre.hidden = false;
+        pre.textContent = text;
+        document.title = (failed ? 'FALHOU ' : 'OK ') + passed + '/' + (passed + failed);
+        window.__pvTests = { passed: passed, failed: failed, lines: out };
+      }).catch(function (err) {
+        out.push('ERRO ' + (err && err.stack || err));
+        var pre = document.getElementById('pv-result');
+        pre.hidden = false;
+        pre.textContent = out.join('\n');
+        document.title = 'ERRO';
+      });
+    }
+
+    if (/^#test/.test(location.hash)) {
+      window.addEventListener('load', function () { setTimeout(runTests, 450); });
+    }
+  })();
+</script>
+</body>
+</html>

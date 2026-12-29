@@ -484,21 +484,40 @@ html[data-archive-skin="infinity"] [data-component="composer-editor"] {
 }
 html[data-archive-skin="infinity"] [data-slot="composer-actions"] {
   padding-right: 6px;
+  display: flex !important;
+  align-items: center !important;
+  flex-wrap: nowrap !important;
+  gap: 6px !important;
+  overflow-x: auto !important;
+  overflow-y: hidden !important;
+  scrollbar-width: none;
+}
+html[data-archive-skin="infinity"] [data-slot="composer-actions"]::-webkit-scrollbar { display: none; }
+html[data-archive-skin="infinity"] [data-slot="composer-actions"] > * { flex: 0 0 auto; }
+html[data-archive-skin="infinity"] [data-slot="composer-actions"] > :first-child {
+  min-width: 0;
+  flex: 1 1 auto !important;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
 }
 
-/* Barra do Archive dentro do composer: mesma linguagem, tamanho normal (nao encolhe
-   quando o composer do chat em sessao estreita). Quebra em linha quando falta espaco. */
+/* Barra do Archive dentro do composer: mesma linguagem, sempre em UMA linha.
+   Sem quebra/wrap (os botões não descem). Se faltar espaço, rola horizontalmente. */
 html[data-archive-skin="infinity"] .archive-tools {
-  flex-wrap: wrap !important;
-  overflow: visible !important;
-  row-gap: 6px !important;
+  flex-wrap: nowrap !important;
+  overflow-x: auto !important;
+  overflow-y: hidden !important;
+  row-gap: 0 !important;
   border-bottom: 1px solid rgb(var(--studio-accent) / .08) !important;
   background: linear-gradient(90deg, rgb(var(--studio-accent) / .05), rgb(var(--studio-accent) / .015)) !important;
   border-radius: 19px 19px 0 0 !important;
-  padding: 8px 12px !important;
-  gap: 6px !important;
+  padding: 7px 7px !important;
+  gap: 4px !important;
   font-family: Inter, ui-sans-serif, system-ui, sans-serif;
+  scrollbar-width: none;
 }
+html[data-archive-skin="infinity"] .archive-tools::-webkit-scrollbar { display: none; }
 html[data-archive-skin="infinity"] .archive-tools button,
 html[data-archive-skin="infinity"] .archive-tools[data-density="medium"] button,
 html[data-archive-skin="infinity"] .archive-tools[data-density="narrow"] button,
@@ -512,12 +531,12 @@ html[data-archive-skin="infinity"] .archive-tools[data-density="tight"] button {
   background: rgba(255, 255, 255, .055) !important;
   border: 1px solid rgba(255, 255, 255, .10) !important;
   border-radius: 999px !important;
-  padding: 5px 12px !important;
+  padding: 5px 7px !important;
   font-family: Inter, ui-sans-serif, system-ui, sans-serif !important;
-  font-size: 12.5px !important;
+  font-size: 12px !important;
   line-height: 16px !important;
   font-weight: 500 !important;
-  letter-spacing: -.005em;
+  letter-spacing: -.02em;
   white-space: nowrap;
   box-shadow: inset 0 1px rgba(255, 255, 255, .05);
   -webkit-backdrop-filter: none !important;
@@ -550,9 +569,9 @@ html[data-archive-skin="infinity"] .archive-tools .archive-proxy {
   border: 1px solid rgba(255, 255, 255, .08) !important;
   background: rgba(255, 255, 255, .03) !important;
   border-radius: 999px !important;
-  font: 600 10px/16px ui-monospace, Consolas, monospace !important;
-  letter-spacing: .06em;
-  padding: 5px 10px !important;
+  font: 600 9.5px/16px ui-monospace, Consolas, monospace !important;
+  letter-spacing: .02em;
+  padding: 5px 7px !important;
 }
 html[data-archive-skin="infinity"] .archive-tools .archive-system[aria-pressed="true"],
 html[data-archive-skin="infinity"] .archive-tools .archive-jailbreak-lib[data-active="true"] {
@@ -1274,7 +1293,8 @@ html[data-archive-skin="infinity"] .settings-screen .settings-nav-group-header::
 html[data-archive-skin="infinity"] .settings-screen .settings-nav-groups [data-slot="tabs-v2-trigger-wrapper"],
 html[data-archive-skin="infinity"] .settings-screen .settings-nav-groups [role="tab"] {
   width: 100%;
-  height: 34px !important;
+  min-height: 34px;
+  height: auto !important;
   flex: none;
   border: 0 !important;
   border-radius: 10px !important;
@@ -1288,7 +1308,7 @@ html[data-archive-skin="infinity"] .settings-screen .settings-nav-groups [data-s
   align-items: center;
   gap: 9px;
   width: 100%;
-  height: 100%;
+  height: auto;
   padding: 0 10px !important;
   font-size: 13px;
   font-weight: 500;
@@ -3565,4 +3585,209 @@ html[data-motion="reduce"] .gb-welcome-update-dot { animation: none !important; 
 @media (prefers-reduced-motion: reduce) {
   .gb-welcome-card { transition: none; }
   .gb-welcome-hero-ring, .gb-welcome-eq i, .gb-welcome-music-art i, .gb-welcome-update-dot { animation: none !important; }
+}
+
+/* ===== Infinity settings UI + animations (ported from Infinity mod) ===== */
+@keyframes slideDown{0%{height:0}to{height:var(--kb-collapsible-content-height)}}
+@keyframes slideUp{0%{height:var(--kb-collapsible-content-height)}to{height:0}}
+@keyframes contextMenuContentShow{0%{opacity:0;transform:scaleY(.95)}to{opacity:1;transform:scaleY(1)}}
+@keyframes contextMenuContentHide{0%{opacity:1;transform:scaleY(1)}to{opacity:0;transform:scaleY(.95)}}
+@keyframes scroll{0%{--bottom-fade:20px}90%{--bottom-fade:20px}to{--bottom-fade:0}}
+@keyframes blink{0%,50%{opacity:1}51%,to{opacity:0}}
+@keyframes markdown-word-enter{0%{opacity:0}to{opacity:1}}
+@keyframes session-compaction-fade{0%{opacity:0}}
+@keyframes session-compaction-enter{0%{opacity:0}}
+@keyframes titlebar-update-loader-spin{to{transform:rotate(360deg)}}
+@keyframes home-projects-fade-top{0%{visibility:hidden}to{visibility:visible}}
+@keyframes session-dropzone-enter{0%{opacity:0}}
+@keyframes session-dropzone-content-enter{0%{opacity:0;transform:translateY(4px)scale(.96)}}
+@keyframes session-dropzone-upload-enter{0%{opacity:0;transform:translateY(4px)scale(.92)}}
+@keyframes session-dropzone-stripes-drift{to{background-position:33.941px 0}}
+@keyframes pulse-opacity{0%,to{opacity:.4}50%{opacity:1}}
+@keyframes enter{0%{opacity:var(--tw-enter-opacity,1);transform:translate3d(var(--tw-enter-translate-x,0),var(--tw-enter-translate-y,0),0)scale3d(var(--tw-enter-scale,1),var(--tw-enter-scale,1),var(--tw-enter-scale,1))rotate(var(--tw-enter-rotate,0));filter:blur(var(--tw-enter-blur,0))}}
+@keyframes oc-composer-glow{50%{opacity:.72}}
+@keyframes gb-thinking-pill-shimmer{0%,to{background-position:0%}50%{background-position:100%}}
+@keyframes gb-beam-spin{to{--gb-beam:360deg}}
+@keyframes gb-pop-in{0%{opacity:0;transform:translateY(6px)scale(.96)}to{opacity:1;transform:translateY(0)scale(1)}}
+@keyframes gb-dialog-in{0%{opacity:0;transform:translateY(12px)scale(.965)}to{opacity:1;transform:translateY(0)scale(1)}}
+@keyframes gb-evil-pulse{0%,to{opacity:.8;transform:scale(.96)}50%{opacity:1;transform:scale(1.14)}}
+@keyframes gb-float-gentle{0%,to{transform:translateY(0)}50%{transform:translateY(-5px)}}
+@keyframes gb-jb-glow-breathe{0%,to{box-shadow:0 0 10px -2px #ff1e3485,inset 0 0 6px #ff1e3440}50%{box-shadow:0 0 18px #ff1e34d1,inset 0 0 8px #ff1e346b}}
+@keyframes gb-slider-shimmer{0%{background-position:-180% 0}to{background-position:180% 0}}
+@keyframes gb-pe-glow-breathe{0%,to{box-shadow:0 0 6px #facc1566,inset 0 0 4px #facc1533}50%{box-shadow:0 0 13px #facc15c7,inset 0 0 7px #facc1559}}
+@keyframes gb-pe-text-pulse{0%,to{opacity:.56}50%{opacity:.92}}
+@keyframes gb-brain-float{0%,to{transform:translateY(0)}50%{transform:translateY(-.7px)}}
+@keyframes gb-stt-pulse-white{0%,to{box-shadow:0 0 #ffffff5c,0 6px 20px -6px #ffffff61}50%{box-shadow:0 0 0 4px #ffffff14,0 8px 26px -4px #ffffff85}}
+@keyframes gb-stt-pulse-crimson{0%,to{box-shadow:0 0 #ff1e3485,0 6px 22px -4px #ff182e94}50%{box-shadow:0 0 0 5px #ff1e341f,0 10px 30px -2px #ff182ed1}}
+@keyframes gb-stt-sq-bounce{0%,to{opacity:.55;transform:scaleY(.55)}50%{opacity:1;transform:scaleY(1.15)}}
+@keyframes gb-spin{to{transform:rotate(360deg)}}
+@keyframes gb-ios-light-pulse{0%,to{opacity:.82;transform:scale(.92)}50%{opacity:1;transform:scale(1.14)}}
+@keyframes gb-og-blue-glow{0%,to{border-color:#60a5fa7a;box-shadow:inset 0 1px #e0f2fe47,0 2px 12px -3px #38bdf873,0 0 10px -2px #6090eb59}50%{border-color:#7dd3fcb8;box-shadow:inset 0 1px #e0f2fe61,0 2px 16px -2px #38bdf8b8,0 0 16px -1px #7dd3fc8c}}
+@keyframes guide-enter{0%{opacity:0;transform:translateY(9px)}}
+@keyframes home-session-skeleton-sweep{0%{mask-position:100% 0}to{mask-position:0 0}}
+@keyframes home-sessions-reveal{0%{opacity:0}}
+@keyframes sessionTabPopoverIn{0%{opacity:0;transform:scale(.96)}to{opacity:1;transform:scale(1)}}
+@keyframes sessionTabPopoverOut{0%{opacity:1;transform:scale(1)}to{opacity:0;transform:scale(.96)}}
+@keyframes tab-prompt-pulse{20%{opacity:1}to{opacity:0}}
+@keyframes text-shimmer-window{0%{translate:calc(-50% + var(--text-shimmer-spread) - var(--text-shimmer-gutter)) 0}to{translate:calc(50% - var(--text-shimmer-spread) + var(--text-shimmer-gutter)) 0}}
+@keyframes text-shimmer-text{0%{translate:calc(50% + var(--text-shimmer-gutter)) 0}to{translate:calc(-50% - var(--text-shimmer-gutter)) 0}}
+@keyframes titlebar-tab-fade-left{0%{visibility:hidden}to{visibility:visible}}
+@keyframes titlebar-tab-fade-right{0%{visibility:visible}to{visibility:hidden}}
+@keyframes mobile-drawer-backdrop-in{0%{opacity:0}to{opacity:1}}
+@keyframes mobile-drawer-backdrop-out{0%{opacity:1}to{opacity:0}}
+@keyframes studio-float{50%{transform:translateY(-4px)rotate(3deg)}}
+@keyframes studio-enter{0%{opacity:0;transform:translateY(8px)}}
+@keyframes studio-dot{45%{translate:0 -3px}}
+@keyframes studio-pop{0%{opacity:0;scale:0}}
+
+/* ---- Infinity settings motion (ported) ---- */
+html[data-archive-skin="infinity"] .settings-content {
+  animation: gb-panel-in .28s cubic-bezier(.22,1,.36,1) both;
+}
+html[data-archive-skin="infinity"] .settings-nav {
+  animation: gb-panel-in .22s cubic-bezier(.22,1,.36,1) both;
+}
+html[data-archive-skin="infinity"] .settings-panel {
+  animation: gb-panel-in .32s cubic-bezier(.22,1,.36,1) both;
+}
+html[data-archive-skin="infinity"] .settings-nav-groups [data-slot="tabs-v2-trigger-wrapper"] {
+  transition: background-color .16s ease, color .16s ease, transform .12s ease;
+}
+html[data-archive-skin="infinity"] .settings-nav-groups [data-slot="tabs-v2-trigger-wrapper"]:active {
+  transform: translateX(1px);
+}
+html[data-archive-skin="infinity"] .settings-about-content {
+  animation: gb-panel-in .36s cubic-bezier(.22,1,.36,1) both;
+}
+html[data-archive-skin="infinity"] .settings-crates,
+html[data-archive-skin="infinity"] .settings-notices {
+  animation: gb-panel-in .3s cubic-bezier(.22,1,.36,1) both;
+}
+@media (prefers-reduced-motion: reduce) {
+  html[data-archive-skin="infinity"] .settings-content,
+  html[data-archive-skin="infinity"] .settings-nav,
+  html[data-archive-skin="infinity"] .settings-panel,
+  html[data-archive-skin="infinity"] .settings-about-content,
+  html[data-archive-skin="infinity"] .settings-crates,
+  html[data-archive-skin="infinity"] .settings-notices { animation: none !important; }
+}
+/* ---- Settings Infinity (layout igual Infinity) ---- */
+html[data-archive-skin="infinity"] .settings-screen{
+  width:100% !important; min-width:0; min-height:0;
+  margin:8px !important;
+  background:var(--v2-background-bg-base, #0b0b0f) !important;
+  border-radius:12px !important;
+  outline:none; flex:1; display:flex; justify-content:center; overflow:hidden;
+}
+html[data-archive-skin="infinity"] .settings-screen > .settings[data-component="tabs-v2"][data-variant="settings"][data-orientation="vertical"]{
+  display:flex !important; flex-direction:row !important; align-items:stretch !important;
+  width:100% !important; max-width:1180px; min-height:0; margin:0 auto;
+  padding:40px 24px 32px 24px !important; gap:0 !important;
+}
+html[data-archive-skin="infinity"] .settings-sidebar{
+  background:transparent !important; border:0 !important;
+  flex:0 0 280px !important; width:280px !important; min-width:280px !important; max-width:280px !important;
+  min-height:0; padding:0 40px 0 0 !important; margin:0 !important;
+}
+html[data-archive-skin="infinity"] .settings-nav{
+  flex-direction:column; flex-shrink:0; gap:10px; width:100%; max-width:100%; height:100%; display:flex;
+}
+html[data-archive-skin="infinity"] .settings-nav > .settings-back{
+  margin:0 0 18px 0 !important; padding:6px 8px !important;
+  height:auto !important; color:var(--v2-text-text-muted,#9a9aa3) !important;
+  font:500 13px/1.4 Inter, ui-sans-serif, system-ui, sans-serif !important;
+  background:transparent !important; border:0 !important; border-radius:8px !important;
+  display:inline-flex !important; align-items:center; gap:8px; cursor:pointer;
+}
+html[data-archive-skin="infinity"] .settings-nav > .settings-back:hover{
+  color:var(--v2-text-text-base,#f5f5f7) !important; background:rgba(255,255,255,.05) !important;
+}
+html[data-archive-skin="infinity"] .settings-nav-groups{
+  flex-direction:column; gap:18px; width:100%; min-height:0; display:flex; overflow-y:auto; padding-right:4px;
+}
+html[data-archive-skin="infinity"] .settings-nav-group{
+  display:flex; flex-direction:column; gap:2px;
+}
+html[data-archive-skin="infinity"] .settings-nav-group-label,
+html[data-archive-skin="infinity"] .gb-settings-group-label{
+  display:block; padding:8px 10px 6px 10px;
+  font:600 10px/1.2 Inter, ui-sans-serif, system-ui, sans-serif;
+  letter-spacing:.08em; text-transform:uppercase;
+  color:rgba(245,245,247,.38);
+}
+html[data-archive-skin="infinity"] .settings-nav-groups [data-slot="tabs-v2-trigger-wrapper"]{
+  position:relative; display:flex !important; align-items:center; gap:10px;
+  min-height:40px; height:auto !important; padding:8px 10px !important;
+  border-radius:10px !important; border:0 !important; background:transparent !important;
+  color:rgba(245,245,247,.62) !important;
+  font:500 13px/1.35 Inter, ui-sans-serif, system-ui, sans-serif !important;
+  cursor:pointer; transition:background-color .16s ease,color .16s ease;
+  margin:0 !important; width:100% !important; text-align:left;
+}
+html[data-archive-skin="infinity"] .settings-nav-groups [data-slot="tabs-v2-trigger-wrapper"]:hover{
+  background:rgba(255,255,255,.05) !important; color:#f5f5f7 !important;
+}
+html[data-archive-skin="infinity"] .settings-nav-groups [data-slot="tabs-v2-trigger-wrapper"][data-selected="true"],
+html[data-archive-skin="infinity"] .settings-nav-groups [data-slot="tabs-v2-trigger-wrapper"][aria-selected="true"]{
+  background:rgba(255,255,255,.08) !important; color:#fff !important;
+}
+html[data-archive-skin="infinity"] .settings-nav-groups [data-slot="tabs-v2-trigger-wrapper"] [data-slot="tabs-v2-trigger"]{
+  font:inherit !important; color:inherit !important; padding:0 !important; gap:10px !important;
+  height:auto !important; flex-wrap:wrap; row-gap:1px;
+}
+/* subtitulo ocupa a linha de baixo inteira, alinhado a esquerda do item */
+html[data-archive-skin="infinity"] .settings-nav-groups [data-slot="tabs-v2-trigger-wrapper"] .gb-settings-item-sub{
+  flex:0 0 100%; min-width:0;
+}
+html[data-archive-skin="infinity"] .settings-nav-groups [data-slot="tabs-v2-trigger-wrapper"] svg{
+  width:16px; height:16px; flex:0 0 16px; opacity:.85;
+}
+html[data-archive-skin="infinity"] .gb-settings-item-sub{
+  display:block; margin-top:2px;
+  font:400 11px/1.35 Inter, ui-sans-serif, system-ui, sans-serif;
+  color:rgba(245,245,247,.38); letter-spacing:0;
+}
+html[data-archive-skin="infinity"] .settings-nav-groups [data-slot="tabs-v2-trigger-wrapper"][data-selected="true"] .gb-settings-item-sub,
+html[data-archive-skin="infinity"] .settings-nav-groups [data-slot="tabs-v2-trigger-wrapper"][aria-selected="true"] .gb-settings-item-sub{
+  color:rgba(245,245,247,.55);
+}
+html[data-archive-skin="infinity"] .settings-content{
+  flex-direction:column; flex:1 1 auto; min-width:0; max-width:760px; min-height:0; display:flex;
+  padding:0 8px 24px 0 !important;
+}
+html[data-archive-skin="infinity"] .settings-content-header{
+  gap:8px; margin:0 0 20px 0 !important; padding:0 0 18px 0 !important;
+  border-bottom:1px solid rgba(255,255,255,.08);
+}
+html[data-archive-skin="infinity"] .settings-content-title{
+  font:600 28px/1.2 Inter, ui-sans-serif, system-ui, sans-serif !important;
+  letter-spacing:-.01em; color:#f5f5f7 !important;
+}
+html[data-archive-skin="infinity"] .settings-content-description{
+  font:400 13px/1.5 Inter, ui-sans-serif, system-ui, sans-serif !important;
+  color:rgba(245,245,247,.52) !important;
+}
+html[data-archive-skin="infinity"] .settings-sidebar .gb-inf-settings-footer{
+  margin-top:auto; padding:18px 10px 0 10px;
+  display:flex; flex-direction:column; gap:4px;
+  font:500 11px/1.4 Inter, ui-sans-serif, system-ui, sans-serif;
+  color:rgba(245,245,247,.28);
+}
+html[data-archive-skin="infinity"] .settings-sidebar .gb-inf-settings-footer span:first-child{
+  color:rgba(245,245,247,.5); font-weight:600;
+}
+/* assinatura / sair da conta (rodape dentro do nav) */
+html[data-archive-skin="infinity"] .settings-nav .gb-settings-account-row{
+  margin-top:auto; padding:14px 10px 0 10px;
+  border-top:1px solid rgba(255,255,255,.06);
+  display:flex; align-items:center; gap:10px;
+}
+html[data-archive-skin="infinity"] .settings-nav .gb-settings-account-row .gb-settings-account-meta{min-width:0; flex:1;}
+html[data-archive-skin="infinity"] .settings-nav .gb-settings-account-row .gb-settings-account-name{
+  display:block; font:500 13px/1.3 Inter, ui-sans-serif, system-ui, sans-serif; color:#f5f5f7;
+  white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
+}
+html[data-archive-skin="infinity"] .settings-nav .gb-settings-account-row .gb-settings-account-mail{
+  display:block; font:400 11px/1.3 Inter, ui-sans-serif, system-ui, sans-serif; color:rgba(245,245,247,.4);
+  white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
 }

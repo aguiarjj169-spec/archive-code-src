@@ -518,6 +518,7 @@ if (!torFinal.includes('derivedTorPaths') || !torFinal.includes('probeExternal')
 if (!fs.existsSync(path.join(runtimeDst, 'network.cjs'))) fail('runtime/network.cjs ausente');
 const networkFinal = fs.readFileSync(path.join(runtimeDst, 'network.cjs'), 'utf8');
 if (!networkFinal.includes('setProxyEnv') || !networkFinal.includes("tor().ports.http") || !networkFinal.includes('http://127.0.0.1:') || !networkFinal.includes('await startTor()') || !networkFinal.includes("opts.ipMethod === 'tor'") || !networkFinal.includes('tor: { ready: torState.ready, error: torState.error }') || !networkFinal.includes('findWarpExe')) fail('network.cjs sem proxy HTTP do Tor, start do Tor antes do proxy, erro no status ou findWarpExe');
+if (!networkFinal.includes('ensureWarpProxyMode') || !networkFinal.includes('warpLib.run') || !networkFinal.includes("run(['mode', 'proxy'])") || !networkFinal.includes('WarpProxy on port') || !networkFinal.includes('warpProxy')) fail('network.cjs sem o modo proxy HTTP do WARP (settings WarpProxy on port, mode proxy e estado warpProxy)');
 if (!fs.existsSync(path.join(runtimeDst, 'vpn.cjs'))) fail('runtime/vpn.cjs ausente (deteccao automatica de VPN)');
 const vpnFinal = fs.readFileSync(path.join(runtimeDst, 'vpn.cjs'), 'utf8');
 if (!vpnFinal.includes('mullvad reconnect') || !vpnFinal.includes('classify') || !vpnFinal.includes('Get-NetAdapter') || !vpnFinal.includes('kaspersky') || !vpnFinal.includes('kaspersky manual') || !vpnFinal.includes('ksde.exe')) fail('vpn.cjs sem classificacao/deteccao de adaptador/Kaspersky');
@@ -550,6 +551,7 @@ const streamPs1Final = fs.readFileSync(path.join(runtimeDst, 'screen-stream.ps1'
 if (!streamPs1Final.includes('ArchiveScreenStream') || !streamPs1Final.includes('/frame.jpg') || !streamPs1Final.includes('/stream')) fail('screen-stream.ps1 incompleto');
 const warpFinal = fs.readFileSync(path.join(runtimeDst, 'warp.cjs'), 'utf8');
 if (!warpFinal.includes('rotate-keys') || !warpFinal.includes('warp-burned.json') || !warpFinal.includes("reason: 'rate-limit'") || !warpFinal.includes('IP novo verificado') || !warpFinal.includes('WARP reconectado; IP atual: ') || warpFinal.includes('ip-burned') || warpFinal.includes('Nenhum IP novo conseguiu') || /account-limit|ResetAt|formatDuration/.test(warpFinal)) fail('warp.cjs v3 incompleto');
+if (!warpFinal.includes('traceViaProxy') || !warpFinal.includes('warpProxyPort') || !warpFinal.includes('WarpProxy on port')) fail('warp.cjs sem a sonda pelo proxy HTTP do WARP (CONNECT + settings)');
 log('runtime validado:', runtimeSkillsCount, 'skills, MCP unico archive-skills (33 nativas + 18 SKW via proxy) + computer-use');
 for (const file of [path.join(outDir, 'main', 'index.js'), path.join(outDir, 'main', desktopIndex), path.join(outDir, 'main', 'service-Cvpkkwh_.js')]) {
   const text = fs.readFileSync(file, 'utf8');
@@ -579,6 +581,9 @@ if (!customPreloadFinal.includes("invoke('archive:auto-warp-get')") || !customPr
 if (!customRendererFinal.includes('archive-autowarp') || !customRendererFinal.includes('Auto-rotação') || !customRendererFinal.includes('Continue de onde você parou') || !customRendererFinal.includes('[data-timeline-row]') || !customRendererFinal.includes('dialog-stack')) fail('Auto-rotacao sem toggle/detector no renderer');
 if (!customCssFinal.includes('.archive-autowarp')) fail('Auto WARP sem estilo no CSS');
 if (!fs.existsSync(path.join(runtimeDst, 'autowarp.mjs')) || !customMainFinal.includes("'autowarp.mjs'") || !customMainFinal.includes('ensureAutoWarpDaemon') || !customMainFinal.includes("'__daemon'")) fail('AutoWARP ausente no runtime ou no daemon do main');
+const autoWarpFinal = fs.readFileSync(path.join(runtimeDst, 'autowarp.mjs'), 'utf8');
+if (!autoWarpFinal.includes('WarpProxy on port') || !autoWarpFinal.includes('traceViaProxy') || !autoWarpFinal.includes('!proxyPort')) fail('autowarp.mjs sem suporte ao modo proxy HTTP do WARP (sonda via proxy e modo preservado)');
+if (!customMainFinal.includes('autoWarpScriptCurrent') || !customMainFinal.includes('autoWarpStampFile')) fail('main sem reciclagem do daemon AutoWARP quando o runtime muda');
 if (!customRendererFinal.includes('autoWarpDaemon')) fail('renderer sem espera pelo daemon AutoWARP');
 if (!customMainFinal.includes("ipcMain.handle('archive:speech-status'") || !customMainFinal.includes("ipcMain.handle('archive:speech-transcribe'") || !customMainFinal.includes("'speech.cjs'")) fail('ditado por voz sem handlers no main');
 if (!customPreloadFinal.includes("invoke('archive:speech-status')") || !customPreloadFinal.includes("invoke('archive:speech-transcribe'")) fail('ditado por voz sem ponte no preload');
@@ -752,7 +757,7 @@ for (const marker of ['[data-state="closed"] > .gb-v6-sb-rail', '.gb-v6-sb-nav',
   if (!infinityCssFinal.includes(marker)) fail('archive-infinity.css sem a camada 2.15.0: ' + marker);
 }
 if (infinityCssFinal.includes('gb-ap-discord-at') || /discord/i.test(infinityCssFinal)) fail('archive-infinity.css ainda tem estilo de Discord');
-if (!/\.archive-tools\s*\{[^}]*flex-wrap:\s*wrap\s*!important/.test(infinityCssFinal)) fail('archive-infinity.css: barra do composer sem wrap');
+if (!/\.archive-tools\s*\{[^}]*flex-wrap:\s*nowrap\s*!important/.test(infinityCssFinal)) fail('archive-infinity.css: barra do composer deve ficar em uma linha (flex-wrap nowrap)');
 if (!/html\[data-archive-skin="infinity"\] \.archive-tools button[\s\S]{0,800}min-height:\s*28px\s*!important/.test(infinityCssFinal)) fail('archive-infinity.css: botoes da barra do composer nao estao no tamanho normal (min-height 28px)');
 if (!customRendererFinal.includes("dataset.archiveSkin === 'infinity'") || !customRendererFinal.includes("bar.dataset.density = 'wide'")) fail('archive-custom.js sem o travamento de densidade wide no skin Infinity');
 for (const marker of ['autoUpdate', 'autoUpdateEnabled', 'startAutoUpdate', 'archive:update-progress', 'auto-check', 'auto-found', 'installing', 'runAutoUpdate', 'auto-error']) {

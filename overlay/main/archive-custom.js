@@ -85,6 +85,35 @@ function runAutoWarpCli(args, timeoutMs = 15000) {
   });
 }
 
+// Carimbo do runtime/autowarp.mjs que subiu o daemon: o daemon é destacado e sobrevive ao
+// update do app; se o script mudar, o daemon antigo continua rodando o código velho (foi o
+// que manteve o WARP fora do modo proxy depois do update). O carimbo força a reciclagem.
+const autoWarpStampFile = path.join(autoWarpStateDir(), 'archive-script.json');
+
+function autoWarpScriptStamp() {
+  try {
+    const st = fs.statSync(autoWarpScript);
+    return st.size + ':' + Math.trunc(st.mtimeMs);
+  } catch { return ''; }
+}
+
+function autoWarpScriptCurrent() {
+  const stamp = autoWarpScriptStamp();
+  if (!stamp) return true;
+  try {
+    return JSON.parse(fs.readFileSync(autoWarpStampFile, 'utf8'))?.stamp === stamp;
+  } catch { return false; }
+}
+
+function writeAutoWarpStamp() {
+  const stamp = autoWarpScriptStamp();
+  if (!stamp) return;
+  try {
+    fs.mkdirSync(autoWarpStateDir(), { recursive: true });
+    fs.writeFileSync(autoWarpStampFile, JSON.stringify({ stamp, at: new Date().toISOString() }));
+  } catch {}
+}
+
 function startAutoWarpDaemon() {
   if (autoWarpDaemonPid()) return true;
   if (!fs.existsSync(autoWarpScript)) return false;
@@ -93,6 +122,7 @@ function startAutoWarpDaemon() {
     // Destacado e sem stdio; não morre com o app. O estado fica no diretório padrão do CLI
     // (%LOCALAPPDATA%\autowarp) — nada de AUTOWARP_STATE_DIR aqui — para o pid ser único e o
     // daemon ser o mesmo entre o app e `autowarp.cmd`; o toggle ou `autowarp stop` encerram.
+    writeAutoWarpStamp();
     const child = spawn(command, [autoWarpScript, '__daemon'], { detached: true, stdio: 'ignore', windowsHide: true, env });
     child.unref();
     return true;
@@ -104,7 +134,11 @@ function startAutoWarpDaemon() {
 
 let autoWarpStarting = null;
 async function ensureAutoWarpDaemon() {
-  if (autoWarpDaemonPid()) return true;
+  if (autoWarpDaemonPid()) {
+    if (autoWarpScriptCurrent()) return true;
+    await stopAutoWarpDaemon();
+    if (autoWarpDaemonPid()) return true;
+  }
   if (autoWarpStarting) return autoWarpStarting;
   autoWarpStarting = (async () => {
     if (!startAutoWarpDaemon()) return false;

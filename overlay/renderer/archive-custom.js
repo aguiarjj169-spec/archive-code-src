@@ -781,7 +781,7 @@
   const TOR_DOWNLOAD_URL = 'https://www.torproject.org/download/';
   const NET_METHOD_TEXT = {
     auto: 'Detecta a VPN ativa no sistema (WARP, Mullvad, IVPN, Proton, Kaspersky) e rotaciona pelo método dela. Kaspersky e VPNs sem CLI são detectadas, mas a rotação fica no app delas ou no Comando próprio.',
-    warp: 'Cloudflare WARP: cliente oficial, IP novo a cada reconexão. Precisa do WARP instalado.',
+    warp: 'Cloudflare WARP: cliente oficial, IP novo a cada reconexão. O Archive põe o WARP em modo proxy HTTP (127.0.0.1:<porta>) ao iniciar, como o Infinity: o motor e a sonda saem por esse proxy e a porta vem do próprio cliente. Trocar de método com o app aberto pede reiniciar o Archive Code.',
     tor: 'Rede Tor: usa o tor.exe do Tor Browser (ou o firefox.exe, binário Tor), sobe SOCKS 127.0.0.1:9050 e proxy HTTP 127.0.0.1:9052 (HTTPTunnelPort), rotaciona o circuito (NEWNYM) e confirma o IP de saída. O motor do Archive sai pelo proxy HTTP do Tor. Trocar de método com o app aberto pede reiniciar o Archive Code.',
     custom: 'Comando próprio: o comando de troca roda em Rotacionar IP; o de restauração roda em Internet normal. O IP novo é confirmado pela sonda cdn-cgi/trace.'
   };
@@ -826,9 +826,11 @@
       radio.onchange = async () => {
         if (!radio.checked) return;
         try {
+          const previous = settings?.ipMethod || '';
           apply(await api.save({ ipMethod: radio.value }));
-          const needsRestart = radio.value === 'tor';
-          toast('Método de rede: ' + radio.closest('label').textContent.trim() + '.' + (needsRestart ? ' Reinicie o Archive Code para o motor usar o proxy.' : ''));
+          const proxied = method => method === 'tor' || method === 'warp';
+          const needsRestart = proxied(radio.value) || proxied(previous);
+          toast('Método de rede: ' + radio.closest('label').textContent.trim() + '.' + (needsRestart ? ' Reinicie o Archive Code para o motor usar o novo caminho de rede.' : ''));
           await warpStatus();
         } catch (error) { toast(error.message || String(error)); syncNetPanel(settings); }
       };

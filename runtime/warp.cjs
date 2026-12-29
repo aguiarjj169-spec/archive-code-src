@@ -12,6 +12,8 @@
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
+const http = require('node:http');
+const tls = require('node:tls');
 const { execFile, exec, spawnSync } = require('node:child_process');
 
 const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
@@ -209,6 +211,79 @@ function cleanCommand(value) {
   return typeof value === 'string' ? value.replace(/[\r\n]+/g, ' ').trim().slice(0, 2000) : '';
 }
 
+const WARP_PROXY_PATTERN = /Mode:\s*WarpProxy on port (\d+)\s*$/mi;
+
+function parseProxyPort(settingsText) {
+  const match = WARP_PROXY_PATTERN.exec(String(settingsText || ''));
+  if (!match) return 0;
+  const port = Number(match[1]);
+  return port >= 1024 && port <= 65535 ? port : 0;
+}
+
+function parseTraceFields(text) {
+  const fields = {};
+  for (const line of String(text || '').trim().split(/\r?\n/)) {
+    const i = line.indexOf('=');
+    if (i > 0) fields[line.slice(0, i)] = line.slice(i + 1);
+  }
+  return fields;
+}
+
+// Modo proxy do Cloudflare WARP (o mesmo que o Free do Infinity usa): o warp-cli escuta
+// HTTP CONNECT em 127.0.0.1:<porta> e o tunel so vale para quem passa por ele. A sonda
+// entra por CONNECT + TLS; a porta vem do `warp-cli settings` (Mode: WarpProxy on port N).
+function traceViaProxy(port, url, timeoutMs = 8000) {
+  return new Promise((resolve, reject) => {
+    let target;
+    try { target = new URL(url); } catch (error) { reject(error); return; }
+    const host = target.hostname;
+    const secure = target.protocol === 'https:';
+    const targetPort = Number(target.port) || (secure ? 443 : 80);
+    const authority = host + ':' + targetPort;
+    const sockets = [];
+    let settled = false;
+    const finish = (error, value) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      for (const socket of sockets) { try { socket.destroy(); } catch {} }
+      if (error) reject(error); else resolve(value);
+    };
+    const timer = setTimeout(() => finish(Error('Tempo esgotado ao verificar o IP pelo proxy do WARP.')), timeoutMs);
+    const req = http.request({
+      host: '127.0.0.1',
+      port,
+      method: 'CONNECT',
+      path: authority,
+      headers: { Host: authority }
+    });
+    req.on('error', error => finish(error));
+    req.on('connect', (res, socket) => {
+      sockets.push(socket);
+      if (res.statusCode !== 200) { finish(Error('O proxy do WARP recusou o CONNECT (HTTP ' + res.statusCode + ').')); return; }
+      const stream = secure ? tls.connect({ socket, servername: host }) : socket;
+      if (secure) sockets.push(stream);
+      stream.on('error', error => finish(error));
+      const begin = () => {
+        const pathAndQuery = (target.pathname || '/') + (target.search || '');
+        stream.write('GET ' + pathAndQuery + ' HTTP/1.0\r\nHost: ' + host + '\r\nUser-Agent: archive-warp\r\nAccept: */*\r\n\r\n');
+      };
+      if (secure) stream.once('secureConnect', begin); else begin();
+      let raw = '';
+      stream.on('data', chunk => { raw += chunk.toString('utf8'); });
+      stream.on('end', () => {
+        const split = raw.indexOf('\r\n\r\n');
+        if (split < 0) { finish(Error('Resposta vazia do proxy do WARP.')); return; }
+        const statusLine = raw.slice(0, raw.indexOf('\r\n'));
+        const status = Number(statusLine.split(' ')[1]);
+        if (status !== 200) { finish(Error('Falha ao verificar o tunel WARP pelo proxy local: HTTP ' + status)); return; }
+        finish(null, raw.slice(split + 4));
+      });
+    });
+    req.end();
+  });
+}
+
 function createController({
   command = run,
   runCommand = runShell,
@@ -220,11 +295,21 @@ function createController({
   probe,
   traceUrl = TRACE_URL,
   endpoints = ROTATION_ENDPOINTS,
+  proxyTrace = traceViaProxy,
   ipOptions = null
 } = {}) {
   let pending, operation;
   let lastCliError = null;
+  let proxyPortCache = { at: 0, port: 0 };
   const stateFile = path.join(profile, 'warp-burned.json');
+
+  async function warpProxyPort() {
+    if (proxyPortCache.at && now() - proxyPortCache.at < 8000) return proxyPortCache.port;
+    let port = 0;
+    try { port = parseProxyPort(await command(['settings'])); } catch {}
+    proxyPortCache = { at: now(), port };
+    return port;
+  }
 
   function currentIpOptions() {
     let value = null;
@@ -290,14 +375,23 @@ function createController({
   }
 
   async function traceFields() {
-    const response = await request(traceUrl, { signal: AbortSignal.timeout(6000), cache: 'no-store' });
-    if (!response.ok) throw Error('Falha ao verificar o túnel WARP: HTTP ' + response.status);
-    const fields = {};
-    for (const line of (await response.text()).trim().split(/\r?\n/)) {
-      const i = line.indexOf('=');
-      if (i > 0) fields[line.slice(0, i)] = line.slice(i + 1);
+    let direct = null;
+    let directError = null;
+    try {
+      const response = await request(traceUrl, { signal: AbortSignal.timeout(6000), cache: 'no-store' });
+      if (!response.ok) throw Error('Falha ao verificar o túnel WARP: HTTP ' + response.status);
+      direct = parseTraceFields(await response.text());
+    } catch (error) {
+      directError = error;
     }
-    return fields;
+    if (direct && ['on', 'plus'].includes(direct.warp)) return direct;
+    const proxyPort = await warpProxyPort();
+    if (proxyPort) {
+      try { return parseTraceFields(await proxyTrace(proxyPort, traceUrl)); }
+      catch (error) { if (direct) return direct; throw error; }
+    }
+    if (direct) return direct;
+    throw directError || Error('Falha ao verificar o túnel WARP.');
   }
 
   async function trace() {
@@ -632,7 +726,8 @@ function createController({
       while (now() < deadline) {
         const current = await status();
         if (current.Mode === 'system') {
-          return { ...current, Busy: false, Reason: '', Changed: false, Message: 'Internet normal ativada. WARP desconectado.' };
+          const proxyPort = await warpProxyPort();
+          return { ...current, Busy: false, Reason: '', Changed: false, Message: 'Internet normal ativada. WARP desconectado.' + (proxyPort ? ' Reinicie o Archive Code para o motor voltar a sair direto (modo proxy do WARP).' : '') };
         }
         await sleep(400);
       }
@@ -647,10 +742,14 @@ function createController({
 module.exports = {
   ...createController(),
   createController,
+  run,
   readCredential,
   defaultProbe,
   runShell,
   findWarpCli,
+  parseProxyPort,
+  parseTraceFields,
+  traceViaProxy,
   ROTATION_ENDPOINTS,
   GATEWAY_URL,
   PROBE_MODEL,

@@ -482,6 +482,8 @@ checks.networkLocal = (() => {
     && !('ipProxy' in net.readIpOptions())
     && typeof net.tor === 'function' && typeof net.startTor === 'function'
     && source.includes('HTTPTunnelPort') && source.includes("tor().ports.http") && source.includes("if (opts.ipMethod === 'tor')")
+    && source.includes('ensureWarpProxyMode') && source.includes('WarpProxy on port') && source.includes('warpProxy: { ...warpProxyState }') && typeof net.parseWarpProxyPort === 'function'
+    && net.parseWarpProxyPort('(consumer overrides) Mode: WarpProxy on port 40000') === 40000 && net.parseWarpProxyPort('Mode: Warp') === 0
     && !source.includes('localController') && !source.includes('localProxyConfig') && !source.includes('proxyFromRegistry') && !source.includes('normalizeHttpProxy') && !source.includes('execFileSync') && !source.includes('ipProxy') && !source.includes("=== 'local'");
 })();
 

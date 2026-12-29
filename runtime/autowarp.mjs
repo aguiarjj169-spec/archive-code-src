@@ -6,10 +6,12 @@ import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
 import { execFile, spawn } from 'node:child_process';
+import http from 'node:http';
+import tls from 'node:tls';
 import { fileURLToPath } from 'node:url';
 
 const SCRIPT = fileURLToPath(import.meta.url);
-const VERSION = '1.0.0';
+const VERSION = '1.0.1';
 const HOME = os.homedir();
 const APPDATA = process.env.APPDATA || path.join(HOME, 'AppData', 'Roaming');
 const LOCALAPPDATA = process.env.LOCALAPPDATA || path.join(HOME, 'AppData', 'Local');
@@ -37,7 +39,9 @@ const DEFAULTS = {
   maxRotateAttempts: 12,
   rotateFailWaitMs: 15000,
   rotateCooldownMs: 12000,
-  // Se o WARP estiver em modo proxy/DoH (conectado mas sem túnel), põe em modo túnel na troca.
+  // Se o WARP estiver em modo DoH (conectado mas sem túnel), põe em modo túnel na troca.
+  // No modo proxy HTTP do WARP (WarpProxy on port N) o modo é preservado: a sonda entra
+  // pelo proxy e o Infinity/Archive dependem dele para sair pelo WARP.
   ensureTunnelMode: true,
   serviceFiles: [],
   limitsFiles: [],
@@ -263,6 +267,76 @@ async function warpConnected(cfg) {
   try { return /Status update:\s*Connected\b/i.test(await warpRun(cfg, ['status'])); } catch { return false; }
 }
 
+// Modo proxy local do Cloudflare WARP (o mesmo que o Infinity usa): o warp-cli anuncia a
+// porta no `settings` ("Mode: WarpProxy on port N") e escuta HTTP CONNECT em 127.0.0.1:N.
+// Nesse modo o tráfego direto não passa pelo túnel: a sonda de IP precisa entrar pelo proxy.
+const WARP_PROXY_PATTERN = /Mode:\s*WarpProxy on port (\d+)\s*$/mi;
+let proxyPortCache = { cli: '', at: 0, port: 0 };
+
+async function warpProxyPort(cfg) {
+  const cli = warpPaths(cfg).cli;
+  if (proxyPortCache.cli === cli && proxyPortCache.at && Date.now() - proxyPortCache.at < 5000) return proxyPortCache.port;
+  let port = 0;
+  try {
+    const match = WARP_PROXY_PATTERN.exec(await warpRun(cfg, ['settings']));
+    const n = match ? Number(match[1]) : 0;
+    if (n >= 1024 && n <= 65535) port = n;
+  } catch {}
+  proxyPortCache = { cli, at: Date.now(), port };
+  return port;
+}
+
+function traceViaProxy(port, url, timeoutMs) {
+  return new Promise((resolve, reject) => {
+    let target;
+    try { target = new URL(url); } catch (error) { reject(error); return; }
+    const host = target.hostname;
+    const secure = target.protocol === 'https:';
+    const targetPort = Number(target.port) || (secure ? 443 : 80);
+    const authority = host + ':' + targetPort;
+    const sockets = [];
+    let settled = false;
+    const finish = (error, value) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      for (const socket of sockets) { try { socket.destroy(); } catch {} }
+      if (error) reject(error); else resolve(value);
+    };
+    const timer = setTimeout(() => finish(new Error('tempo esgotado ao consultar o IP pelo proxy do WARP')), timeoutMs);
+    const req = http.request({ host: '127.0.0.1', port, method: 'CONNECT', path: authority, headers: { Host: authority } });
+    req.on('error', error => finish(error));
+    req.on('connect', (res, socket) => {
+      sockets.push(socket);
+      if (res.statusCode !== 200) { finish(new Error('proxy do WARP recusou CONNECT (HTTP ' + res.statusCode + ')')); return; }
+      const stream = secure ? tls.connect({ socket, servername: host }) : socket;
+      if (secure) sockets.push(stream);
+      stream.on('error', error => finish(error));
+      const begin = () => stream.write('GET ' + ((target.pathname || '/') + (target.search || '')) + ' HTTP/1.0\r\nHost: ' + host + '\r\nUser-Agent: autowarp\r\nAccept: */*\r\n\r\n');
+      if (secure) stream.once('secureConnect', begin); else begin();
+      let raw = '';
+      stream.on('data', chunk => { raw += chunk.toString('utf8'); });
+      stream.on('end', () => {
+        const split = raw.indexOf('\r\n\r\n');
+        if (split < 0) { finish(new Error('resposta vazia do proxy do WARP')); return; }
+        const status = Number(raw.slice(0, raw.indexOf('\r\n')).split(' ')[1]);
+        if (status !== 200) { finish(new Error('verificação de IP pelo proxy retornou HTTP ' + status)); return; }
+        finish(null, raw.slice(split + 4));
+      });
+    });
+    req.end();
+  });
+}
+
+function parseTraceFields(text) {
+  const fields = {};
+  for (const line of String(text || '').trim().split(/\r?\n/)) {
+    const i = line.indexOf('=');
+    if (i > 0) fields[line.slice(0, i)] = line.slice(i + 1);
+  }
+  return fields;
+}
+
 async function waitWarp(cfg, want, ms) {
   const deadline = Date.now() + ms;
   for (;;) {
@@ -273,15 +347,30 @@ async function waitWarp(cfg, want, ms) {
 }
 
 async function traceEgress(cfg, timeoutMs = 8000) {
-  const res = await fetch(cfg.ipProbeUrl, { signal: AbortSignal.timeout(timeoutMs), cache: 'no-store' });
-  if (!res.ok) throw new Error('verificação de IP retornou HTTP ' + res.status);
-  const fields = {};
-  for (const line of (await res.text()).trim().split(/\r?\n/)) {
-    const i = line.indexOf('=');
-    if (i > 0) fields[line.slice(0, i)] = line.slice(i + 1);
+  const warpOn = fields => ['on', 'plus'].includes(String(fields?.warp || '').toLowerCase());
+  let direct = null;
+  let directError = null;
+  try {
+    const res = await fetch(cfg.ipProbeUrl, { signal: AbortSignal.timeout(timeoutMs), cache: 'no-store' });
+    if (!res.ok) throw new Error('verificação de IP retornou HTTP ' + res.status);
+    direct = parseTraceFields(await res.text());
+    if (!direct.ip) throw new Error('resposta da verificação de IP sem campo ip');
+  } catch (error) { directError = error; direct = null; }
+  if (direct && warpOn(direct)) return { ip: direct.ip, warp: true };
+  // Sem WARP no tráfego direto: se o cliente estiver em modo proxy HTTP, sonda pelo proxy.
+  const port = await warpProxyPort(cfg);
+  if (port) {
+    try {
+      const fields = parseTraceFields(await traceViaProxy(port, cfg.ipProbeUrl, timeoutMs));
+      if (!fields.ip) throw new Error('resposta da verificação de IP sem campo ip');
+      return { ip: fields.ip, warp: warpOn(fields) };
+    } catch (error) {
+      if (direct) return { ip: direct.ip, warp: false };
+      throw error;
+    }
   }
-  if (!fields.ip) throw new Error('resposta da verificação de IP sem campo ip');
-  return { ip: fields.ip, warp: ['on', 'plus'].includes(String(fields.warp || '').toLowerCase()) };
+  if (direct) return { ip: direct.ip, warp: false };
+  throw directError || new Error('verificação de IP sem resposta');
 }
 
 // Reconecta o túnel até o IP de saída mudar de verdade. Nunca desconecta para valer sem reconectar.
@@ -291,8 +380,10 @@ async function rotateWarp(cfg) {
   try { before = await traceEgress(cfg); base = before.ip; } catch (e) { log('aviso: não li o IP atual antes da troca (' + e.message + ')'); }
 
   let connected = await warpConnected(cfg);
-  // Cliente conectado mas tráfego saindo direto = modo proxy/DoH (sem túnel): o IP do WARP não afeta o CLI.
-  if (connected && before && !before.warp && cfg.ensureTunnelMode) {
+  const proxyPort = await warpProxyPort(cfg);
+  // Cliente conectado mas tráfego saindo direto = modo DoH (sem túnel): o IP do WARP não afeta o CLI.
+  // No modo proxy HTTP (WarpProxy on port N) o modo fica como está: o proxy é o caminho do WARP.
+  if (connected && before && !before.warp && cfg.ensureTunnelMode && !proxyPort) {
     try {
       await warpRun(cfg, ['mode', 'warp']);
       log('WARP estava conectado sem túnel (modo proxy/DoH); mudei para o modo túnel');
@@ -725,4 +816,9 @@ async function main() {
   }
 }
 
-main().then(code => { process.exitCode = code ?? 0; }).catch(e => { console.error('autowarp: ' + (e?.stack || e)); process.exitCode = 1; });
+const entryFile = process.argv[1] ? path.resolve(process.argv[1]) : '';
+const selfFile = path.resolve(SCRIPT);
+const isEntry = process.platform === 'win32' ? entryFile.toLowerCase() === selfFile.toLowerCase() : entryFile === selfFile;
+if (isEntry) main().then(code => { process.exitCode = code ?? 0; }).catch(e => { console.error('autowarp: ' + (e?.stack || e)); process.exitCode = 1; });
+
+export { traceEgress, traceViaProxy, warpProxyPort, rotateWarp, parseTraceFields };
