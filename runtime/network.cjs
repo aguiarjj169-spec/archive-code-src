@@ -197,11 +197,15 @@ async function prepare(options = {}) {
       torState = { ready: false, error: error?.message || String(error) };
     }
   } else if (opts.ipMethod === 'warp') {
-    // WARP em modo proxy HTTP local: o motor (Bun) sai pelo proxy HTTP do WARP, o mesmo
-    // caminho que o Infinity usa. Se o WARP nao estiver instalado/em proxy, o motor nasce
-    // direto e o erro fica no estado para o status mostrar.
+    // WARP proxy local: tenta rapido (max 6s) para NAO travar o boot.
+    // Se falhar/demorar, sobe sem proxy; a UI conecta depois pelo botao Rede.
     try {
-      const port = await ensureWarpProxyMode();
+      const p = ensureWarpProxyMode();
+      p.catch(() => {}); // evita unhandled rejection se o timeout ganhar a corrida
+      const port = await Promise.race([
+        p,
+        new Promise((_, rej) => setTimeout(() => rej(new Error('warp connect timeout')), 6000))
+      ]);
       setProxyEnv(env, 'http://127.0.0.1:' + port);
       warpProxyState = { ready: true, error: '', port };
     } catch (error) {

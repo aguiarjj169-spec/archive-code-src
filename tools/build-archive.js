@@ -445,7 +445,8 @@ const cliExe = path.join(install, 'electron', 'resources', 'opencode-cli.exe');
 const cliVersionFile = path.join(install, 'electron', 'resources', 'opencode-cli.version');
 const CLI_PATCH_FROM = Buffer.from(',Jm=1024,YHH=');
 const CLI_PATCH_TO = Buffer.from(',Jm=8192,YHH=');
-const CLI_STAGE_VERSION = '2.5.2-archive.2';
+// Must match the version the binary actually reports, or the desktop loops on version-mismatch.
+const CLI_STAGE_VERSION = '2.5.2';
 if (!fs.existsSync(cliExe)) fail('opencode-cli.exe ausente em ' + cliExe);
 {
   const cliBuf = fs.readFileSync(cliExe);

@@ -1355,6 +1355,18 @@ setInterval(sweepLegacyService, 10000).unref?.();
 try { currentProject(); } catch (error) { console.error('[Archive] Projeto ativo indisponível no boot:', error.message); }
 // Auto-rotação: sobe o daemon AutoWARP junto do app (padrão ligada no perfil).
 if (readAutoWarp().enabled) ensureAutoWarpDaemon().catch(() => {});
+// Auto-conectar WARP (proxy local) em background ao abrir o app, sem travar o boot.
+try {
+  const _ip = (network.readIpOptions ? network.readIpOptions() : {}) || {};
+  if (_ip.ipMethod === 'warp' && typeof network.ensureWarpProxyMode === 'function') {
+    const _p = network.ensureWarpProxyMode();
+    _p.catch(() => {}); // evita unhandled rejection
+    Promise.race([
+      _p,
+      new Promise((_, rej) => setTimeout(() => rej(new Error('warp auto-connect timeout')), 8000))
+    ]).catch(() => {});
+  }
+} catch {}
 // Gateway de API local: sobe na porta configurada quando o operador deixou ligado.
 if (localGateway.status().enabled) {
   localGateway.start().catch(error => console.error('[Archive] Gateway de API local não iniciou:', error.message));
