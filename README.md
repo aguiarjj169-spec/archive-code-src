@@ -4,7 +4,7 @@ Archive Code é o OpenCode 2.5.2 (Electron + CLI) com marca própria e extras: t
 
 ## Instalar no Windows
 
-Baixe o `ArchiveCode-Setup.exe` no [release v2.15.2](https://github.com/aguiarjj169-spec/archive-code/releases/tag/v2.15.2) (uns 900 MB, com o payload embutido) e dê duplo clique. Se o SmartScreen reclamar — o exe não tem assinatura digital — clique em **Mais informações** e depois **Executar assim mesmo**. Quem já está numa versão anterior só abre o app: ao iniciar, ele consulta o último release, baixa o `ArchiveCode-Setup.exe`, confere o SHA-256 publicado, instala por cima em silêncio e reabre sozinho — chats, configurações e perfil ficam fora da pasta do programa. A checagem manual fica em **Configurações → Preferências** (seção Archive).
+Baixe o `ArchiveCode-Setup.exe` no [release v2.15.3](https://github.com/aguiarjj169-spec/archive-code/releases/tag/v2.15.3) (uns 900 MB, com o payload embutido) e dê duplo clique. Se o SmartScreen reclamar — o exe não tem assinatura digital — clique em **Mais informações** e depois **Executar assim mesmo**. Quem já está numa versão anterior só abre o app: ao iniciar, ele consulta o último release, baixa o `ArchiveCode-Setup.exe`, confere o SHA-256 publicado, instala por cima em silêncio e reabre sozinho — chats, configurações e perfil ficam fora da pasta do programa. A checagem manual fica em **Configurações → Preferências** (seção Archive).
 
 O instalador extrai em `%LOCALAPPDATA%\Programs\ArchiveOpencode`, cria os atalhos, registra o app em Aplicativos instalados e instala o Cloudflare WARP se faltar (pede UAC só para isso). Precisa de Windows 10/11 x64 e uns 1,2 GB livres. Opções: `/dir=`, `/silent`, `/no-shortcuts`, `/no-warp`, `/no-launch`, `/wait-pid=`, `/log=`.
 
