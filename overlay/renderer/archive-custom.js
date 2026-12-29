@@ -796,15 +796,39 @@
     const restore = document.querySelector('.archive-net-restore');
     if (cmd && document.activeElement !== cmd) cmd.value = value?.ipCommand || '';
     if (restore && document.activeElement !== restore) restore.value = value?.ipRestore || '';
+    const panel = document.querySelector('.archive-net-panel');
+    const pill = document.querySelector('.archive-net-pill');
+    if (panel && pill && !panel.hidden) placeNetPanel(panel, pill);
   }
 
   function placeNetPanel(panel, pill) {
     const rect = pill.getBoundingClientRect();
-    const width = Math.min(340, Math.max(220, window.innerWidth - 16));
+    const margin = 8;
+    const gap = 8;
+    // O painel vive dentro da janela: largura limitada pela viewport e altura pelo lado
+    // (acima ou abaixo do botao Rede) que tiver mais espaco. Sem isso, janela baixa corta
+    // o topo do painel para fora da tela.
+    const width = Math.min(360, Math.max(240, window.innerWidth - margin * 2));
     panel.style.width = width + 'px';
-    panel.style.left = Math.max(8, Math.min(window.innerWidth - width - 8, rect.right - width)) + 'px';
+    panel.style.left = Math.max(margin, Math.min(window.innerWidth - width - margin, rect.right - width)) + 'px';
     panel.style.right = 'auto';
-    panel.style.bottom = Math.max(8, window.innerHeight - rect.top + 8) + 'px';
+    const above = Math.max(0, rect.top - gap - margin);
+    const below = Math.max(0, window.innerHeight - rect.bottom - gap - margin);
+    const natural = panel.scrollHeight || 0;
+    // Prefere o lado onde o conteudo inteiro cabe; se nenhum cabe, o lado com mais espaco.
+    const fitsAbove = natural > 0 && natural <= above;
+    const fitsBelow = natural > 0 && natural <= below;
+    const upward = fitsAbove || (!fitsBelow && above >= below);
+    const room = upward ? above : below;
+    panel.style.maxHeight = Math.max(120, Math.min(room, 620)) + 'px';
+    panel.style.overflowY = 'auto';
+    if (upward) {
+      panel.style.top = 'auto';
+      panel.style.bottom = Math.max(margin, window.innerHeight - rect.top + gap) + 'px';
+    } else {
+      panel.style.bottom = 'auto';
+      panel.style.top = Math.max(margin, Math.min(window.innerHeight - 120, rect.bottom + gap)) + 'px';
+    }
   }
 
   let netPill = null;
@@ -815,11 +839,15 @@
     netPill = pill;
     pill.onclick = () => {
       const open = panel.hidden;
-      if (open) placeNetPanel(panel, pill);
       panel.hidden = !open;
+      if (open) {
+        syncNetPanel(settings);
+        warpStatus();
+        // Depois de visivel: scrollHeight existe para escolher o lado e limitar a altura.
+        placeNetPanel(panel, pill);
+      }
       pill.setAttribute('aria-expanded', String(open));
       root.dataset.open = String(open);
-      if (open) { syncNetPanel(settings); warpStatus(); }
     };
     window.addEventListener('resize', () => { if (!panel.hidden && netPill) placeNetPanel(panel, netPill); });
     root.querySelectorAll('input[name="archive-net-method"]').forEach(radio => {
