@@ -2,7 +2,7 @@
 
 Mudanças notáveis do Archive Code. As versões seguem o padrão `2.x.y` do aplicativo; o histórico completo de commits fica em `git log`.
 
-## Não lançado (main)
+## 2.16.0 — 2026-12-30
 
 ### Ditado rápido
 
@@ -12,6 +12,13 @@ Mudanças notáveis do Archive Code. As versões seguem o padrão `2.x.y` do apl
 - Sessões de parcial expiram sozinhas após 15 s sem novos blocos.
 - `tools/whisper-setup.js` passa a baixar por padrão os modelos base e small; `--all` inclui medium e large.
 - Testes e checagens de build atualizados para a nova cadeia (192 checagens).
+
+### Documentação e apresentação
+
+- README refeito com banner, badges, preview da interface, guia de instalação, notas de assinatura/antivírus, compilação do zero e estrutura do repositório.
+- Novos `CONTRIBUTING.md`, `CREDITS.md`, `CHANGELOG.md`, modelos de issue e template de pull request em `.github/`.
+- `LICENSE` com a linha de copyright do fork (o copyright original do OpenCode é mantido).
+- `tools/build-archive.js` copia os documentos e imagens do README para a instalação.
 
 ## 2.15.6
 
@@ -24,7 +31,7 @@ Mudanças notáveis do Archive Code. As versões seguem o padrão `2.x.y` do apl
 ### Jailbreaks
 
 - Jailbreak ativo persistido em `.archive-jailbreak-active.json` no projeto e reaplicado no boot, no `archive:get` e após cada `archive:save`.
-- Jailbreaks padrão (`CARCARA_JB_DeepSeek-V4.1-Flash-1214.txt` e `spiker.txt`) embutidos em `runtime/defaults/jailbreaks/`.
+- Os dois jailbreaks padrão do operador embutidos em `runtime/defaults/jailbreaks/`.
 
 ## 2.15.5
 
