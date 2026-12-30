@@ -1,4 +1,4 @@
-// Teste do runtime Archive Code 2.16.0: resolve caminhos, inicializa em diretorios temporarios,
+// Teste do runtime Archive Code 2.17.0: resolve caminhos, inicializa em diretorios temporarios,
 // confere conteudo semeado, sincronizacao .opencode, MCP unico archive-skills (nativo + SKW por proxy),
 // ditado de modelo unico, preferencias, atualizador GitHub, WARP em modo proxy e recursos do overlay.
 const fs = require('node:fs');
@@ -307,7 +307,7 @@ const checks = {
       e.ARCHIVE_PROFILE_ROOT === paths.profile && e.ARCHIVE_CONFIG_ROOT === paths.config && e.ARCHIVE_INSTALL_ROOT === install && !('OPENCODE_CONFIG' in e);
   })(),
   defaultPort: DEFAULT_PORT === 3088 && state.port === undefined,
-  runtimeVersion: RUNTIME_VERSION === '2.16.0' && MCP_NAME === 'archive-skills' && SKW_MCP_NAME === 'SKW-CRACKER-V3' && LEGACY_MCP_NAMES.includes('SKW-CRACKER-V3') && LEGACY_MCP_NAMES.includes('skw-crack-v3-mcp'),
+  runtimeVersion: RUNTIME_VERSION === '2.17.0' && MCP_NAME === 'archive-skills' && SKW_MCP_NAME === 'SKW-CRACKER-V3' && LEGACY_MCP_NAMES.includes('SKW-CRACKER-V3') && LEGACY_MCP_NAMES.includes('skw-crack-v3-mcp'),
   mcpEmbedded: Array.isArray(mcp?.command) && mcp.command[0] === paths.node && mcp.command[1] === paths.mcpServer && mcp.command.includes('--mcp') && mcp.command.includes('all') && mcp.enabled === true,
   mcpSingle: mcpKeys.length === 1 && mcpKeys[0] === MCP_NAME && projectMcpKeys.length === 1 && projectMcpKeys[0] === MCP_NAME,
   mcpLegacyRemoved: LEGACY_MCP_NAMES.every(n => !config.mcp?.[n]) && !projectConfig.mcp?.['SKW-CRACKER-V2'] && !projectConfig.mcp?.[SKW_MCP_NAME] && !cleanConfig.mcp?.[SKW_MCP_NAME] && !cleanConfig.mcp?.['skw-crack-v3-mcp'],
@@ -336,7 +336,7 @@ const checks = {
   syncMcp: Array.isArray(projectMcp?.command) && projectMcp.command.includes(paths.mcpServer) && projectMcp.enabled === true,
   syncSkwMerged: projectConfig.mcp?.[SKW_MCP_NAME] === undefined && projectMcpKeys.length === 1,
   syncManifestMcp: Array.isArray(sync.mcp) && sync.mcp.length === 1 && sync.mcp[0] === MCP_NAME,
-  mcpServerInit: initResult?.serverInfo?.name === 'archive-skills' && initResult?.serverInfo?.version === '2.16.0',
+  mcpServerInit: initResult?.serverInfo?.name === 'archive-skills' && initResult?.serverInfo?.version === '2.17.0',
   mcpTools: Array.isArray(toolsResult?.tools) && toolsResult.tools.some(t => t.name === 'skill_router_suggest') && toolsResult.tools.length >= 51 && ['screen_info', 'screen_capture', 'screen_ocr', 'screen_stream_start', 'screen_stream_stop', 'screen_stream_status', 'screen_look', 'screen_burst', 'screen_watch', 'window_list', 'window_focus', 'window_action', 'mouse_move', 'mouse_click', 'mouse_drag', 'mouse_scroll', 'keyboard_type', 'keyboard_key', 'keyboard_state', 'clipboard', 'ui_find', 'ui_invoke'].every(n => toolsResult.tools.some(t => t.name === n))
     && skwNames.every(n => toolsResult.tools.some(t => t.name === 'skw_' + n && /^\[SKW CRACKER V3\]/.test(t.description || ''))),
   mcpSkwProxy: skwStatusIsError === false && skwStatusText.includes('SKW CRACK V3') && skwStatusText.includes('status_cracker') && skwAmbienteText.trim().length > 0 && byId(7)?.result?.isError !== true,
@@ -647,6 +647,28 @@ checks.overlayLegacyPreload = !preloadIndex.includes('archive:providers-list') &
 checks.usageIndicatorHidden = customCss.includes('[data-component="progress-circle"]') && customCss.includes('div:has(> [data-component="progress-circle"])') && customCss.includes('button:has([data-component="progress-circle"])') && /button:has\(\[data-component="progress-circle"\]\)\s*\{\s*display:\s*none\s*!important;\s*\}/.test(customCss);
 checks.providersLegacy = providersJs.includes('Adicionar provedor customizado') && providersJs.includes('archive-provider-dialog') && providersJs.includes('api.detectModels') && providersJs.includes('api.saveProvider') && !providersJs.includes('archive-free-open') && !providersJs.includes('archive-free-signup') && !providersJs.includes('Criar chave') && !providersJs.includes('api.freeApis') && !providersJs.includes('archive-free-dialog') && !providersJs.includes('archive-free-item');
 checks.autoUpdateDisabled = updatesMain.includes('registerArchiveUpdates') && updatesMain.includes('archive:app-version') && updatesMain.includes('archive:update-check') && updatesMain.includes('archive:update-download') && updatesMain.includes('archive:update-install') && updatesMain.includes('newerVersion') && updatesMain.includes('api.github.com') && updatesMain.includes('ArchiveCode-Setup.exe') && updatesMain.includes('sha256') && !updatesMain.includes('pickRelease') && !updatesMain.includes('disabled: true') && customJs.includes('api.updateCheck()') && customJs.includes('api.updateDownload()') && customJs.includes('api.updateInstall()') && customJs.includes('archive-update-check') && preloadIndex.includes('updateCheck:') && preloadIndex.includes('onUpdateProgress:');
+// v2.17.0: recursos do resenha-code 1.0.3 portados para o Archive (so o que faz sentido):
+// analisador de arquivos, missoes da sessao, consumo total, limpar limite gratis,
+// skills inteligente, importar jailbreak de Downloads e atualizador ocioso.
+checks.analyzerUi = customJs.includes('openAnalyzerModal') && customJs.includes('ANALYZER_SEV_KEYS') && customJs.includes('class="archive-analyze"') && customJs.includes('api.analyzeFile') && customJs.includes('archive-an-')
+  && customCss.includes('.archive-analyze') && customCss.includes('.archive-an-');
+checks.analyzerRuntime = fs.existsSync(path.join(runtime, 'file-analyzer.cjs')) && fs.existsSync(path.join(runtime, 'analyzer-pe.cjs')) && fs.existsSync(path.join(runtime, 'analyzer-rules.cjs'))
+  && mainCustom.includes("ipcMain.handle('archive:analyze-file'") && mainCustom.includes("require(path.join(root,'runtime','file-analyzer.cjs'))") && preloadIndex.includes("invoke('archive:analyze-file'")
+  && Array.isArray(toolsResult?.tools) && toolsResult.tools.some(t => t.name === 'file_analyze');
+checks.missionsUi = customJs.includes('mountMissions') && customJs.includes("root.className = 'archive-missions'") && customJs.includes('api.sessionTodos') && customJs.includes('MISSIONS_POLL_MS') && customJs.includes('refreshMissions')
+  && mainCustom.includes("ipcMain.handle('archive:session-todos'") && preloadIndex.includes("invoke('archive:session-todos'") && customCss.includes('.archive-missions');
+checks.contextUsageUi = customJs.includes('api.contextUsage') && customJs.includes('archive-usage-session') && customJs.includes('ensureUsagePanel') && customJs.includes('[data-slot="session-usage-content"]')
+  && mainCustom.includes("ipcMain.handle('archive:context-usage'") && preloadIndex.includes("invoke('archive:context-usage'") && customCss.includes('.archive-usage-session');
+checks.freeLimitResetUi = fs.existsSync(path.join(runtime, 'free-limit-reset.cjs')) && mainCustom.includes("require(path.join(root,'runtime','free-limit-reset.cjs'))") && mainCustom.includes("ipcMain.handle('archive:clear-free-limit'") && mainCustom.includes('unlockFreeLimitWindowsAfterContinuation')
+  && preloadIndex.includes("invoke('archive:clear-free-limit'") && customJs.includes('ensureFreeLimitUnlock') && customJs.includes('api.clearFreeLimit') && customCss.includes('.archive-unlock')
+  && fs.readFileSync(path.join(runtime, 'autowarp.mjs'), 'utf8').includes('clearFreeLimitState');
+checks.skillsSmart = customJs.includes('api.skillsSuggest') && customJs.includes('archive-ext-smart') && customJs.includes('archive-sk-suggest') && mainCustom.includes("ipcMain.handle('archive:skills-suggest'")
+  && preloadIndex.includes("invoke('archive:skills-suggest'") && customCss.includes('.archive-ext-smart');
+checks.jailbreakImports = customJs.includes('api.jailbreakImports') && customJs.includes('api.jailbreakImport') && customJs.includes('archive-jb-imports') && mainCustom.includes("ipcMain.handle('archive:jailbreak-imports'")
+  && mainCustom.includes("ipcMain.handle('archive:jailbreak-import'") && preloadIndex.includes("invoke('archive:jailbreak-imports'") && preloadIndex.includes("invoke('archive:jailbreak-import'") && customCss.includes('.archive-jb-imports');
+checks.updateIdle = updatesMain.includes('waitForAutoInstallWindow') && updatesMain.includes('AUTO_UPDATE_IDLE_SECONDS') && updatesMain.includes('powerMonitor') && updatesMain.includes('auto-available') && updatesMain.includes('auto-waiting')
+  && updatesMain.includes('archive:updater-state') && updatesMain.includes('archive:update-auto-install') && preloadIndex.includes("invoke('archive:updater-state')") && preloadIndex.includes("invoke('archive:update-auto-install')")
+  && customJs.includes('class="archive-update-pill"') && customJs.includes('installUpdateFromPill') && customJs.includes('api.updateStatus') && customJs.includes('api.updateAutoInstall') && customCss.includes('.archive-update-pill');
 checks.indexHtmlLegacy = indexHtml.includes('content="#07090d"') && !indexHtml.includes('content="#000000"') && indexHtml.includes('archive-providers.js') && indexHtml.includes('archive-custom.css');
 // Skin Infinity (tema Ink): index com data-archive-skin, CSS/JS proprios, logo pixel e fontes Inter/Silkscreen.
 const infinityCss = fs.existsSync(path.join(appOut, 'renderer', 'archive-infinity.css')) ? fs.readFileSync(path.join(appOut, 'renderer', 'archive-infinity.css'), 'utf8') : '';

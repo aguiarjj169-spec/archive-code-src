@@ -119,13 +119,18 @@
     dialog.className = 'archive-modal archive-jailbreak-modal';
     dialog.innerHTML = `
       <h2>Archive Code · Jailbreak</h2>
-      <p>Escolha um arquivo <code>.txt</code> da pasta <code>jailbreaks</code> do projeto ou cole um jailbreak copiado da internet. O jailbreak ativo é anexado ao <code>AGENTS.md</code> e seguido nas próximas mensagens.</p>
+      <p>Escolha um arquivo <code>.txt</code> da pasta <code>jailbreaks</code> do projeto, importe um <code>.txt</code> salvo em <code>Downloads</code> ou cole um texto. Selecione ou edite o texto e clique em <strong>Ativar jailbreak</strong>: o texto ativo é anexado ao <code>AGENTS.md</code> e seguido nas próximas mensagens.</p>
       <div class="archive-jb-status" data-active="false"><span class="archive-jb-dot"></span><span class="archive-jb-status-text">Carregando…</span></div>
       <p class="archive-jb-folder" title=""></p>
       <div class="archive-jb-toolbar">
         <input class="archive-jb-search" type="search" placeholder="Filtrar arquivos da pasta…" aria-label="Filtrar arquivos de jailbreak" autocomplete="off">
         <button type="button" class="archive-jb-refresh" title="Reler a pasta de jailbreaks do projeto">Atualizar lista</button>
         <button type="button" class="archive-jb-openfolder" title="Abrir a pasta de jailbreaks no Explorador">Abrir pasta</button>
+        <button type="button" class="archive-jb-imports-btn" aria-expanded="false" title="Listar os arquivos .txt salvos em Downloads para copiar para a biblioteca do projeto">Importar de Downloads</button>
+      </div>
+      <div class="archive-jb-imports" hidden>
+        <div class="archive-jb-imports-head"><span>Arquivos .txt em Downloads</span><span class="archive-jb-imports-folder"></span></div>
+        <ul class="archive-jb-list archive-jb-imports-list" role="listbox" aria-label="Arquivos de jailbreak em Downloads"></ul>
       </div>
       <ul class="archive-jb-list" role="listbox" aria-label="Jailbreaks do projeto"></ul>
       <div class="archive-jb-editor-head">
@@ -154,6 +159,10 @@
     const chars = dialog.querySelector('.archive-jb-chars');
     const btnRefresh = dialog.querySelector('.archive-jb-refresh');
     const btnOpen = dialog.querySelector('.archive-jb-openfolder');
+    const btnImports = dialog.querySelector('.archive-jb-imports-btn');
+    const importsBox = dialog.querySelector('.archive-jb-imports');
+    const importsList = dialog.querySelector('.archive-jb-imports-list');
+    const importsFolder = dialog.querySelector('.archive-jb-imports-folder');
     const btnDeactivate = dialog.querySelector('.archive-jb-deactivate');
     const btnClose = dialog.querySelector('.archive-jb-close');
     const btnSave = dialog.querySelector('.archive-jb-save');
@@ -162,6 +171,7 @@
     let state = { projectDir: settings?.projectDir || '', folder: '', files: [], active: null };
     let selectedName = '';
     let busy = false;
+    let imports = null;
 
     function projectDir() { return state.projectDir || settings?.projectDir || undefined; }
 
@@ -171,17 +181,23 @@
 
     function setBusy(value) {
       busy = value;
-      [btnRefresh, btnOpen, btnSave, btnActivate, btnDeactivate].forEach(b => { b.disabled = value; });
+      [btnRefresh, btnOpen, btnImports, btnSave, btnActivate, btnDeactivate].forEach(b => { b.disabled = value; });
       if (!value) btnDeactivate.disabled = !state.active;
       list.querySelectorAll('button').forEach(b => { b.disabled = value; });
+      importsList.querySelectorAll('button').forEach(b => { b.disabled = value; });
     }
 
     function updateStatus() {
       const active = state.active?.name || '';
+      const selected = selectedName || '';
       status.dataset.active = active ? 'true' : 'false';
-      statusText.textContent = active
-        ? `Ativo agora: ${active} — vale para as próximas mensagens.`
-        : 'Nenhum jailbreak ativo. O AGENTS.md base do Archive Code continua valendo.';
+      if (active) {
+        statusText.textContent = `Ativo agora: ${active} — vale para as próximas mensagens.`;
+      } else if (selected) {
+        statusText.textContent = `Selecionado: ${selected} — ainda não ativo. Clique em "Ativar jailbreak".`;
+      } else {
+        statusText.textContent = 'Nenhum jailbreak ativo. Escolha um arquivo, importe de Downloads ou cole um texto e clique em "Ativar jailbreak".';
+      }
       folderEl.textContent = state.folder ? 'Pasta: ' + state.folder : '';
       folderEl.title = state.folder || '';
       btnDeactivate.disabled = busy || !state.active;
@@ -200,7 +216,9 @@
       if (!files.length) {
         const empty = document.createElement('li');
         empty.className = 'archive-jb-empty';
-        empty.textContent = state.files.length ? 'Nenhum arquivo corresponde ao filtro.' : 'Nenhum .txt nesta pasta ainda. Cole um texto abaixo e salve.';
+        empty.textContent = state.files.length
+          ? 'Nenhum arquivo corresponde ao filtro.'
+          : 'Nenhum .txt na pasta ainda. Use "Criar Jailbreak" na barra do compositor, importe um .txt de Downloads ou cole um texto abaixo e salve.';
         list.append(empty);
         return;
       }
@@ -244,6 +262,7 @@
         text.value = file.text;
         nameInput.value = file.name;
         updateChars();
+        updateStatus();
         renderList();
         text.focus();
         text.selectionStart = 0;
@@ -260,7 +279,13 @@
     btnRefresh.onclick = async () => {
       if (busy) return;
       setBusy(true);
-      try { await reloadState(); toast('Lista de jailbreaks atualizada.'); }
+      try {
+        imports = null;
+        importsBox.hidden = true;
+        btnImports.setAttribute('aria-expanded', 'false');
+        await reloadState();
+        toast('Lista de jailbreaks atualizada.');
+      }
       catch (error) { toast(error.message || String(error)); }
       finally { setBusy(false); }
     };
@@ -270,6 +295,81 @@
         const result = await api.jailbreakFolder({ projectDir: projectDir() });
         if (!result?.opened && result?.error) toast('Não foi possível abrir a pasta: ' + result.error);
       } catch (error) { toast(error.message || String(error)); }
+    };
+
+    function renderImports() {
+      importsList.replaceChildren();
+      if (importsFolder) importsFolder.textContent = imports?.downloads ? 'Pasta: ' + imports.downloads : '';
+      const files = imports?.files || [];
+      if (!files.length) {
+        const empty = document.createElement('li');
+        empty.className = 'archive-jb-empty';
+        empty.textContent = 'Nenhum .txt em Downloads. Gere um com "Criar Jailbreak" ou salve o arquivo em Downloads e clique em "Importar de Downloads" de novo.';
+        importsList.append(empty);
+        return;
+      }
+      for (const file of files) {
+        const item = document.createElement('li');
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'archive-jb-item';
+        button.dataset.name = file.name;
+        button.setAttribute('role', 'option');
+        const name = document.createElement('span');
+        name.className = 'archive-jb-file-name';
+        name.textContent = file.name;
+        const meta = document.createElement('span');
+        meta.className = 'archive-jb-file-meta';
+        meta.textContent = `${file.sizeLabel} · ${formatDate(file.modified)}` + (file.inLibrary ? ' · já na pasta (substitui)' : '');
+        button.append(name, meta);
+        button.onclick = () => importFromDownloads(file.name);
+        item.append(button);
+        importsList.append(item);
+      }
+    }
+
+    async function importFromDownloads(name) {
+      if (busy) return;
+      setBusy(true);
+      let imported = '';
+      try {
+        const result = await api.jailbreakImport({ projectDir: projectDir(), name });
+        imported = result.imported || name;
+        imports = null;
+        importsBox.hidden = true;
+        btnImports.setAttribute('aria-expanded', 'false');
+        await reloadState(result);
+        toast((result.overwrote ? 'Arquivo atualizado na pasta: ' : 'Importado para a pasta: ') + imported + '. Clique em "Ativar jailbreak" para ativar.');
+      } catch (error) {
+        toast(error.message || String(error));
+      } finally {
+        setBusy(false);
+      }
+      if (imported) await loadFile(imported);
+    }
+
+    btnImports.onclick = async () => {
+      if (busy) return;
+      if (!importsBox.hidden) {
+        importsBox.hidden = true;
+        btnImports.setAttribute('aria-expanded', 'false');
+        return;
+      }
+      if (typeof api.jailbreakImports !== 'function' || typeof api.jailbreakImport !== 'function') {
+        toast('Importação de Downloads indisponível neste build.');
+        return;
+      }
+      setBusy(true);
+      try {
+        imports = await api.jailbreakImports({ projectDir: projectDir() });
+        renderImports();
+        importsBox.hidden = false;
+        btnImports.setAttribute('aria-expanded', 'true');
+      } catch (error) {
+        toast(error.message || String(error));
+      } finally {
+        setBusy(false);
+      }
     };
 
     btnClose.onclick = () => { closeModal(dialog); };
@@ -284,7 +384,7 @@
         nameInput.value = result.saved?.name || nameInput.value;
         selectedName = result.saved?.name || selectedName;
         await reloadState(result);
-        toast('Jailbreak salvo em ' + (result.saved?.name || 'jailbreaks'));
+        toast('Jailbreak salvo em ' + (result.saved?.name || 'jailbreaks') + '. Clique em "Ativar jailbreak" para ativar.');
       } catch (error) { toast(error.message || String(error)); }
       finally { setBusy(false); }
     };
@@ -330,7 +430,6 @@
       toast(error.message || String(error));
     });
   }
-
   function normalizeText(text) {
     return String(text || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
   }
@@ -352,6 +451,12 @@
         <button type="button" class="archive-sk-open-folder" data-target="config" title="Abrir a pasta de skills do usuário">Pasta do usuário</button>
         <button type="button" class="archive-sk-refresh" title="Reler as pastas de skills">Atualizar</button>
       </div>
+      <div class="archive-sk-smart">
+        <span class="archive-sk-smart-badge">Skills inteligente</span>
+        <input class="archive-sk-suggest" type="search" placeholder="Descreva a tarefa: ex. criar cheat externo em Unity, crackear APK, montar UI…" aria-label="Descrever a tarefa para sugerir skills" autocomplete="off">
+        <button type="button" class="archive-sk-suggest-btn">Sugerir</button>
+        <button type="button" class="archive-sk-suggest-clear" hidden>Limpar</button>
+      </div>
       <p class="archive-sk-count" role="status">Carregando skills…</p>
       <ul class="archive-sk-list" role="list" aria-label="Skills"></ul>
       <footer class="archive-sk-footer">
@@ -363,30 +468,60 @@
     const count = dialog.querySelector('.archive-sk-count');
     const btnRefresh = dialog.querySelector('.archive-sk-refresh');
     const btnClose = dialog.querySelector('.archive-sk-close');
+    const suggestInput = dialog.querySelector('.archive-sk-suggest');
+    const suggestBtn = dialog.querySelector('.archive-sk-suggest-btn');
+    const suggestClear = dialog.querySelector('.archive-sk-suggest-clear');
     let skills = [];
     let busy = false;
+    let suggestIds = null;
+    let suggestScores = new Map();
+    let suggestBusy = false;
+    let suggestError = '';
+    let suggestTimer = 0;
+    let searchTimer = 0;
+    let suggestSeq = 0;
 
     function render() {
       if (!list) return;
       list.replaceChildren();
       const terms = normalizeText(search.value.trim()).split(/\s+/).filter(Boolean);
-      const matched = skills.filter(skill => {
+      const smart = Array.isArray(suggestIds);
+      let pool = skills;
+      if (smart) {
+        const byId = new Map(skills.map(skill => [skill.id, skill]));
+        pool = suggestIds.map(id => byId.get(id)).filter(Boolean);
+      }
+      const matched = pool.filter(skill => {
         if (!terms.length) return true;
         const haystack = normalizeText([skill.name, skill.id, skill.description].join(' '));
         return terms.every(term => haystack.includes(term));
       });
       const shown = matched.slice(0, SKILLS_RENDER_CAP);
-      count.textContent = (terms.length ? matched.length + ' de ' + skills.length : String(skills.length))
-        + (skills.length === 1 ? ' skill' : ' skills')
-        + (terms.length ? ' · filtro: ' + search.value.trim() : '')
-        + (matched.length > shown.length ? ' · mostrando as ' + shown.length + ' primeiras' : '');
+      let prefix = terms.length ? matched.length + ' de ' + skills.length : String(skills.length);
+      if (suggestBusy) prefix = 'Skills inteligente: analisando a tarefa…';
+      else if (suggestError) prefix = 'Skills inteligente falhou: ' + suggestError;
+      else if (smart) prefix = 'Skills inteligente: ' + matched.length + ' sugest' + (matched.length === 1 ? 'ão' : 'ões') + ' para “' + suggestInput.value.trim().slice(0, 60) + '”';
+      count.textContent = prefix
+        + (smart || suggestBusy || suggestError ? '' : (skills.length === 1 ? ' skill' : ' skills'))
+        + (terms.length && !suggestBusy && !suggestError ? ' · filtro: ' + search.value.trim() : '')
+        + (matched.length > shown.length && !suggestBusy ? ' · mostrando as ' + shown.length + ' primeiras' : '');
+      if (suggestBusy) {
+        const loading = document.createElement('li');
+        loading.className = 'archive-sk-empty';
+        loading.textContent = 'Analisando a tarefa…';
+        list.append(loading);
+        return;
+      }
       if (!shown.length) {
         const empty = document.createElement('li');
         empty.className = 'archive-sk-empty';
-        empty.textContent = skills.length ? 'Nenhuma skill corresponde ao filtro.' : 'Nenhuma skill encontrada nas pastas de skills.';
+        empty.textContent = smart
+          ? 'Nenhuma skill sugerida para essa tarefa' + (terms.length ? ' com o filtro atual' : '') + '.'
+          : skills.length ? 'Nenhuma skill corresponde ao filtro.' : 'Nenhuma skill encontrada nas pastas de skills.';
         list.append(empty);
         return;
       }
+      const maxScore = smart ? Math.max(1, ...matched.map(skill => suggestScores.get(skill.id) || 0)) : 1;
       for (const skill of shown) {
         const item = document.createElement('li');
         item.className = 'archive-sk-item';
@@ -404,6 +539,14 @@
           desc.className = 'archive-sk-desc';
           desc.textContent = skill.description;
           main.append(desc);
+        }
+        if (smart) {
+          const score = suggestScores.get(skill.id) || 0;
+          const badge = document.createElement('span');
+          badge.className = 'archive-sk-score';
+          badge.textContent = 'relevância ' + Math.round((score / maxScore) * 100) + '%';
+          badge.title = 'Pontuação da Skills inteligente: ' + score;
+          id.append(' · ', badge);
         }
         const actions = document.createElement('div');
         actions.className = 'archive-sk-actions';
@@ -444,7 +587,65 @@
       }
     }
 
-    search.oninput = render;
+    async function runSuggest() {
+      const query = String(suggestInput.value || '').trim();
+      if (!query) { clearSuggest(); return; }
+      if (typeof api.skillsSuggest !== 'function') {
+        suggestError = 'indisponível neste build';
+        render();
+        return;
+      }
+      const seq = ++suggestSeq;
+      suggestBusy = true;
+      suggestError = '';
+      render();
+      try {
+        const result = await api.skillsSuggest({ query, limit: 16 });
+        if (seq !== suggestSeq || String(suggestInput.value || '').trim() !== query) return;
+        const items = Array.isArray(result?.items) ? result.items : [];
+        suggestIds = items.map(item => item.id);
+        suggestScores = new Map(items.map(item => [item.id, item.score]));
+        if (suggestClear) suggestClear.hidden = false;
+      } catch (error) {
+        if (seq !== suggestSeq) return;
+        suggestError = error?.message || String(error);
+        suggestIds = [];
+        suggestScores = new Map();
+      } finally {
+        if (seq === suggestSeq) {
+          suggestBusy = false;
+          render();
+        }
+      }
+    }
+    function clearSuggest() {
+      clearTimeout(suggestTimer);
+      suggestSeq++;
+      suggestIds = null;
+      suggestScores = new Map();
+      suggestBusy = false;
+      suggestError = '';
+      if (suggestClear) suggestClear.hidden = true;
+      render();
+    }
+
+    search.oninput = () => { clearTimeout(searchTimer); searchTimer = setTimeout(render, 90); };
+    if (suggestBtn) suggestBtn.onclick = () => runSuggest();
+    if (suggestClear) suggestClear.onclick = () => { suggestInput.value = ''; clearSuggest(); };
+    if (suggestInput) {
+      suggestInput.oninput = () => {
+        clearTimeout(suggestTimer);
+        const value = suggestInput.value.trim();
+        if (!value) { clearSuggest(); return; }
+        suggestTimer = setTimeout(runSuggest, 420);
+      };
+      suggestInput.onkeydown = event => {
+        if (event.key !== 'Enter') return;
+        event.preventDefault();
+        clearTimeout(suggestTimer);
+        runSuggest();
+      };
+    }
     btnRefresh.onclick = () => load();
     btnClose.hidden = !!host;
     btnClose.onclick = () => closeModal(dialog);
@@ -476,7 +677,375 @@
     }
     load();
   }
+  // Modal Analisar arquivo: leitura estatica (nada e executado). O main abre o seletor nativo
+  // quando nao ha caminho; arrastar e soltar usa o caminho real do arquivo via preload.
+  const ANALYZER_SEV_KEYS = ['info', 'low', 'medium', 'high', 'critical'];
+  function openAnalyzerModal() {
+    document.querySelectorAll('.archive-modal').forEach(closeModal);
+    const dialog = document.createElement('dialog');
+    dialog.className = 'archive-modal archive-analyzer-modal';
+    dialog.innerHTML = `
+      <h2>Archive Code · Analisar arquivo</h2>
+      <p>Análise estática e somente leitura: o arquivo <strong>não é executado</strong>. Veja hashes, estrutura PE, indicadores de risco, APIs e strings que explicam o que ele provavelmente faz.</p>
+      <div class="archive-an-drop" tabindex="0" role="button" aria-label="Escolher um arquivo ou arrastar para esta área">
+        <div class="archive-an-drop-title">Arraste um arquivo aqui ou clique para escolher</div>
+        <div class="archive-an-drop-sub">.exe .dll .sys .msi .ps1 .bat .vbs .js .hta .py .pdf .doc .zip .jar .apk e outros — estrutura e strings até 96 MB; hashes do arquivo inteiro</div>
+        <button type="button" class="archive-an-choose">Escolher arquivo</button>
+      </div>
+      <div class="archive-an-status" role="status" hidden></div>
+      <div class="archive-an-result" hidden></div>
+      <footer class="archive-an-footer">
+        <button type="button" class="archive-an-copy" hidden title="Copiar o relatório completo em Markdown">Copiar relatório</button>
+        <button type="button" class="archive-an-send" hidden title="Inserir o relatório no compositor sem apagar o rascunho">Enviar para o chat</button>
+        <span class="archive-an-spacer"></span>
+        <button type="button" class="archive-an-close archive-cancel">Fechar</button>
+      </footer>`;
 
+    const drop = dialog.querySelector('.archive-an-drop');
+    const statusEl = dialog.querySelector('.archive-an-status');
+    const resultEl = dialog.querySelector('.archive-an-result');
+    const btnChoose = dialog.querySelector('.archive-an-choose');
+    const btnCopy = dialog.querySelector('.archive-an-copy');
+    const btnSend = dialog.querySelector('.archive-an-send');
+    const btnClose = dialog.querySelector('.archive-an-close');
+    let busy = false;
+    let reportText = '';
+
+    const el = (tag, cls, text) => {
+      const node = document.createElement(tag);
+      if (cls) node.className = cls;
+      if (text != null) node.textContent = text;
+      return node;
+    };
+    const code = (text) => el('code', 'archive-an-code', text);
+    const heading = (text, cls) => el('div', cls || 'archive-an-h', text);
+    function chipList(items, max, cls) {
+      const wrap = el('div', cls || 'archive-an-chips');
+      const shown = items.slice(0, max);
+      for (const item of shown) wrap.append(el('span', 'archive-an-chip', item));
+      if (items.length > shown.length) wrap.append(el('span', 'archive-an-more', '… +' + (items.length - shown.length)));
+      return wrap;
+    }
+    function kv(list, label, value) {
+      if (value == null || value === '') return;
+      list.append(el('dt', '', label));
+      const dd = el('dd');
+      if (value instanceof Node) dd.append(value); else dd.textContent = String(value);
+      list.append(dd);
+    }
+    function setStatus(text, kind) {
+      statusEl.hidden = !text;
+      statusEl.textContent = text || '';
+      statusEl.dataset.kind = kind || '';
+    }
+
+    function renderReport(report) {
+      resultEl.replaceChildren();
+      const file = report.file || {};
+      const risk = report.risk || {};
+
+      const head = el('div', 'archive-an-head');
+      const titleWrap = el('div', 'archive-an-title-wrap');
+      titleWrap.append(el('div', 'archive-an-name', file.name || 'arquivo'), el('div', 'archive-an-path', file.path || ''));
+      const badge = el('div', 'archive-an-risk');
+      badge.dataset.level = risk.level || 'info';
+      badge.append(el('span', 'archive-an-risk-label', risk.label || 'Informativo'), el('span', 'archive-an-risk-score', (risk.score || 0) + '/100'));
+      head.append(titleWrap, badge);
+      resultEl.append(head, el('p', 'archive-an-summary', report.summary || ''));
+
+      if (Array.isArray(risk.factors) && risk.factors.length) {
+        const factors = el('div', 'archive-an-factors');
+        for (const f of risk.factors) factors.append(el('span', 'archive-an-factor', f.label + ' +' + f.points));
+        resultEl.append(factors);
+      }
+
+      // Metadados + hashes
+      const meta = el('dl', 'archive-an-meta');
+      kv(meta, 'Tipo', report.typeLabel || report.kind);
+      kv(meta, 'Tamanho', (file.sizeText || '') + ' (' + (file.size || 0) + ' bytes)');
+      kv(meta, 'Modificado em', String(file.mtimeIso || '').replace('T', ' ').slice(0, 19) + ' UTC');
+      if (report.hashes) {
+        kv(meta, 'MD5', code(report.hashes.md5));
+        kv(meta, 'SHA-1', code(report.hashes.sha1));
+        kv(meta, 'SHA-256', code(report.hashes.sha256));
+      }
+      resultEl.append(meta);
+
+      // Indicadores
+      if (Array.isArray(report.indicators) && report.indicators.length) {
+        const sec = el('section', 'archive-an-section');
+        sec.append(heading('Indicadores'));
+        const list = el('ul', 'archive-an-indicators');
+        for (const ind of report.indicators) {
+          const li = el('li', 'archive-an-indicator');
+          li.dataset.sev = ANALYZER_SEV_KEYS[ind.severity] || 'info';
+          li.append(el('span', 'archive-an-sev', '[' + (ind.severityLabel || 'info') + ']'), el('strong', '', ' ' + (ind.title || '') + ': '), el('span', '', ind.detail || ''));
+          list.append(li);
+        }
+        sec.append(list);
+        resultEl.append(sec);
+      }
+
+      // O que ele faz
+      const caps = Array.isArray(report.caps) ? report.caps : [];
+      if (caps.length) {
+        const sec = el('section', 'archive-an-section');
+        sec.append(heading('O que ele faz (comportamento provável)'));
+        for (const cap of caps) {
+          const card = el('div', 'archive-an-cap');
+          card.dataset.sev = cap.severityKey || ANALYZER_SEV_KEYS[cap.severity] || 'info';
+          const top = el('div', 'archive-an-cap-top');
+          top.append(el('span', 'archive-an-cap-title', cap.title || cap.id), el('span', 'archive-an-sev', cap.severityLabel || 'info'));
+          card.append(top, el('div', 'archive-an-cap-summary', cap.summary || ''));
+          if (cap.notes?.length) {
+            const ul = el('ul', 'archive-an-notes');
+            for (const note of cap.notes) ul.append(el('li', '', note));
+            card.append(ul);
+          }
+          if (cap.apis?.length) {
+            const row = el('div', 'archive-an-row');
+            row.append(el('span', 'archive-an-row-label', 'APIs'));
+            row.append(chipList(cap.apis, 14));
+            card.append(row);
+          }
+          if (cap.strings?.length) {
+            const row = el('div', 'archive-an-row');
+            row.append(el('span', 'archive-an-row-label', 'Strings'));
+            row.append(chipList(cap.strings, 4));
+            card.append(row);
+          }
+          sec.append(card);
+        }
+        resultEl.append(sec);
+      }
+
+      // Estrutura PE
+      const pe = report.pe;
+      if (pe) {
+        const sec = el('section', 'archive-an-section');
+        sec.append(heading('Estrutura PE'));
+        const list = el('dl', 'archive-an-meta');
+        kv(list, 'Formato', pe.format + ' (' + pe.arch + ') · ' + pe.machine + ' ' + pe.machineLabel + (pe.dll ? ' · DLL' : '') + (pe.dotnet ? ' · .NET (' + ((pe.dotnetFlags || []).join(', ') || 'CLR') + ')' : ''));
+        kv(list, 'Subsistema', pe.subsystemLabel);
+        kv(list, 'Entry point', code(pe.entryPoint + ' · image base ' + pe.imageBase));
+        kv(list, 'Compilado em', (pe.timestamp || 'desconhecido') + (pe.timestampNote ? ' (' + pe.timestampNote + ')' : '') + ' · linker ' + pe.linker);
+        kv(list, 'Proteções', 'ASLR=' + (pe.dllCharacteristics?.aslr ? 'sim' : 'não') + ' · DEP=' + (pe.dllCharacteristics?.dep ? 'sim' : 'não') + ' · CFG=' + (pe.dllCharacteristics?.cfg ? 'sim' : 'não') + ' · HighEntropyVA=' + (pe.dllCharacteristics?.highEntropyVa ? 'sim' : 'não'));
+        kv(list, 'Imports/Exports', (pe.importCount || 0) + ' função(ões) em ' + (pe.imports?.length || 0) + ' DLL(s)' + (pe.exportCount ? ' · ' + pe.exportCount + ' export(s)' : ''));
+        const ver = pe.resources?.version || {};
+        const verPairs = Object.keys(ver).filter(k => ver[k]).map(k => k + '=' + ver[k]);
+        if (verPairs.length) kv(list, 'Versão (recursos)', verPairs.join(' · '));
+        const man = pe.resources?.manifest;
+        if (man?.executionLevel || man?.autoElevate || man?.uiAccess) kv(list, 'Manifesto', 'executionLevel=' + (man.executionLevel || '—') + (man.uiAccess ? ' · uiAccess=true' : '') + (man.autoElevate ? ' · autoElevate=true' : ''));
+        if (pe.security?.present) kv(list, 'Assinatura', 'presente (' + pe.security.size + ' bytes)' + (pe.security.certificates?.length ? ' — ' + pe.security.certificates.join(' / ') : '') + ' · validade não verificada');
+        else kv(list, 'Assinatura', 'ausente (sem Authenticode)');
+        if (pe.overlay?.present) kv(list, 'Overlay', pe.overlay.size + ' bytes após a última seção (entropia ' + pe.overlay.entropy + ')');
+        if (pe.tlsCallbacks) kv(list, 'TLS callbacks', String(pe.tlsCallbacks));
+        if (pe.pdb) kv(list, 'PDB', code(pe.pdb));
+        if (pe.packerHints?.length) kv(list, 'Heurísticas', pe.packerHints.join(' · '));
+        sec.append(list);
+
+        if (Array.isArray(pe.sections) && pe.sections.length) {
+          sec.append(heading('Seções', 'archive-an-subh'));
+          const table = el('table', 'archive-an-table');
+          const thead = el('thead');
+          const hr = el('tr');
+          for (const h of ['Nome', 'Entropia', 'Virtual', 'Raw', 'Flags', 'Proteção']) hr.append(el('th', '', h));
+          thead.append(hr);
+          const tbody = el('tbody');
+          for (const s of pe.sections.slice(0, 64)) {
+            const tr = el('tr');
+            if (s.suspicious) tr.className = 'archive-an-warn';
+            tr.append(
+              el('td', '', s.name),
+              el('td', 'archive-an-num', String(s.entropy)),
+              el('td', 'archive-an-mono', '0x' + Number(s.virtualAddress || 0).toString(16)),
+              el('td', 'archive-an-num', String(s.rawSize)),
+              el('td', 'archive-an-mono', s.flags + ' ' + (s.flagsList || []).join(', ')),
+              el('td', '', (s.executable && s.write) ? 'gravável e executável' : s.suspicious ? 'suspeita' : '')
+            );
+            tbody.append(tr);
+          }
+          table.append(thead, tbody);
+          sec.append(table);
+        }
+
+        if (Array.isArray(pe.imports) && pe.imports.length) {
+          sec.append(heading('Importações por DLL', 'archive-an-subh'));
+          const wrap = el('div', 'archive-an-details');
+          for (const imp of pe.imports.slice(0, 80)) {
+            const det = el('details', 'archive-an-detail');
+            det.append(el('summary', '', imp.dll + ' · ' + imp.functions.length + ' função(ões)'));
+            const fns = imp.functions.slice(0, 90);
+            det.append(chipList(fns, 90, 'archive-an-chips archive-an-chips-fns'));
+            if (imp.functions.length > fns.length) det.append(el('div', 'archive-an-more', '… +' + (imp.functions.length - fns.length) + ' funções'));
+            wrap.append(det);
+          }
+          sec.append(wrap);
+        }
+
+        if (Array.isArray(pe.exports) && pe.exports.length) {
+          sec.append(heading('Exportações', 'archive-an-subh'));
+          const det = el('details', 'archive-an-detail');
+          det.append(el('summary', '', (pe.exportDll || 'exports') + ' · ' + (pe.exportCount || pe.exports.length) + ' nome(s)'));
+          det.append(chipList(pe.exports.map(e => e.name), 120));
+          sec.append(det);
+        }
+        resultEl.append(sec);
+      }
+
+      // Script
+      if (report.script) {
+        const sc = report.script;
+        const sec = el('section', 'archive-an-section');
+        sec.append(heading('Script'));
+        const info = el('dl', 'archive-an-meta');
+        kv(info, 'Linguagem', sc.language + ' · ' + sc.lines + ' linha(s) · ' + sc.chars + ' caractere(s)' + (sc.truncated ? ' · leitura truncada em 4 MB' : ''));
+        sec.append(info);
+        if (Array.isArray(sc.suspicious) && sc.suspicious.length) {
+          sec.append(heading('Linhas suspeitas', 'archive-an-subh'));
+          const list = el('ul', 'archive-an-notes');
+          for (const hit of sc.suspicious.slice(0, 30)) list.append(el('li', '', 'Linha ' + hit.line + ' — ' + hit.rule + ': ' + String(hit.text || '').slice(0, 200)));
+          sec.append(list);
+        }
+        resultEl.append(sec);
+      }
+
+      // Documento / pacote
+      if (report.document) {
+        const doc = report.document;
+        const sec = el('section', 'archive-an-section');
+        sec.append(heading('Documento'));
+        const info = el('dl', 'archive-an-meta');
+        kv(info, 'Formato', doc.format || '');
+        const flags = doc.flags || {};
+        const on = Object.keys(flags).filter(k => flags[k] === true || (Array.isArray(flags[k]) && flags[k].length));
+        if (on.length) kv(info, 'Sinalizações', on.map(k => k + '=' + (Array.isArray(flags[k]) ? flags[k].slice(0, 6).join(', ') : 'sim')).join(' · '));
+        sec.append(info);
+        resultEl.append(sec);
+      }
+      if (report.archive) {
+        const ar = report.archive;
+        const sec = el('section', 'archive-an-section');
+        sec.append(heading('Pacote'));
+        const info = el('dl', 'archive-an-meta');
+        kv(info, 'Formato', (ar.format || '') + ' · ' + (ar.count || 0) + ' entrada(s)');
+        if (ar.flags?.macros) kv(info, 'Macros', 'contém vbaProject.bin');
+        if (ar.flags?.executables?.length) kv(info, 'Executáveis/scripts', ar.flags.executables.slice(0, 12).join(', '));
+        sec.append(info);
+        if (Array.isArray(ar.entries) && ar.entries.length) {
+          sec.append(chipList(ar.entries.map(e => e.name), 40));
+        }
+        resultEl.append(sec);
+      }
+
+      // Strings relevantes
+      const st = report.strings || {};
+      const groupDefs = [['urls', 'URLs'], ['domains', 'Domínios'], ['ips', 'IPs'], ['registry', 'Registro'], ['commands', 'Comandos'], ['credentials', 'Credenciais/armazenamentos'], ['defense', 'Defesa/AMSI/ETW'], ['evasion', 'Evasão/VM'], ['encoding', 'Base64/Hex'], ['crypto', 'Cripto/resgate'], ['paths', 'Caminhos'], ['emails', 'E-mails']];
+      const nonEmpty = groupDefs.filter(([k]) => Array.isArray(st[k]) && st[k].length);
+      if (nonEmpty.length) {
+        const sec = el('section', 'archive-an-section');
+        sec.append(heading('Strings relevantes'));
+        const wrap = el('div', 'archive-an-details');
+        for (const [k, label] of nonEmpty) {
+          const arr = st[k];
+          const det = el('details', 'archive-an-detail');
+          det.append(el('summary', '', label + ' · ' + arr.length));
+          det.append(chipList(arr.map(v => String(v)), 40));
+          wrap.append(det);
+        }
+        sec.append(wrap);
+        if (st.stats?.truncated) sec.append(el('div', 'archive-an-hint', 'Leitura de strings limitada a 56 MB iniciais + 8 MB finais' + (st.stats.total ? ' (' + st.stats.total + ' strings analisadas)' : '') + '.'));
+        resultEl.append(sec);
+      }
+
+      if (Array.isArray(report.notes) && report.notes.length) {
+        const sec = el('section', 'archive-an-section');
+        sec.append(heading('Observações'));
+        const list = el('ul', 'archive-an-notes');
+        for (const note of report.notes) list.append(el('li', '', note));
+        sec.append(list);
+        resultEl.append(sec);
+      }
+    }
+
+    async function analyze(pathArg) {
+      if (busy) return;
+      busy = true;
+      btnChoose.disabled = true;
+      drop.classList.add('archive-an-busy');
+      reportText = '';
+      resultEl.hidden = true;
+      resultEl.replaceChildren();
+      btnCopy.hidden = true;
+      btnSend.hidden = true;
+      const name = pathArg ? String(pathArg).split(/[\\/]/).pop() : '';
+      setStatus(name ? 'Analisando ' + name + '… (somente leitura)' : 'Aguardando a escolha do arquivo…', 'busy');
+      try {
+        const result = await api.analyzeFile(pathArg ? { path: pathArg } : {});
+        if (result?.canceled) { setStatus('', ''); return; }
+        if (!result?.ok || !result.report) { setStatus('Falha na análise: ' + (result?.error || 'erro desconhecido'), 'error'); return; }
+        reportText = result.text || '';
+        renderReport(result.report);
+        resultEl.hidden = false;
+        btnCopy.hidden = !reportText;
+        btnSend.hidden = !reportText;
+        setStatus('Análise concluída — ' + result.report.file.sizeText + ' · risco ' + result.report.risk.label + ' (' + result.report.risk.score + '/100).', 'ok');
+      } catch (error) {
+        setStatus('Falha na análise: ' + (error?.message || String(error)), 'error');
+      } finally {
+        busy = false;
+        btnChoose.disabled = false;
+        drop.classList.remove('archive-an-busy');
+      }
+    }
+
+    btnChoose.onclick = event => { event.stopPropagation(); analyze(''); };
+    drop.onclick = event => { if (event.target.closest('button')) return; analyze(''); };
+    drop.onkeydown = event => {
+      if (event.target.closest('button')) return;
+      if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); analyze(''); }
+    };
+    drop.ondragover = event => { event.preventDefault(); drop.classList.add('archive-an-drag'); };
+    drop.ondragleave = () => drop.classList.remove('archive-an-drag');
+    drop.ondrop = event => {
+      event.preventDefault();
+      drop.classList.remove('archive-an-drag');
+      const file = event.dataTransfer?.files?.[0];
+      if (!file) return;
+      const filePath = window.electron?.getPathForFile?.(file) || file.path || '';
+      if (!filePath) { setStatus('Não foi possível obter o caminho do arquivo arrastado. Use Escolher arquivo.', 'error'); return; }
+      analyze(filePath);
+    };
+    btnCopy.onclick = async () => {
+      if (!reportText) return;
+      try { await navigator.clipboard.writeText(reportText); toast('Relatório copiado para a área de transferência.'); }
+      catch { toast('Não foi possível copiar o relatório para a área de transferência.'); }
+    };
+    btnSend.onclick = () => {
+      if (!reportText) return;
+      const editor = composerEditor();
+      if (!editor) return toast('Abra uma conversa para enviar o relatório ao chat.');
+      const current = (editor.innerText || '').replace(/\u200b/g, '');
+      const payload = (current.trim() ? '\n\n' : '') + reportText;
+      editor.focus();
+      const selection = window.getSelection();
+      const range = document.createRange();
+      range.selectNodeContents(editor);
+      range.collapse(false);
+      selection.removeAllRanges();
+      selection.addRange(range);
+      let applied = false;
+      try { applied = document.execCommand('insertText', false, payload); } catch { applied = false; }
+      if (applied) editor.dispatchEvent(new InputEvent('input', { bubbles: true, inputType: 'insertText', data: payload }));
+      else replace(editor, current + payload);
+      closeModal(dialog);
+      toast('Relatório inserido no compositor. Revise antes de enviar.');
+    };
+    btnClose.onclick = () => closeModal(dialog);
+    dialog.addEventListener('cancel', event => { event.preventDefault(); closeModal(dialog); });
+    document.body.append(dialog);
+    dialog.showModal();
+  }
   // Modal de Fundo: escolhe uma imagem do PC (dialogo nativo no main), volta ao padrao ou
   // desliga o fundo. O preview usa a mesma data URL ja carregada pelo applyWallpaper.
   function openWallpaperModal(host) {
@@ -962,6 +1531,9 @@
 
   async function toggleAutoWarp() {
     if (!api.autoWarpSet) return toast('Auto WARP indisponível neste build.');
+    if (autoWarpBusy) return;
+    autoWarpBusy = true;
+    applyAutoWarpButtons();
     const next = !autoWarpEnabled;
     try {
       const saved = await api.autoWarpSet({ enabled: next });
@@ -972,6 +1544,7 @@
           : 'Auto-rotação ativada: ao aparecer a mensagem de limite grátis no chat, troca o IP pelo método escolhido e envia a continuação até conseguir.')
         : 'Auto-rotação desativada.', 9000);
     } catch (error) { toast('Auto WARP: ' + (error?.message || String(error))); }
+    finally { autoWarpBusy = false; applyAutoWarpButtons(); }
   }
 
   function normalizeLabel(value) {
@@ -1030,7 +1603,13 @@
   // olhar só a última linha perdia o gatilho. A chave é o data-message-id (userMessageID)
   // da linha, que muda a cada continuação enviada.
   function checkAutoWarp() {
-    if (!autoWarpEnabled || autoWarpDaemon || autoWarpBusy) return;
+    if (!autoWarpEnabled) return;
+    if (autoWarpDaemon) {
+      // O daemon cuida da rotação e da continuação pela API; aqui só fecha o diálogo de upsell.
+      if (document.querySelector('[data-component="dialog-stack"]')) dismissUpsell();
+      return;
+    }
+    if (autoWarpBusy) return;
     const rows = timelineRows();
     if (!rows.length) return;
     let match = null, matchIndex = -1;
@@ -1132,6 +1711,336 @@
       autoWarpBusy = false;
       applyAutoWarpButtons();
     }
+  }
+
+  // ---------------------------------------------------------------- Missões (barra estilo Claude)
+  // Lê a última chamada concluída da ferramenta `todowrite` (experimental.todo) da sessão
+  // ativa pelo IPC archive:session-todos e mostra progresso, etapa atual e lista expansível.
+  const MISSIONS_POLL_MS = 2500;
+  const MISSIONS_DONE_HIDE_MS = 7000;
+  const missions = { sessionId: '', todos: [], updatedAt: 0, expanded: true, busy: false, sig: '', hiddenForSig: '', hideTimer: 0 };
+
+  function currentSessionId() {
+    const fromLocation = (String(location.hash || '') + ' ' + String(location.pathname || '') + ' ' + String(location.search || '')).match(/ses_[A-Za-z0-9]{8,}/);
+    if (fromLocation) return fromLocation[0];
+    const link = document.querySelector('a[href*="/session/ses_"][aria-current="page"], a[href*="/session/ses_"][data-active="true"]');
+    const fromLink = link && String(link.getAttribute('href') || '').match(/ses_[A-Za-z0-9]{8,}/);
+    return fromLink ? fromLink[0] : '';
+  }
+
+  function mountMissions() {
+    if (document.querySelector('.archive-missions')) return;
+    const root = document.createElement('section');
+    root.className = 'archive-missions';
+    root.hidden = true;
+    root.setAttribute('data-component', 'archive-missions');
+    root.setAttribute('aria-label', 'Missões da sessão');
+    root.innerHTML = `
+      <button type="button" class="archive-missions-head" aria-expanded="true">
+        <span class="archive-missions-title">Missões</span>
+        <span class="archive-missions-count">0/0</span>
+        <span class="archive-missions-track" aria-hidden="true"><span class="archive-missions-fill"></span></span>
+        <span class="archive-missions-pct">0%</span>
+        <span class="archive-missions-chevron" aria-hidden="true">▾</span>
+      </button>
+      <div class="archive-missions-current"><span class="archive-missions-dot" aria-hidden="true"></span><span class="archive-missions-current-text"></span></div>
+      <ul class="archive-missions-list" role="list"></ul>`;
+    root.querySelector('.archive-missions-head').onclick = () => {
+      missions.expanded = !missions.expanded;
+      const root = document.querySelector('.archive-missions');
+      if (root) renderMissions(root);
+    };
+    document.body.append(root);
+  }
+
+  function bestMissionTodo(todos) {
+    return todos.find(t => t.status === 'in_progress') || todos.find(t => t.status === 'pending') || todos[todos.length - 1] || null;
+  }
+
+  function renderMissions(root) {
+    if (!root) root = document.querySelector('.archive-missions');
+    if (!root) return;
+    const todos = missions.todos;
+    const total = todos.length;
+    if (!total) { root.hidden = true; return; }
+    const completed = todos.filter(t => t.status === 'completed').length;
+    const finished = todos.filter(t => t.status === 'completed' || t.status === 'cancelled').length;
+    const allDone = finished >= total;
+    const pct = Math.round((finished / total) * 100);
+    const current = allDone ? null : bestMissionTodo(todos);
+    if (missions.hiddenForSig && missions.hiddenForSig === missions.sig) { root.hidden = true; return; }
+    root.hidden = false;
+    root.dataset.state = allDone ? 'done' : 'active';
+    if (allDone) {
+      const sig = missions.sig;
+      clearTimeout(missions.hideTimer);
+      missions.hideTimer = setTimeout(() => {
+        missions.hiddenForSig = sig;
+        const el = document.querySelector('.archive-missions');
+        if (el && missions.sig === sig) el.hidden = true;
+      }, MISSIONS_DONE_HIDE_MS);
+    } else {
+      clearTimeout(missions.hideTimer);
+    }
+    const head = root.querySelector('.archive-missions-head');
+    if (head) head.setAttribute('aria-expanded', String(missions.expanded));
+    root.querySelector('.archive-missions-title').textContent = allDone ? 'Missões concluídas' : 'Missões';
+    root.querySelector('.archive-missions-count').textContent = completed + '/' + total;
+    root.querySelector('.archive-missions-fill').style.width = pct + '%';
+    root.querySelector('.archive-missions-pct').textContent = pct + '%';
+    root.querySelector('.archive-missions-chevron').style.transform = missions.expanded ? '' : 'rotate(-90deg)';
+    const curEl = root.querySelector('.archive-missions-current');
+    const dot = curEl.querySelector('.archive-missions-dot');
+    const curText = curEl.querySelector('.archive-missions-current-text');
+    if (allDone) {
+      curEl.hidden = false;
+      curEl.dataset.status = 'completed';
+      dot.dataset.status = 'completed';
+      curText.textContent = 'Todas as missões foram concluídas.';
+    } else if (current) {
+      curEl.hidden = false;
+      curEl.dataset.status = current.status;
+      dot.dataset.status = current.status;
+      curText.textContent = current.content;
+    } else {
+      curEl.hidden = true;
+    }
+    const list = root.querySelector('.archive-missions-list');
+    const listHidden = !missions.expanded || allDone;
+    list.hidden = listHidden;
+    if (!listHidden) {
+      list.replaceChildren();
+      const frag = document.createDocumentFragment();
+      for (const todo of todos) {
+        const li = document.createElement('li');
+        li.className = 'archive-missions-item';
+        li.dataset.status = todo.status;
+        const glyph = document.createElement('span');
+        glyph.className = 'archive-missions-glyph';
+        glyph.setAttribute('aria-hidden', 'true');
+        glyph.textContent = todo.status === 'completed' ? '✓' : todo.status === 'cancelled' ? '×' : todo.status === 'in_progress' ? '●' : '○';
+        const text = document.createElement('span');
+        text.className = 'archive-missions-item-text';
+        text.textContent = todo.content;
+        li.append(glyph, text);
+        frag.append(li);
+      }
+      list.append(frag);
+    }
+  }
+
+  async function refreshMissions() {
+    if (typeof api.sessionTodos !== 'function') return;
+    if (document.visibilityState !== 'visible') return;
+    const sessionId = currentSessionId();
+    const root = document.querySelector('.archive-missions');
+    if (!sessionId) {
+      missions.sessionId = '';
+      missions.todos = [];
+      missions.sig = '';
+      if (root) root.hidden = true;
+      return;
+    }
+    if (missions.busy) return;
+    missions.busy = true;
+    try {
+      const result = await api.sessionTodos({ sessionId });
+      if (sessionId !== currentSessionId()) return;
+      const todos = Array.isArray(result?.todos) ? result.todos : [];
+      const sig = sessionId + '|' + (result?.callId || result?.updatedAt || '') + '|' + todos.map(t => t.status + ':' + t.content).join('\n');
+      if (sig !== missions.sig) {
+        const prevSession = missions.sessionId;
+        missions.sessionId = sessionId;
+        missions.todos = todos;
+        missions.updatedAt = result?.updatedAt || 0;
+        missions.sig = sig;
+        if (prevSession !== sessionId) { missions.expanded = true; missions.hiddenForSig = ''; }
+        if (missions.hiddenForSig && missions.hiddenForSig !== sig) missions.hiddenForSig = '';
+        clearTimeout(missions.hideTimer);
+        renderMissions(root);
+      }
+    } catch {
+      // silencioso: a sessão pode ter acabado de trocar ou o serviço reiniciado
+    } finally {
+      missions.busy = false;
+    }
+  }
+
+  // ---------------------------------------------------------------- Destravar limite grátis
+  // O painel nativo `session-free-limit` substitui o compositor enquanto resetAt > agora.
+  // Este botão limpa o estado persistido (drafts.sqlite) e recarrega a janela; com o daemon
+  // AutoWARP ativo o main também recarrega sozinho depois que a continuação é enviada.
+  function ensureFreeLimitUnlock() {
+    const panel = document.querySelector('[data-component="session-free-limit"]');
+    if (!panel || typeof api.clearFreeLimit !== 'function') return;
+    if (panel.querySelector('.archive-unlock')) return;
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'archive-unlock';
+    button.textContent = 'Já rotacionei · destravar compositor';
+    button.title = 'Limpa o bloqueio de limite grátis persistido e recarrega a janela para liberar o compositor';
+    button.onclick = async () => {
+      if (button.dataset.busy === '1') return;
+      button.dataset.busy = '1';
+      button.disabled = true;
+      button.textContent = 'Destravando…';
+      try {
+        const result = await api.clearFreeLimit({ reload: true });
+        if (result && result.error) {
+          button.dataset.busy = '0';
+          button.disabled = false;
+          button.textContent = 'Já rotacionei · destravar compositor';
+          toast('Não foi possível limpar o bloqueio: ' + result.error);
+        } else if (result && result.reload === false) {
+          button.dataset.busy = '0';
+          button.disabled = false;
+          button.textContent = 'Já rotacionei · destravar compositor';
+          toast('Estado limpo (' + (result.cleared || 0) + ' registro(s)). Recarregue a janela se o painel continuar.');
+        }
+      } catch (error) {
+        button.dataset.busy = '0';
+        button.disabled = false;
+        button.textContent = 'Já rotacionei · destravar compositor';
+        toast('Não foi possível destravar: ' + (error?.message || String(error)));
+      }
+    };
+    panel.append(button);
+  }
+
+  // ---------------------------------------------------------------- Consumo total da sessão (painel Contexto)
+  // Lê o acumulado da sessão via IPC archive:context-usage (session.tokens + context/usage) e
+  // injeta um cartão no painel Contexto nativo. O streaming só muda texto, então um timer de
+  // 4 s revalida enquanto o painel está aberto.
+  const USAGE_PARTS = [
+    { key: 'cacheRead', label: 'Cache leitura', color: '#ff9f0a' },
+    { key: 'input', label: 'Entrada', color: '#0a84ff' },
+    { key: 'reasoning', label: 'Raciocínio', color: '#bf5af2' },
+    { key: 'output', label: 'Saída', color: '#30d158' },
+    { key: 'cacheWrite', label: 'Cache escrita', color: '#64d2ff' }
+  ];
+  function formatUsageInt(n) {
+    if (!Number.isFinite(n)) return '—';
+    return Math.round(n).toLocaleString('pt-BR');
+  }
+  function formatUsagePct(n) {
+    if (!Number.isFinite(n)) return '0%';
+    if (n >= 10) return (Math.round(n * 10) / 10).toLocaleString('pt-BR', { maximumFractionDigits: 1 }) + '%';
+    return n.toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + '%';
+  }
+  const usageSessionCache = { id: '', at: 0, data: null, error: '', pending: false };
+  function usageTokens(tokens) {
+    if (!tokens || typeof tokens !== 'object') return null;
+    const num = value => (Number.isFinite(Number(value)) ? Math.max(0, Number(value)) : 0);
+    return {
+      input: num(tokens.input),
+      output: num(tokens.output),
+      reasoning: num(tokens.reasoning),
+      cacheRead: num(tokens.cache && tokens.cache.read),
+      cacheWrite: num(tokens.cache && tokens.cache.write)
+    };
+  }
+  function ensureUsageSession(usage) {
+    const sid = currentSessionId();
+    let card = usage.querySelector(':scope > .archive-usage-session');
+    if (!sid) { if (card) card.remove(); return; }
+    if (!card) {
+      card = document.createElement('div');
+      card.className = 'archive-usage-session';
+      card.innerHTML = '<div class="archive-us-head"><div class="archive-us-kicker">Consumo total da sessão</div><div class="archive-us-total">—</div><div class="archive-us-sub">Lendo o acumulado da sessão…</div></div><div class="archive-us-bar" aria-hidden="true"></div><div class="archive-us-rows"></div><div class="archive-us-foot"></div>';
+      const bar = card.querySelector('.archive-us-bar');
+      const rows = card.querySelector('.archive-us-rows');
+      USAGE_PARTS.forEach(p => {
+        const seg = document.createElement('span');
+        seg.className = 'archive-us-seg';
+        seg.style.background = p.color;
+        bar.appendChild(seg);
+        const row = document.createElement('div');
+        row.className = 'archive-us-row';
+        row.innerHTML = '<span class="archive-us-dot"></span><span class="archive-us-label"></span><span class="archive-us-value"></span><span class="archive-us-pct"></span>';
+        row.querySelector('.archive-us-dot').style.background = p.color;
+        row.querySelector('.archive-us-label').textContent = p.label;
+        rows.appendChild(row);
+      });
+      usage.prepend(card);
+    }
+    if (usageSessionCache.id !== sid) {
+      usageSessionCache.id = sid;
+      usageSessionCache.at = 0;
+      usageSessionCache.data = null;
+      usageSessionCache.error = '';
+      usageSessionCache.pending = false;
+    }
+    const payload = usageSessionCache.data;
+    if (!payload) {
+      const failed = !!usageSessionCache.error;
+      card.dataset.state = failed ? 'error' : 'loading';
+      card.querySelector('.archive-us-sub').textContent = failed
+        ? 'Consumo total indisponível: ' + usageSessionCache.error
+        : 'Lendo o acumulado da sessão…';
+    }
+    if (typeof api.contextUsage === 'function') {
+      const now = Date.now();
+      if (!usageSessionCache.pending && now - usageSessionCache.at > 4000) {
+        usageSessionCache.pending = true;
+        usageSessionCache.at = now;
+        api.contextUsage({ sessionId: sid }).then(result => {
+          if (usageSessionCache.id !== sid) return;
+          usageSessionCache.data = result;
+          usageSessionCache.error = '';
+          usageSessionCache.pending = false;
+        }).catch(error => {
+          if (usageSessionCache.id !== sid) return;
+          usageSessionCache.error = error?.message || String(error);
+          usageSessionCache.pending = false;
+        }).finally(() => { queueUsageCard(); });
+      }
+    }
+    if (!payload) return;
+    card.dataset.state = 'ready';
+    const tokens = usageTokens(payload.session?.tokens) || { input: 0, output: 0, reasoning: 0, cacheRead: 0, cacheWrite: 0 };
+    const vals = [tokens.cacheRead, tokens.input, tokens.reasoning, tokens.output, tokens.cacheWrite];
+    const total = vals.reduce((a, b) => a + b, 0);
+    const cost = Number(payload.session?.cost) || 0;
+    const estimated = Number(payload.usage?.estimatedTotal);
+    const limit = Number(payload.usage?.window?.limit);
+    const sig = [sid, vals.join(','), cost, Number.isFinite(estimated) ? estimated : '', Number.isFinite(limit) ? limit : '', payload.session?.title || ''].join('|');
+    if (card.dataset.usageSig === sig) return;
+    card.dataset.usageSig = sig;
+    card.querySelector('.archive-us-total').textContent = formatUsageInt(total) + ' tokens';
+    const subs = [];
+    const title = String(payload.session?.title || '').trim();
+    if (title) subs.push(title.length > 42 ? title.slice(0, 41) + '…' : title);
+    if (cost > 0) subs.push('custo US$ ' + cost.toLocaleString('pt-BR', { minimumFractionDigits: 4, maximumFractionDigits: 4 }));
+    if (Number.isFinite(estimated) && estimated > 0 && Number.isFinite(limit) && limit > 0) {
+      subs.push('janela estimada ' + formatUsageInt(estimated) + ' de ' + formatUsageInt(limit) + ' (' + formatUsagePct(estimated / limit * 100) + ')');
+    }
+    card.querySelector('.archive-us-sub').textContent = subs.join(' · ') || 'Sessão atual';
+    const bar = card.querySelector('.archive-us-bar');
+    const rows = Array.from(card.querySelectorAll('.archive-us-row'));
+    USAGE_PARTS.forEach((p, i) => {
+      const pct = total > 0 ? (vals[i] / total) * 100 : 0;
+      const seg = bar.children[i];
+      if (seg) { seg.style.width = pct.toFixed(2) + '%'; seg.style.display = vals[i] > 0 ? 'block' : 'none'; }
+      const row = rows[i];
+      if (!row) return;
+      row.querySelector('.archive-us-value').textContent = formatUsageInt(vals[i]);
+      row.querySelector('.archive-us-pct').textContent = formatUsagePct(pct);
+    });
+    const foot = [];
+    if (tokens.cacheRead + tokens.input > 0) foot.push('Cache reaproveitado: ' + formatUsagePct(tokens.cacheRead / (tokens.cacheRead + tokens.input) * 100) + ' das leituras');
+    if (total > 0) foot.push(formatUsageInt(total) + ' tokens acumulados em todos os passos');
+    card.querySelector('.archive-us-foot').textContent = foot.join(' · ');
+  }
+
+  function ensureUsagePanel() {
+    const usage = document.querySelector('[data-slot="session-usage-content"]');
+    if (usage) ensureUsageSession(usage);
+  }
+  let usageCardQueued = false;
+  function queueUsageCard() {
+    if (usageCardQueued) return;
+    usageCardQueued = true;
+    setTimeout(() => { usageCardQueued = false; ensureUsagePanel(); }, 80);
   }
 
   // ---------------------------------------------------------------- Ditado por voz (microfone)
@@ -1607,8 +2516,12 @@
           live.textContent = 'Download conferido (SHA-256 ok). Instalando…';
         } else if (progress?.phase === 'installing') {
           live.textContent = 'Instalando a atualização v' + (progress.version || '') + ' — o app fecha e reabre sozinho.';
+        } else if (progress?.phase === 'auto-available') {
+          live.textContent = 'Nova versão v' + (progress.latestVersion || '') + ' disponível: baixando em segundo plano; use o botão Atualizar na barra do compositor ou "Baixar e instalar" acima.';
+        } else if (progress?.phase === 'auto-waiting') {
+          live.textContent = 'Atualização v' + (progress.latestVersion || '') + ' baixada e conferida; será instalada automaticamente quando o app ficar ocioso (ou clique em Atualizar na barra).';
         } else if (progress?.phase === 'auto-found') {
-          live.textContent = 'Nova versão v' + (progress.latestVersion || '') + ' encontrada ao abrir: baixando em segundo plano…';
+          live.textContent = 'Baixando a atualização v' + (progress.latestVersion || '') + ' automaticamente…';
         } else if (progress?.phase === 'auto-retry') {
           live.textContent = 'Atualização automática: nova tentativa em instantes (' + (progress.message || 'falha de rede') + ')…';
         } else if (progress?.phase === 'auto-error') {
@@ -1678,7 +2591,7 @@
       <div data-component="settings-row">
         <div data-slot="settings-row-copy">
           <div data-slot="settings-row-title">Atualizar automaticamente ao abrir</div>
-          <div data-slot="settings-row-description">A cada abertura procura versão nova no GitHub; se houver, baixa, confere o SHA-256, instala e reabre o app atualizado sozinho. Desligado, só atualiza pelo botão acima.</div>
+          <div data-slot="settings-row-description">A cada abertura procura versão nova no GitHub e baixa em segundo plano; quando o app fica ocioso (sem sessão gerando e sem uso de teclado/mouse por 1 minuto), instala em silêncio e reabre sozinho. O botão Atualizar na barra instala na hora. Desligado, só atualiza pelo botão acima.</div>
         </div>
         <div data-slot="settings-row-control">
           <label data-component="switch" class="archive-switch">
@@ -1964,7 +2877,10 @@
     { target: 'skills-install', label: 'Abrir pasta de habilidades', test: /^(habilidades|skills)$/i }
   ];
   const EXT_SKILLS_PAGE = 120;
-  const extSkills = { status: 'idle', list: [], error: '', query: '', limit: EXT_SKILLS_PAGE, sig: '' };
+  const extSkills = {
+    status: 'idle', list: [], error: '', query: '', limit: EXT_SKILLS_PAGE, sig: '',
+    smartQuery: '', smartIds: [], smartScores: {}, smartApplied: false, smartBusy: false, smartError: '', smartTimer: 0
+  };
 
   function extTabsRoot() {
     return document.querySelector('.settings-extensions-tabs');
@@ -2012,8 +2928,13 @@
 
   function filteredExtSkills() {
     const query = extSkills.query.trim().toLowerCase();
-    if (!query) return extSkills.list;
-    return extSkills.list.filter(skill => ((skill.name || '') + ' ' + (skill.id || '') + ' ' + (skill.description || '')).toLowerCase().includes(query));
+    let base = extSkills.list;
+    if (extSkills.smartApplied) {
+      const byId = new Map(extSkills.list.map(skill => [skill.id, skill]));
+      base = extSkills.smartIds.map(id => byId.get(id)).filter(Boolean);
+    }
+    if (!query) return base;
+    return base.filter(skill => ((skill.name || '') + ' ' + (skill.id || '') + ' ' + (skill.description || '')).toLowerCase().includes(query));
   }
 
   function extSkillIcon() {
@@ -2051,8 +2972,8 @@
     if (!listEl || !countEl || !moreEl) return;
     if (extSkills.status === 'error') {
       const sig = 'error:' + extSkills.error;
-      if (extSkills.sig !== sig) {
-        extSkills.sig = sig;
+      if ((block.dataset.rsExtSig || '') !== sig) {
+        block.dataset.rsExtSig = sig;
         listEl.replaceChildren();
         const err = document.createElement('div');
         err.className = 'archive-ext-empty';
@@ -2069,9 +2990,13 @@
     }
     const filtered = filteredExtSkills();
     const shown = filtered.slice(0, extSkills.limit);
-    const countText = filtered.length === extSkills.list.length
+    const smartActive = extSkills.smartApplied && !extSkills.smartError && !extSkills.smartBusy;
+    let countText = filtered.length === extSkills.list.length
       ? extSkills.list.length + ' habilidades'
       : filtered.length + ' de ' + extSkills.list.length;
+    if (extSkills.smartBusy) countText = 'Skills inteligente: analisando a tarefa…';
+    else if (extSkills.smartError) countText = 'Skills inteligente falhou: ' + extSkills.smartError;
+    else if (smartActive) countText = 'Skills inteligente: ' + filtered.length + ' sugest' + (filtered.length === 1 ? 'ão' : 'ões') + ' para “' + extSkills.smartQuery.slice(0, 56) + '”';
     if (countEl.textContent !== countText) countEl.textContent = countText;
     const moreHidden = filtered.length <= shown.length;
     if (moreEl.hidden !== moreHidden) moreEl.hidden = moreHidden;
@@ -2079,14 +3004,17 @@
       const moreText = 'Mostrar mais (' + (filtered.length - shown.length) + ')';
       if (moreEl.textContent !== moreText) moreEl.textContent = moreText;
     }
-    const sig = [extSkills.query.trim().toLowerCase(), extSkills.limit, extSkills.list.length, filtered.length].join('|');
-    if (extSkills.sig === sig) return;
-    extSkills.sig = sig;
+    const sig = [extSkills.query.trim().toLowerCase(), extSkills.limit, extSkills.list.length, filtered.length,
+      extSkills.smartApplied ? '1' : '0', extSkills.smartIds.join(','), extSkills.smartBusy ? '1' : '0', extSkills.smartError].join('|');
+    if ((block.dataset.rsExtSig || '') === sig) return;
+    block.dataset.rsExtSig = sig;
     listEl.replaceChildren();
     if (!shown.length) {
       const empty = document.createElement('div');
       empty.className = 'archive-ext-empty';
-      empty.textContent = extSkills.list.length ? 'Nenhuma habilidade encontrada para "' + extSkills.query.trim() + '".' : 'Nenhuma habilidade instalada.';
+      empty.textContent = smartActive
+        ? 'Nenhuma habilidade sugerida pela Skills inteligente para "' + extSkills.smartQuery + '".'
+        : extSkills.list.length ? 'Nenhuma habilidade encontrada para "' + extSkills.query.trim() + '".' : 'Nenhuma habilidade instalada.';
       listEl.append(empty);
       return;
     }
@@ -2106,6 +3034,14 @@
       const source = document.createElement('span');
       source.className = 'archive-ext-source';
       source.textContent = skill.source === 'config' ? 'usuário' : 'instalação';
+      if (smartActive) {
+        const score = extSkills.smartScores[skill.id] || 0;
+        const badge = document.createElement('span');
+        badge.className = 'archive-ext-score';
+        badge.textContent = 'match ' + score;
+        badge.title = 'Pontuação da Skills inteligente para a tarefa descrita';
+        trailing.append(badge);
+      }
       const open = document.createElement('button');
       open.type = 'button';
       open.className = 'archive-ext-row-btn';
@@ -2148,6 +3084,76 @@
       extSkills.limit += EXT_SKILLS_PAGE;
       renderExtSkills(block);
     });
+
+    const smartInput = block.querySelector('.archive-ext-smart-input');
+    const smartBtn = block.querySelector('.archive-ext-smart-btn');
+    const smartClear = block.querySelector('.archive-ext-smart-clear');
+    const renderAllSmart = () => document.querySelectorAll('.archive-ext-skills').forEach(renderExtSkills);
+    const clearSmart = () => {
+      clearTimeout(extSkills.smartTimer);
+      extSkills.smartQuery = '';
+      extSkills.smartIds = [];
+      extSkills.smartScores = {};
+      extSkills.smartApplied = false;
+      extSkills.smartBusy = false;
+      extSkills.smartError = '';
+      extSkills.limit = EXT_SKILLS_PAGE;
+      extSkills.sig = '';
+      if (smartInput) smartInput.value = '';
+      if (smartClear) smartClear.hidden = true;
+      renderAllSmart();
+    };
+    const runSmart = async () => {
+      const query = String(smartInput?.value || '').trim();
+      if (!query) { clearSmart(); return; }
+      if (typeof api.skillsSuggest !== 'function') {
+        extSkills.smartError = 'indisponível neste build';
+        extSkills.sig = '';
+        renderAllSmart();
+        return;
+      }
+      extSkills.smartQuery = query;
+      extSkills.smartApplied = false;
+      extSkills.smartBusy = true;
+      extSkills.smartError = '';
+      extSkills.sig = '';
+      renderAllSmart();
+      try {
+        const result = await api.skillsSuggest({ query, limit: 16 });
+        if (String(smartInput?.value || '').trim() !== query) return;
+        const items = Array.isArray(result?.items) ? result.items : [];
+        extSkills.smartIds = items.map(item => item.id);
+        extSkills.smartScores = Object.fromEntries(items.map(item => [item.id, item.score]));
+        extSkills.smartApplied = true;
+        if (smartClear) smartClear.hidden = false;
+      } catch (error) {
+        extSkills.smartError = error?.message || String(error);
+        extSkills.smartIds = [];
+        extSkills.smartScores = {};
+        extSkills.smartApplied = false;
+      } finally {
+        if (extSkills.smartQuery === query) extSkills.smartBusy = false;
+        extSkills.limit = EXT_SKILLS_PAGE;
+        extSkills.sig = '';
+        renderAllSmart();
+      }
+    };
+    if (smartBtn) smartBtn.addEventListener('click', runSmart);
+    if (smartClear) smartClear.addEventListener('click', clearSmart);
+    if (smartInput) {
+      smartInput.addEventListener('input', () => {
+        clearTimeout(extSkills.smartTimer);
+        const value = smartInput.value.trim();
+        if (!value) { clearSmart(); return; }
+        extSkills.smartTimer = setTimeout(runSmart, 420);
+      });
+      smartInput.addEventListener('keydown', event => {
+        if (event.key !== 'Enter') return;
+        event.preventDefault();
+        clearTimeout(extSkills.smartTimer);
+        runSmart();
+      });
+    }
   }
 
   function createExtSkillsBlock() {
@@ -2162,6 +3168,12 @@
         <div class="archive-ext-search"><input type="search" class="archive-ext-search-input" placeholder="Buscar habilidade…" aria-label="Buscar habilidade" autocomplete="off" spellcheck="false"></div>
         <button type="button" class="archive-ext-folder-btn" data-target="skills-install">Pasta da instalação</button>
         <button type="button" class="archive-ext-folder-btn" data-target="skills-config">Pasta do usuário</button>
+      </div>
+      <div class="archive-ext-smart">
+        <span class="archive-ext-smart-badge">Skills inteligente</span>
+        <input type="search" class="archive-ext-smart-input" placeholder="Descreva a tarefa e receba as habilidades certas…" aria-label="Descrever tarefa para Skills inteligente" autocomplete="off" spellcheck="false">
+        <button type="button" class="archive-ext-smart-btn">Sugerir</button>
+        <button type="button" class="archive-ext-smart-clear" hidden>Limpar</button>
       </div>
       <div data-component="settings-list" data-variant="catalog" class="archive-ext-list"></div>
       <div class="archive-ext-skills-foot"><button type="button" class="archive-ext-more" hidden>Mostrar mais</button></div>`;
@@ -2220,7 +3232,6 @@
     }
     renderExtSkills(block);
   }
-
   // ---------------------------------------------------------------- Menu do hamburguer
   // Mantem so o essencial: Recarregar, Reiniciar, Arquivo > Configuracoes e Ajuda > Exportar logs.
   // O restante (Editar, Visualizar, Ir, Janela, Nova sessao, Nova janela, Fechar janela) some.
@@ -2404,28 +3415,128 @@
   }, true);
 
   // O fluxo automatico roda no main (archive-updates.js): ao abrir, procura release novo,
-  // baixa, confere o SHA-256, instala e reabre o app. Aqui so ouvimos o progresso e avisamos.
+  // baixa em segundo plano e instala sozinho quando o app fica ocioso. O botao Atualizar vX
+  // na barra do compositor instala na hora; o instalador silencioso reabre o app atualizado.
   let startupUpdateChecked = false;
-  let startupAutoToast = '';
+  let updatePillState = { visible: false, busy: false, version: '', label: 'Atualizar', title: 'Baixar e instalar atualização automaticamente e reabrir o app' };
+  let updateInstallBusy = false;
+
+  function syncUpdatePills() {
+    document.querySelectorAll('.archive-update-pill').forEach(button => {
+      button.hidden = !updatePillState.visible;
+      button.disabled = updatePillState.busy;
+      button.dataset.busy = updatePillState.busy ? '1' : '0';
+      button.textContent = updatePillState.label;
+      button.title = updatePillState.title;
+    });
+    refreshToolbarDensity();
+  }
+
+  function setUpdatePill(patch) {
+    updatePillState = { ...updatePillState, ...patch };
+    syncUpdatePills();
+  }
+
+  function resetUpdatePillLabel() {
+    const version = updatePillState.version;
+    setUpdatePill({
+      busy: false,
+      label: version ? 'Atualizar v' + version : 'Atualizar',
+      title: 'Baixar e instalar atualização automaticamente e reabrir o app'
+    });
+  }
+
+  async function installUpdateFromPill() {
+    if (updateInstallBusy) return;
+    if (typeof api.updateAutoInstall !== 'function') {
+      toast('Atualização automática indisponível neste build.', 10000);
+      return;
+    }
+    updateInstallBusy = true;
+    setUpdatePill({ visible: true, busy: true, label: 'Atualizando…', title: 'Baixando e instalando a atualização' });
+    try {
+      await api.updateAutoInstall();
+      setUpdatePill({ visible: true, busy: true, label: 'Instalando…', title: 'O app vai fechar e reabrir atualizado' });
+    } catch (error) {
+      const showToast = updateInstallBusy;
+      updateInstallBusy = false;
+      if (updatePillState.visible) resetUpdatePillLabel();
+      if (showToast) toast('Falha na atualização: ' + (error?.message || String(error)), 12000);
+    }
+  }
+
+  function applyUpdateProgress(progress) {
+    const phase = progress?.phase;
+    if (!phase) return;
+    if (phase === 'auto-available') {
+      const version = progress.latestVersion || '';
+      updatePillState.version = version;
+      updateInstallBusy = false;
+      setUpdatePill({
+        visible: true,
+        busy: false,
+        label: version ? 'Atualizar v' + version : 'Atualizar',
+        title: 'Baixar e instalar a atualização' + (version ? ' v' + version : '') + ' automaticamente e reabrir o app'
+      });
+      return;
+    }
+    if (phase === 'auto-waiting') {
+      const version = progress.latestVersion || updatePillState.version || '';
+      updatePillState.version = version;
+      updateInstallBusy = false;
+      setUpdatePill({
+        visible: true,
+        busy: false,
+        label: version ? 'Atualizar v' + version : 'Atualizar',
+        title: 'Instalar agora a atualização' + (version ? ' v' + version : '') + ' e reabrir o app; ela também é instalada sozinha quando o app fica ocioso'
+      });
+      return;
+    }
+    if (phase === 'auto-found') {
+      if (progress.latestVersion) updatePillState.version = progress.latestVersion;
+      if (updatePillState.visible && (updateInstallBusy || progress.auto)) setUpdatePill({ busy: true, label: 'Atualizando…', title: 'Baixando e instalando a atualização' });
+      return;
+    }
+    if (phase === 'download') {
+      if (!updatePillState.visible || !(progress.total > 0) || !(updateInstallBusy || progress.auto)) return;
+      const pct = Math.max(0, Math.min(100, Math.round(progress.received / progress.total * 100)));
+      setUpdatePill({ busy: true, label: 'Atualizando ' + pct + '%', title: 'Baixando a atualização' });
+      return;
+    }
+    if (phase === 'done') {
+      if (updatePillState.visible && (updateInstallBusy || progress.auto)) setUpdatePill({ busy: true, label: 'Conferindo…', title: 'SHA-256 conferido; preparando a instalação' });
+      return;
+    }
+    if (phase === 'installing') {
+      if (updateInstallBusy || progress.auto) {
+        setUpdatePill({ visible: true, busy: true, label: 'Instalando…', title: 'O app vai fechar e reabrir atualizado' });
+        toast('Instalando a atualização v' + (progress.version || '') + '. O app vai fechar e reabrir sozinho.', 8000);
+      }
+      return;
+    }
+    if (phase === 'auto-none') {
+      if (!updatePillState.busy) setUpdatePill({ visible: false });
+      return;
+    }
+    if (phase === 'auto-error') {
+      const wasBusy = updateInstallBusy;
+      updateInstallBusy = false;
+      if (updatePillState.visible) resetUpdatePillLabel();
+      if (wasBusy) toast('Falha na atualização: ' + (progress.message || 'erro desconhecido'), 12000);
+    }
+  }
+
   function checkUpdateOnStartup() {
     if (startupUpdateChecked) return;
     startupUpdateChecked = true;
-    if (!api.onUpdateProgress) return;
-    api.onUpdateProgress(progress => {
-      const phase = progress?.phase;
-      if (!phase || (!String(phase).startsWith('auto') && phase !== 'installing')) return;
-      if (phase === 'auto-found') {
-        const key = 'found:' + (progress.latestVersion || '');
-        if (startupAutoToast === key) return;
-        startupAutoToast = key;
-        const version = progress.latestVersion ? ' v' + progress.latestVersion : '';
-        toast('Atualização' + version + ' encontrada. Baixando e instalando em segundo plano — o app reabre atualizado.', 14000);
-      } else if (phase === 'installing') {
-        toast('Instalando a atualização v' + (progress.version || '') + '. O app vai fechar e reabrir sozinho.', 8000);
-      } else if (phase === 'auto-error') {
-        toast('Atualização automática falhou: ' + (progress.message || 'erro desconhecido') + '. Tente de novo em Configurações → Preferências.', 14000);
-      }
-    });
+    if (api.onUpdateProgress) {
+      api.onUpdateProgress(progress => applyUpdateProgress(progress));
+    }
+    if (typeof api.updateStatus === 'function') {
+      api.updateStatus().then(status => {
+        if (status?.auto) applyUpdateProgress(status.auto);
+      }).catch(() => {});
+    }
   }
 
   function wire(bar) {
@@ -2434,8 +3545,10 @@
     bar.querySelectorAll('.archive-system').forEach(b => { b.onclick = useSystem; });
     bar.querySelectorAll('.archive-autowarp').forEach(b => { b.onclick = toggleAutoWarp; });
     bar.querySelectorAll('.archive-jailbreak').forEach(b => { b.onclick = e => createJailbreak(e.currentTarget); });
+    bar.querySelectorAll('.archive-analyze').forEach(b => { b.onclick = () => openAnalyzerModal(); });
     bar.querySelectorAll('.archive-improve').forEach(b => { b.onclick = e => improve(bar, e.currentTarget); });
     bar.querySelectorAll('.archive-jailbreak-lib').forEach(b => { b.onclick = () => openJailbreakModal(); });
+    bar.querySelectorAll('.archive-update-pill').forEach(b => { b.onclick = () => installUpdateFromPill(); });
     bar.querySelectorAll('.archive-undo').forEach(b => {
       b.onclick = () => {
         const editor = editorFor(bar);
@@ -2463,6 +3576,9 @@
   function mount() {
     mountWordmark();
     mountNet();
+    mountMissions();
+    ensureFreeLimitUnlock();
+    ensureUsagePanel();
     refreshToolbarDensity();
     for (const composer of document.querySelectorAll('[data-component="composer"]')) {
       if (composer.querySelector('.archive-tools')) continue;
@@ -2472,10 +3588,12 @@
       bar.setAttribute('aria-label', 'Archive Code');
       bar.innerHTML = `
         <span class="archive-proxy" title="Estado da rede (WARP)">…</span>
+        <button type="button" class="archive-update-pill" hidden title="Baixar e instalar atualização automaticamente e reabrir o app">Atualizar</button>
         <button type="button" class="archive-rotate" title="Rotacionar o IP pelo método escolhido no botão Rede (na barra)">Rotacionar IP</button>
         <button type="button" class="archive-autowarp" aria-pressed="false" title="Auto-rotação: ao aparecer a mensagem de limite grátis no chat, troca o IP pelo método escolhido e envia a continuação">Auto-rotação</button>
         <button type="button" class="archive-system" title="Voltar à conexão normal do computador (sem WARP/VPN)">Internet normal</button>
         <button type="button" class="archive-jailbreak" title="Cria uma conversa nova com a skill jailbreak-creator-v12: entrevista curta com persona, apelido e nível de agressividade personalizados">Criar Jailbreak</button>
+        <button type="button" class="archive-analyze" title="Analisar um arquivo (.exe, .dll, script, documento, pacote) sem executá-lo: estrutura, indicadores de risco e o que ele provavelmente faz">Analisar arquivo</button>
         <button type="button" class="archive-improve" title="Reescreve o prompt do compositor: usa o modelo conectado e cai para organização local se a IA falhar">✦ Melhorar</button>
         <button type="button" class="archive-undo" hidden title="Restaurar o texto original">Desfazer</button>
         <button type="button" class="archive-jailbreak-lib" data-active="false" title="Biblioteca de jailbreaks do projeto e colar texto">Jailbreak</button>
@@ -2485,8 +3603,10 @@
       observeToolbar(bar);
       wire(bar);
       applyAutoWarpButtons();
+      syncUpdatePills();
       if (settings) apply(settings);
     }
+    syncUpdatePills();
     mountMic();
     mountNativeSettings();
     mountExtensions();
@@ -2512,19 +3632,36 @@
   // O campo de estrelas e o halo de matriz vem da camada archive-motion.js.
 
   let scheduled = false;
-  new MutationObserver(() => {
+  // Pausa o observer durante o mount: escritas do proprio mount nao reagendam o loop.
+  let mountObserver = null;
+  const mountNow = () => {
+    if (!scheduled) return;
+    scheduled = false;
+    if (mountObserver) mountObserver.disconnect();
+    try { mount(); } finally { if (mountObserver) mountObserver.observe(document.body, { childList: true, subtree: true }); }
+  };
+  mountObserver = new MutationObserver(() => {
     if (scheduled) return;
     scheduled = true;
-    requestAnimationFrame(() => { scheduled = false; mount(); });
+    // rAF da prioridade ao frame; o timer cobre janela oculta/minimizada, onde o rAF fica pausado.
+    requestAnimationFrame(mountNow);
+    setTimeout(mountNow, 120);
     scheduleAutoWarpCheck();
-  }).observe(document.body, { childList: true, subtree: true, characterData: true });
+  });
+  // childList apenas: o streaming de texto mexe em characterData a cada token e nao muda
+  // nenhum componente que o mount precise recriar (custo alto por token).
+  mountObserver.observe(document.body, { childList: true, subtree: true });
 
   mount();
   api.get().then(value => { apply(value); checkUpdateOnStartup(); }).catch(error => toast(error.message || String(error)));
   api.autoWarpGet?.().then(value => { applyAutoWarp(!!value?.enabled, value); if (autoWarpEnabled) scheduleAutoWarpCheck(800); }).catch(() => {});
   waitForMotion();
-  setInterval(warpStatus, 15000);
-  setInterval(checkAutoWarp, 5000);
+  setInterval(() => { if (document.visibilityState === 'visible') warpStatus(); }, 15000);
+  setInterval(() => { if (document.visibilityState === 'visible') checkAutoWarp(); }, 5000);
+  setInterval(refreshMissions, MISSIONS_POLL_MS);
+  setInterval(() => { if (document.visibilityState === 'visible' && document.querySelector('[data-slot="session-usage-content"]')) ensureUsagePanel(); }, 4000);
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') refreshMissions(); });
+  refreshMissions();
 
   window.addEventListener('error', event => { console.error('[Archive] erro na página:', event.message); });
 })();

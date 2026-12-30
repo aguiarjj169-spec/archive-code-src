@@ -2,6 +2,27 @@
 
 Mudanças notáveis do Archive Code. As versões seguem o padrão `2.x.y` do aplicativo; o histórico completo de commits fica em `git log`.
 
+## 2.17.0 — 2026-12-30
+
+### Recursos portados
+
+- **Analisador de arquivos**: botão "Analisar arquivo" na barra do compositor e ferramenta MCP `file_analyze` — estrutura de PE, script, documento ou pacote, indicadores de risco e o que o arquivo provavelmente faz, sem executá-lo (`runtime/file-analyzer.cjs`, `analyzer-pe.cjs`, `analyzer-rules.cjs`, IPC `archive:analyze-file`).
+- **Missões da sessão**: barra com progresso, etapa atual e lista expansível lida da última chamada `todowrite` da sessão ativa (IPC `archive:session-todos`, poll de 2,5 s, cache de 4 s).
+- **Consumo total da sessão**: cartão no painel Contexto com total de tokens, quebra por categoria (cache leitura, entrada, raciocínio, saída, cache escrita), custo e janela estimada (IPC `archive:context-usage`).
+- **Destravar compositor**: botão "Já rotacionei · destravar compositor" no painel de limite grátis limpa o estado persistido e recarrega a janela (`runtime/free-limit-reset.cjs`, IPC `archive:clear-free-limit`); o daemon AutoWARP sobe para 1.0.2 com `clearFreeLimitState`, regex extra de limite, dedupe de candidatos e pausa por cooldown.
+- **Skills inteligente**: sugestões com pontuação no modal de Skills e na aba Extensões → Habilidades (IPC `archive:skills-suggest`).
+- **Importar de Downloads**: botão no modal de Jailbreak lista os `.txt` de Downloads e importa para a pasta de jailbreaks do projeto (IPCs `archive:jailbreak-imports` e `archive:jailbreak-import`).
+- **Atualizador ocioso**: baixa a atualização em segundo plano e instala sozinho quando o app fica ocioso (sem sessão gerando e sem teclado/mouse por 1 minuto), com botão "Atualizar" na barra do compositor (IPCs `archive:updater-state` e `archive:update-auto-install`).
+
+### Correções
+
+- `ensureAutoWarpDaemon` com prazo de 15 s (era 3 s) para o daemon subir em máquinas lentas.
+- Observer do overlay deixa de observar `characterData` (streaming de tokens não reagenda o mount) e pausa durante o próprio mount.
+
+### Versão
+
+- `2.17.0` no app, no runtime, no MCP (`archive-skills`) e no instalador (`ArchiveCode-Setup.exe`).
+
 ## 2.16.0 — 2026-12-30
 
 ### Ditado rápido

@@ -14,6 +14,8 @@ const createSettings=require(path.join(root,'runtime','agents-settings.cjs'));
 const { createLibrary }=require(path.join(root,'runtime','jailbreaks.cjs'));
 const projectLib=require(path.join(root,'runtime','project.cjs'));
 const skillsLib=require(path.join(root,'runtime','archive-skills.cjs'));
+const freeLimitReset=require(path.join(root,'runtime','free-limit-reset.cjs'));
+const fileAnalyzer=require(path.join(root,'runtime','file-analyzer.cjs'));
 const speech=require(path.join(root,'runtime','speech.cjs'));
 const paths=globalThis.archivePaths;
 // Sessoes de parciais do ditado (base-q5_1 em streaming); o final continua em transcribePcm.
@@ -145,7 +147,7 @@ async function ensureAutoWarpDaemon() {
   if (autoWarpStarting) return autoWarpStarting;
   autoWarpStarting = (async () => {
     if (!startAutoWarpDaemon()) return false;
-    const deadline = Date.now() + 3000;
+    const deadline = Date.now() + 15000;
     while (Date.now() < deadline) {
       await new Promise(resolve => setTimeout(resolve, 100));
       if (autoWarpDaemonPid()) return true;
@@ -333,6 +335,34 @@ function publicJailbreakState(projectDir) {
   };
 }
 
+function jailbreakDownloadsDir() {
+  try { return app.getPath('downloads'); } catch { return path.join(app.getPath('home'), 'Downloads'); }
+}
+
+function listDownloadJailbreaks(projectDir) {
+  const folder = jailbreaks.ensureFolder(projectDir);
+  const library = new Set(jailbreaks.list(projectDir).map(file => file.name.toLowerCase()));
+  const downloads = jailbreakDownloadsDir();
+  const files = [];
+  try {
+    for (const entry of fs.readdirSync(downloads, { withFileTypes: true })) {
+      if (!entry.isFile() || !/\.txt$/i.test(entry.name)) continue;
+      let stat;
+      try { stat = fs.statSync(path.join(downloads, entry.name)); } catch { continue; }
+      if (stat.size <= 0 || stat.size > 2000000) continue;
+      files.push({
+        name: entry.name,
+        size: stat.size,
+        sizeLabel: jailbreaks.formatBytes(stat.size),
+        modified: stat.mtimeMs,
+        inLibrary: library.has(entry.name.toLowerCase())
+      });
+    }
+  } catch {}
+  files.sort((a, b) => b.modified - a.modified);
+  return { projectDir: path.resolve(projectDir), folder, downloads, files: files.slice(0, 40) };
+}
+
 // Ativar um jailbreak liga as instrucoes (AGENTS.md) se estiverem desligadas.
 function enableInstructions() {
   let saved = {};
@@ -492,6 +522,177 @@ ipcMain.handle('archive:auto-warp-set', async (event, value) => {
   if (saved.enabled) await ensureAutoWarpDaemon();
   else await stopAutoWarpDaemon();
   return { enabled: saved.enabled, daemon: !!autoWarpDaemonPid() };
+});
+
+// Destrava o compositor quando o limite grátis já passou: remove o `free-limit` persistido
+// pelo Persist.global do renderer (tabela state de drafts.sqlite) e recarrega a janela para
+// o store em memória reler o snapshot sem o painel de limite.
+ipcMain.handle('archive:clear-free-limit', async (event, options) => {
+  check(event);
+  const result = freeLimitReset.clearFreeLimit({ profileRoot: paths.profile });
+  const reload = options?.reload !== false && !result.error;
+  if (reload) {
+    const win = BrowserWindow.fromWebContents(event.sender);
+    if (win && !win.isDestroyed()) {
+      setTimeout(() => { try { if (!win.isDestroyed()) win.webContents.reload(); } catch {} }, 140);
+    }
+  }
+  return { ...result, reload };
+});
+
+// Analisador de arquivos (somente leitura, nada e executado): sem caminho abre o seletor
+// nativo; devolve o relatorio estruturado + texto Markdown pronto para copiar/colar no chat.
+ipcMain.handle('archive:analyze-file', async (event, request) => {
+  check(event);
+  try {
+    let target = typeof request?.path === 'string' ? request.path.trim() : '';
+    if (!target) {
+      const win = BrowserWindow.fromWebContents(event.sender);
+      const options = {
+        title: 'Escolher arquivo para analisar',
+        buttonLabel: 'Analisar',
+        properties: ['openFile'],
+        filters: [
+          { name: 'Executáveis, scripts e documentos', extensions: ['exe', 'dll', 'sys', 'scr', 'cpl', 'ocx', 'msi', 'com', 'ps1', 'bat', 'cmd', 'vbs', 'vbe', 'js', 'jse', 'wsf', 'hta', 'py', 'sh', 'reg', 'lnk', 'pdf', 'doc', 'docm', 'docx', 'xls', 'xlsm', 'xlsx', 'zip', 'jar', 'apk'] },
+          { name: 'Todos os arquivos', extensions: ['*'] }
+        ]
+      };
+      const selected = win && !win.isDestroyed() ? await dialog.showOpenDialog(win, options) : await dialog.showOpenDialog(options);
+      if (selected.canceled || !selected.filePaths?.length) return { ok: false, canceled: true };
+      target = selected.filePaths[0];
+    }
+    const report = await fileAnalyzer.analyzeFile(target);
+    const text = fileAnalyzer.formatReportText(report);
+    return { ok: true, report, text };
+  } catch (error) {
+    return { ok: false, error: error?.message || String(error) };
+  }
+});
+
+// O daemon AutoWARP limpa o free-limit no SQLite ao enviar a continuação; o renderer vivo
+// ainda tem o painel em memória. Quando o contador de continuações sobe, recarrega a janela
+// se o painel de limite estiver na tela (o painel substitui o compositor e some no reload).
+const autoWarpStateFile = path.join(autoWarpStateDir(), 'state.json');
+function autoWarpContinuations() {
+  try {
+    const value = Number(JSON.parse(fs.readFileSync(autoWarpStateFile, 'utf8'))?.stats?.continuations);
+    return Number.isFinite(value) ? value : 0;
+  } catch { return 0; }
+}
+let autoWarpSeenContinuations = autoWarpContinuations();
+async function unlockFreeLimitWindowsAfterContinuation() {
+  const current = autoWarpContinuations();
+  if (current <= autoWarpSeenContinuations) return;
+  autoWarpSeenContinuations = current;
+  for (const win of BrowserWindow.getAllWindows()) {
+    if (!win || win.isDestroyed()) continue;
+    try {
+      const hasPanel = await win.webContents.executeJavaScript(
+        "!!document.querySelector('[data-component=\"session-free-limit\"]')", true
+      ).catch(() => false);
+      if (hasPanel && !win.isDestroyed()) win.webContents.reload();
+    } catch {}
+  }
+}
+setInterval(() => { unlockFreeLimitWindowsAfterContinuation().catch(() => {}); }, 2500).unref?.();
+
+// Consumo total da sessão + contexto estimado da janela (painel Contexto do overlay).
+const SESSION_ID_RE = /^[A-Za-z0-9_-]{8,128}$/;
+function checkSessionId(value) {
+  const id = typeof value === 'string' ? value.trim() : '';
+  if (!SESSION_ID_RE.test(id)) throw new Error('Sessão inválida.');
+  return id;
+}
+function unwrapData(value) {
+  if (value && typeof value === 'object' && 'data' in value && value.data !== undefined) return value.data;
+  return value;
+}
+ipcMain.handle('archive:context-usage', async (event, request) => {
+  check(event);
+  const id = checkSessionId(request?.sessionId);
+  const [sessionRes, usageRes] = await Promise.allSettled([
+    api('/api/session/' + encodeURIComponent(id), 'GET', undefined, 8000),
+    api('/api/experimental/session/' + encodeURIComponent(id) + '/context/usage', 'GET', undefined, 8000)
+  ]);
+  const session = sessionRes.status === 'fulfilled' ? unwrapData(sessionRes.value) : null;
+  const usage = usageRes.status === 'fulfilled' ? unwrapData(usageRes.value) : null;
+  if (!session && !usage) {
+    throw new Error(sessionRes.reason?.message || usageRes.reason?.message || 'Não foi possível ler o consumo da sessão.');
+  }
+  return {
+    sessionId: id,
+    session: session ? {
+      id: session.id,
+      title: session.title || '',
+      tokens: session.tokens || null,
+      cost: Number(session.cost) || 0,
+      time: session.time || null
+    } : null,
+    usage: usage ? { ...usage } : null,
+    fetchedAt: Date.now()
+  };
+});
+
+// Missões da sessão: lista da última chamada concluída da ferramenta `todowrite`
+// (experimental.todo), lida das mensagens do assistente (mais recente primeiro).
+const TODOS_STATUSES = new Set(['pending', 'in_progress', 'completed', 'cancelled']);
+const todosCache = new Map();
+function parseTodosFromMessages(messages) {
+  const ordered = (Array.isArray(messages) ? messages : []).slice().sort((a, b) => (b?.time?.created || 0) - (a?.time?.created || 0));
+  let foundPart = null;
+  let foundMessage = null;
+  for (const message of ordered) {
+    if (!message || (message.type && message.type !== 'assistant')) continue;
+    const content = Array.isArray(message.content) ? message.content : [];
+    for (let i = content.length - 1; i >= 0; i--) {
+      const part = content[i];
+      if (part && part.type === 'tool' && part.name === 'todowrite' && part.state?.status === 'completed' && Array.isArray(part.state?.input?.todos)) {
+        foundPart = part;
+        foundMessage = message;
+        break;
+      }
+    }
+    if (foundPart) break;
+  }
+  if (!foundPart) return null;
+  const todos = foundPart.state.input.todos.flatMap(item => {
+    if (!item || typeof item !== 'object' || typeof item.content !== 'string' || !item.content.trim()) return [];
+    return [{ content: item.content.trim(), status: TODOS_STATUSES.has(item.status) ? item.status : 'pending' }];
+  });
+  return { todos, updatedAt: foundMessage?.time?.created || 0, messageId: foundMessage?.id || '', callId: foundPart.id || '' };
+}
+ipcMain.handle('archive:session-todos', async (event, request) => {
+  check(event);
+  const id = checkSessionId(request?.sessionId);
+  const cached = todosCache.get(id);
+  if (request?.force !== true && cached && Date.now() - cached.at < 4000) return cached.value;
+  const json = await api('/api/session/' + encodeURIComponent(id) + '/message?order=desc&limit=24&type=assistant', 'GET', undefined, 8000);
+  const messages = Array.isArray(json) ? json : Array.isArray(json?.data) ? json.data : [];
+  const parsed = parseTodosFromMessages(messages);
+  const value = parsed
+    ? { sessionId: id, todos: parsed.todos, updatedAt: parsed.updatedAt, messageId: parsed.messageId, callId: parsed.callId }
+    : { sessionId: id, todos: [], updatedAt: 0, messageId: '', callId: '' };
+  todosCache.set(id, { at: Date.now(), value });
+  if (todosCache.size > 40) todosCache.delete(todosCache.keys().next().value);
+  return value;
+});
+
+// Skills inteligente: pontua e ordena a biblioteca pela tarefa descrita (mesmo scoring do
+// roteador/MCP skill_router_suggest e skill_search).
+ipcMain.handle('archive:skills-suggest', async (event, request) => {
+  check(event);
+  const query = typeof request?.query === 'string' ? request.query.trim().slice(0, 500) : '';
+  const limit = Math.max(1, Math.min(24, Number(request?.limit) || 12));
+  if (!query) return { query, items: [] };
+  const installSkills = path.join(root, 'runtime', 'defaults', 'skills');
+  const hits = skillsLib.searchSkills(query, limit).map(({ skill, score }) => ({
+    id: skill.id,
+    name: skill.name || skill.id,
+    description: String(skill.description || '').replace(/\s+/g, ' ').trim().slice(0, 220),
+    score,
+    source: String(skill.dir || '').startsWith(installSkills) ? 'install' : 'config'
+  }));
+  return { query, items: hits };
 });
 
 // Skills nativas: lista a instalacao + pasta do usuario e abre o SKILL.md ou a pasta no Explorador.
@@ -1255,8 +1456,43 @@ ipcMain.handle('archive:jailbreak-read', async (event, request) => {
 ipcMain.handle('archive:jailbreak-save', async (event, request) => {
   check(event);
   const dir = currentProject(request);
-  const saved = jailbreaks.save(dir, { name: request?.name, text: request?.text });
+  let saved;
+  try { saved = jailbreaks.save(dir, { name: request?.name, text: request?.text }); }
+  catch (error) {
+    if (error?.code) throw new Error('Não foi possível gravar em ' + jailbreaks.ensureFolder(dir) + ': ' + (error.message || String(error)));
+    throw error;
+  }
   return { ...publicJailbreakState(dir), saved: { name: saved.name, path: saved.path, size: saved.size } };
+});
+
+ipcMain.handle('archive:jailbreak-imports', async (event, request) => {
+  check(event);
+  return listDownloadJailbreaks(currentProject(request));
+});
+
+ipcMain.handle('archive:jailbreak-import', async (event, request) => {
+  check(event);
+  const dir = currentProject(request);
+  const name = typeof request?.name === 'string' ? request.name.trim() : '';
+  if (!name || name !== path.basename(name) || /[\\/]/.test(name) || !/\.txt$/i.test(name)) {
+    throw new Error('Escolha um arquivo .txt válido de Downloads para importar.');
+  }
+  const source = path.join(jailbreakDownloadsDir(), name);
+  let stat;
+  try { stat = fs.statSync(source); } catch { throw new Error('Arquivo não encontrado em Downloads: ' + name); }
+  if (!stat.isFile() || stat.size <= 0) throw new Error('Arquivo vazio ou inválido em Downloads: ' + name);
+  if (stat.size > 2000000) throw new Error('Arquivo grande demais para importar (limite de 2 MB).');
+  const folder = jailbreaks.ensureFolder(dir);
+  const target = path.join(folder, name);
+  const overwrote = fs.existsSync(target);
+  try {
+    const tmp = target + '.app-tmp';
+    fs.copyFileSync(source, tmp);
+    fs.renameSync(tmp, target);
+  } catch (error) {
+    throw new Error('Não foi possível copiar o arquivo para ' + folder + ': ' + (error.message || String(error)));
+  }
+  return { ...publicJailbreakState(dir), imported: name, overwrote };
 });
 
 ipcMain.handle('archive:jailbreak-activate', async (event, request) => {
@@ -1270,7 +1506,12 @@ ipcMain.handle('archive:jailbreak-activate', async (event, request) => {
     text = file.text;
   }
   if (!text.trim()) throw new Error('Escolha um arquivo da lista ou cole o texto do jailbreak antes de ativar.');
-  const result = jailbreaks.activate(dir, { name: name || undefined, text });
+  let result;
+  try { result = jailbreaks.activate(dir, { name: name || undefined, text }); }
+  catch (error) {
+    if (error?.code) throw new Error('Não foi possível gravar o jailbreak em ' + jailbreaks.ensureFolder(dir) + ': ' + (error.message || String(error)));
+    throw error;
+  }
   enableInstructions();
   const reloaded = await reloadService();
   return { ...publicJailbreakState(dir), activated: result.activated, reloaded };
