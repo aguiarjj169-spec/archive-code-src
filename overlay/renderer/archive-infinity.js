@@ -1059,6 +1059,25 @@
       if (banner) { if (img.getAttribute('src') !== banner) img.src = banner; }
       else img.removeAttribute('src');
     });
+    syncWallpaperUI();
+  }
+
+  // Papel de parede, opacidade e desfoque vivem aqui; valores e persistencia no
+  // bridge window.ArchiveWallpaper (archive-custom.js).
+  function syncWallpaperUI() {
+    const wp = window.ArchiveWallpaper;
+    const state = wp && typeof wp.state === 'function' ? wp.state() : null;
+    if (!state) return;
+    const opacity = document.querySelector('input[data-gb-ap="wallpaper-opacity"]');
+    const opacityOut = document.querySelector('[data-gb-ap-out="opacity"]');
+    if (opacity && document.activeElement !== opacity) opacity.value = String(state.opacity ?? 0.72);
+    if (opacity && opacityOut) opacityOut.textContent = Math.round(Number(opacity.value) * 100) + '%';
+    const blur = document.querySelector('input[data-gb-ap="wallpaper-blur"]');
+    const blurOut = document.querySelector('[data-gb-ap-out="blur"]');
+    if (blur && document.activeElement !== blur) blur.value = String(state.blur ?? 0);
+    if (blur && blurOut) blurOut.textContent = blur.value + ' px';
+    const label = state.wallpaper === false ? 'Sem imagem' : state.custom ? 'Imagem do PC' : 'Padrão';
+    document.querySelectorAll('[data-gb-ap-wp-state]').forEach(el => { if (el.textContent !== label) el.textContent = label; });
   }
 
   // ------------------------------------------------------------- splash
@@ -1120,6 +1139,18 @@
         '<span class="gb-ap-bg-name">' + name + '</span>',
         '</button>'
       ].join('')).join('') + '</div>',
+      '</section>',
+      '<section class="gb-ap-section">',
+      '<div class="gb-ap-section-head"><h3 class="gb-ap-section-title">Papel de parede</h3><span class="gb-ap-current" data-gb-ap-wp-state>Padrão</span></div>',
+      '<p class="gb-ap-section-sub">Imagem de fundo atrás da interface. Convive com o fundo animado: o movimento roda por cima da imagem.</p>',
+      '<div class="gb-ap-rows">',
+      '<div class="gb-ap-row"><div class="gb-ap-row-copy"><div class="gb-ap-row-title">Imagem de fundo</div><div class="gb-ap-row-desc">Escolhe uma foto do PC ou volta ao fundo padrão. O fundo animado continua por cima.</div></div>',
+      '<div class="gb-ap-row-actions"><button type="button" class="gb-ap-btn" data-gb-ap="wallpaper-open">Escolher imagem…</button></div></div>',
+      '<div class="gb-ap-row"><div class="gb-ap-row-copy"><div class="gb-ap-row-title">Opacidade do fundo</div><div class="gb-ap-row-desc">Quanto a imagem aparece atrás da interface.</div></div>',
+      '<div class="gb-ap-row-actions gb-ap-range-wrap"><input type="range" class="gb-ap-range" data-gb-ap="wallpaper-opacity" min="0.05" max="1" step="0.01" aria-label="Opacidade do fundo"><output class="gb-ap-range-out" data-gb-ap-out="opacity">72%</output></div></div>',
+      '<div class="gb-ap-row"><div class="gb-ap-row-copy"><div class="gb-ap-row-title">Desfoque do fundo</div><div class="gb-ap-row-desc">Desfoque somente na imagem de fundo (padrão 0).</div></div>',
+      '<div class="gb-ap-row-actions gb-ap-range-wrap"><input type="range" class="gb-ap-range" data-gb-ap="wallpaper-blur" min="0" max="16" step="1" aria-label="Desfoque do fundo"><output class="gb-ap-range-out" data-gb-ap-out="blur">0 px</output></div></div>',
+      '</div>',
       '</section>',
       '<section class="gb-ap-section">',
       '<div class="gb-ap-section-head"><h3 class="gb-ap-section-title">Perfil</h3></div>',
@@ -1197,7 +1228,9 @@
       const actionEl = target.closest('button[data-gb-ap]');
       if (!actionEl) return;
       const action = actionEl.dataset.gbAp;
-      if (action === 'reset') {
+      if (action === 'wallpaper-open') {
+        window.ArchiveWallpaper?.open?.();
+      } else if (action === 'reset') {
         applyTheme('ink', true);
         applyBgFx('matrix', false);
         saveSettings({ liteMode: false, gbMotion: true, gbSounds: true, gbXmas: false, infinityTheme: 'ink', bgFx: 'matrix' }).then(next => {
@@ -1223,10 +1256,26 @@
         exportChatTxt(actionEl);
       }
     });
+    panel.addEventListener('input', event => {
+      const input = event.target instanceof HTMLInputElement ? event.target : null;
+      if (!input || !input.dataset.gbAp) return;
+      const key = input.dataset.gbAp;
+      if (key === 'wallpaper-opacity') {
+        const out = panel.querySelector('[data-gb-ap-out="opacity"]');
+        if (out) out.textContent = Math.round(Number(input.value) * 100) + '%';
+        window.ArchiveWallpaper?.preview?.({ opacity: Number(input.value) });
+      } else if (key === 'wallpaper-blur') {
+        const out = panel.querySelector('[data-gb-ap-out="blur"]');
+        if (out) out.textContent = input.value + ' px';
+        window.ArchiveWallpaper?.preview?.({ blur: Number(input.value) });
+      }
+    });
     panel.addEventListener('change', async event => {
       const input = event.target instanceof HTMLInputElement ? event.target : null;
       if (!input || !input.dataset.gbAp) return;
       const key = input.dataset.gbAp;
+      if (key === 'wallpaper-opacity') { await window.ArchiveWallpaper?.save?.({ opacity: Number(input.value) }); return; }
+      if (key === 'wallpaper-blur') { await window.ArchiveWallpaper?.save?.({ blur: Number(input.value) }); return; }
       if (key === 'profile-name') { saveProfileName(input.value); return; }
       const on = input.checked;
       const patch = key === 'lite' ? { liteMode: on }
@@ -1470,7 +1519,7 @@
       '<p class="gb-welcome-lead">Seu perfil está salvo. Boa sessão.</p>',
       '<div class="gb-welcome-update" data-gb-welcome-update data-state="idle">',
       '<img src="' + LOGO_SRC + '" alt="">',
-      '<span class="gb-welcome-update-copy"><span class="gb-welcome-update-title">Archive Code <span data-gb-welcome-version>v2.18.0</span></span><span class="gb-welcome-update-sub" data-gb-welcome-update-msg>Procurando atualizações…</span></span>',
+      '<span class="gb-welcome-update-copy"><span class="gb-welcome-update-title">Archive Code <span data-gb-welcome-version>v2.18.1</span></span><span class="gb-welcome-update-sub" data-gb-welcome-update-msg>Procurando atualizações…</span></span>',
       '<span class="gb-welcome-update-dot" aria-hidden="true"></span>',
       '</div>',
       '<div class="gb-welcome-summary" data-gb-welcome-summary></div>',

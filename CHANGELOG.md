@@ -2,6 +2,32 @@
 
 Mudanças notáveis do Archive Code. As versões seguem o padrão `2.x.y` do aplicativo; o histórico completo de commits fica em `git log`.
 
+## 2.18.1 — 2026-12-30
+
+### Temas na lateral e nos balões
+
+- A barra lateral deixou as cores fixas (branco/preto) e passa a usar os tokens do tema ativo: fundo, borda, brilho, marca, saudação, grupos, linhas, rodapé, trilho recolhido e avatar acompanham `--kit-*` e `--studio-*` em todos os 8 temas.
+- O balão da mensagem do usuário (`[data-component="user-message"] [data-slot="user-message-text"]`) passa a usar a camada 02 do tema com 14% do acento (`color-mix`) e texto do tema; antes ficava no quase-preto nativo em qualquer tema.
+
+### Fundo animado com papel de parede
+
+- Empilhamento corrigido: papel de parede `z-index: 0`, fundo animado (`.gb-void-ambient` / `.gb-bgfx`) `z-index: 1`, sombra `#archive-shade` `z-index: 2`, app `#root` `z-index: 3`. A animação roda por cima da imagem em vez de ficar atrás dela.
+- Com foto do PC no fundo (`data-archive-wallpaper-image="on"`), o canvas de matriz baixa para opacidade 0,52 para a imagem aparecer junto.
+
+### Papel de parede em Aparência e desempenho
+
+- As linhas **Papel de parede**, **Opacidade do fundo** e **Desfoque do fundo** saíram de Preferências e viraram uma seção nova em **Aparência e desempenho** (`gb-ap-panel`), com botão **Escolher imagem…** (abre o modal existente), sliders de opacidade (0,05–1) e desfoque (0–16 px) com prévia ao vivo e gravação em `api.save`, e rótulo de estado (`Padrão` / `Imagem do PC` / `Sem imagem`).
+- Ponte `window.ArchiveWallpaper` (`open`, `state`, `preview`, `save`) exposta por `archive-custom.js` e consumida por `archive-infinity.js`; `syncPerformanceUI()` sincroniza os controles a cada `archive:settings`.
+- CSS: rotinas `.gb-ap-range` / `.gb-ap-range-out` no painel; regras antigas `.archive-native-range*` removidas.
+
+### Pílula de tokens
+
+- A pílula `Tokens …` saiu da barrinha do compositor e foi para o rodapé da barra lateral (`[data-slot="vertical-tabs-footer"]`) via `dockTokenPill()`, com fallback fixo no canto inferior esquerdo (`data-dock="floating"`); o painel abre à direita da lateral.
+
+### Versão
+
+- `2.18.1` no app, no runtime, no MCP (`archive-skills`) e no instalador (`ArchiveCode-Setup.exe`).
+
 ## 2.18.0 — 2026-12-30
 
 ### Biblioteca de jailbreaks

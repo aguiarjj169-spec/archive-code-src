@@ -18,6 +18,7 @@
 
   function setWallpaperImage(dataUrl) {
     const root = document.documentElement;
+    root.dataset.archiveWallpaperImage = dataUrl ? 'on' : 'off';
     if (dataUrl) root.style.setProperty('--archive-wallpaper-image', 'url("' + String(dataUrl).replace(/["\\]/g, '\\$&') + '")');
     else root.style.removeProperty('--archive-wallpaper-image');
   }
@@ -94,6 +95,23 @@
   window.addEventListener('archive:settings-sync', event => {
     if (event.detail && typeof event.detail === 'object') apply(event.detail);
   });
+
+  // Ponte para o painel "Aparência e desempenho" (archive-infinity.js): o papel de
+  // parede, a opacidade e o desfoque vivem la; os valores e a persistencia ficam aqui.
+  window.ArchiveWallpaper = {
+    open: () => openWallpaperModal(),
+    state: () => ({
+      opacity: Number(settings?.opacity ?? 0.72),
+      blur: Number(settings?.blur ?? 0),
+      wallpaper: settings?.wallpaper !== false,
+      custom: !!(settings && settings.wallpaperImage)
+    }),
+    preview: patch => { if (settings) apply({ ...settings, ...patch }); },
+    save: async patch => {
+      try { apply(await api.save(patch)); return true; }
+      catch (error) { toast(error?.message || String(error)); return false; }
+    }
+  };
 
   async function refreshSettings() {
     try { apply(await api.get()); }
@@ -1675,10 +1693,11 @@
   }
 
   // ---------------------------------------------------------------- Visualizador de tokens
-  // Pílula na barrinha do compositor com o contexto da janela (estimado / limite do modelo,
-  // que continua visível depois da compactação) e o total gasto no histórico do PC (soma de
+  // Pílula no rodapé da lateral (slot vertical-tabs-footer; fora da barra do compositor, que
+  // ficava apertada demais) com o contexto da janela (estimado / limite do modelo, que
+  // continua visível depois da compactação) e o total gasto no histórico do PC (soma de
   // todas as sessões gravadas no opencode.db via IPC archive:usage-history). O painel abre
-  // acima do botão e detalha janela, último passo, sessão atual e o histórico do PC.
+  // ao lado da lateral e detalha janela, último passo, sessão atual e o histórico do PC.
   const TOKEN_POLL_MS = 3500;
   const TOKEN_HISTORY_POLL_MS = 20000;
   const TOKEN_RING_C = 2 * Math.PI * 5.5;
@@ -1765,6 +1784,23 @@
     const margin = 8;
     const gap = 8;
     const width = Math.min(390, Math.max(260, window.innerWidth - margin * 2));
+    // Pílula no rodapé da lateral: o painel abre à direita da lateral, alinhado embaixo
+    // com a pílula, e sobe se não couber acima.
+    if (pill.closest && pill.closest('[data-slot="vertical-tabs-footer"]')) {
+      const rightLimit = window.innerWidth - margin - width;
+      let left = rect.right + gap;
+      if (left > rightLimit) left = Math.max(margin, Math.min(rect.left - gap - width, rightLimit));
+      if (left < margin) left = margin;
+      const bottom = Math.max(margin, window.innerHeight - rect.bottom);
+      panel.style.width = width + 'px';
+      panel.style.left = Math.round(left) + 'px';
+      panel.style.right = 'auto';
+      panel.style.top = 'auto';
+      panel.style.bottom = Math.round(bottom) + 'px';
+      panel.style.maxHeight = Math.max(120, Math.min(window.innerHeight - bottom - margin, 640)) + 'px';
+      panel.style.overflowY = 'auto';
+      return;
+    }
     panel.style.width = width + 'px';
     panel.style.left = Math.max(margin, Math.min(window.innerWidth - width - margin, rect.right - width)) + 'px';
     panel.style.right = 'auto';
@@ -1787,7 +1823,7 @@
   }
 
   function wireTokens(root) {
-    const pill = root.querySelector('.archive-token-pill');
+    const pill = document.querySelector('.archive-token-pill');
     const panel = root.querySelector('.archive-token-panel');
     tokenPill = pill;
     const close = () => {
@@ -1819,14 +1855,32 @@
     window.addEventListener('resize', () => { if (tokenViewer.open && tokenPill) placeTokenPanel(panel, tokenPill); });
   }
 
+  // A pílula vive no rodapé da lateral (slot vertical-tabs-footer), acima de Configurações.
+  // Sem o slot (janela de Configurações, layout sem lateral), cai num chip fixo no canto.
+  function dockTokenPill() {
+    const root = document.querySelector('.archive-tokens');
+    const pill = document.querySelector('.archive-token-pill');
+    if (!root || !pill) return;
+    const footer = document.querySelector('[data-slot="vertical-tabs-footer"]');
+    if (footer) {
+      if (root.dataset.dock !== 'sidebar') root.dataset.dock = 'sidebar';
+      if (footer.firstElementChild !== pill) footer.prepend(pill);
+    } else {
+      if (root.dataset.dock !== 'floating') root.dataset.dock = 'floating';
+      if (pill.parentElement !== root) root.append(pill);
+    }
+  }
+
   function mountTokens() {
     if (document.querySelector('.archive-tokens')) {
       tokenPill = document.querySelector('.archive-token-pill');
+      dockTokenPill();
       return;
     }
     const root = document.createElement('div');
     root.className = 'archive-tokens';
     root.dataset.open = 'false';
+    root.dataset.dock = 'floating';
     const segs = USAGE_PARTS.map(part => '<span class="archive-tv-seg" style="background:' + part.color + '"></span>').join('');
     root.innerHTML = `
       <div class="archive-token-panel" hidden role="dialog" aria-label="Tokens do chat">
@@ -1867,20 +1921,28 @@
           <div class="archive-tv-breaks archive-tv-pc-rows"></div>
           <div class="archive-tv-note archive-tv-pc-foot"></div>
         </section>
-      </div>
-      <button type="button" class="archive-token-pill" aria-expanded="false" aria-haspopup="true" title="Tokens do chat">
+      </div>`;
+    document.body.append(root);
+    const pill = document.createElement('button');
+    pill.type = 'button';
+    pill.className = 'archive-token-pill';
+    pill.setAttribute('aria-expanded', 'false');
+    pill.setAttribute('aria-haspopup', 'true');
+    pill.title = 'Tokens do chat';
+    pill.innerHTML = `
         <span class="archive-tk-ring" aria-hidden="true"><svg viewBox="0 0 14 14" width="14" height="14"><circle class="archive-tk-ring-bg" cx="7" cy="7" r="5.5"></circle><circle class="archive-tk-ring-fg" cx="7" cy="7" r="5.5"></circle></svg></span>
         <span class="archive-token-label">Tokens</span>
         <span class="archive-tk-ctx">—</span>
         <span class="archive-tk-sep" aria-hidden="true">·</span>
-        <span class="archive-tk-pc">PC —</span>
-      </button>`;
-    document.body.append(root);
+        <span class="archive-tk-pc">PC —</span>`;
+    root.append(pill);
     buildTokenBreakdown(root.querySelector('.archive-tv-step-rows'));
     buildTokenBreakdown(root.querySelector('.archive-tv-session-rows'));
     buildTokenBreakdown(root.querySelector('.archive-tv-pc-rows'));
     tokenViewer.renderSig = '';
+    tokenPill = pill;
     wireTokens(root);
+    dockTokenPill();
   }
 
   function syncTokenViewer(force) {
@@ -1980,7 +2042,7 @@
     tokenViewer.renderSig = renderSig;
 
     // ---- pílula
-    const pill = root.querySelector('.archive-token-pill');
+    const pill = document.querySelector('.archive-token-pill');
     if (pill) {
       const ring = pill.querySelector('.archive-tk-ring-fg');
       if (ring) {
@@ -2718,33 +2780,6 @@
       </div>
       <div data-component="settings-row">
         <div data-slot="settings-row-copy">
-          <div data-slot="settings-row-title">Papel de parede</div>
-          <div data-slot="settings-row-description">Imagem de fundo atrás da interface, ou o fundo escuro liso com as estrelas.</div>
-        </div>
-        <div data-slot="settings-row-control">
-          <button type="button" class="archive-wallpaper-open">Escolher imagem…</button>
-        </div>
-      </div>
-      <div data-component="settings-row">
-        <div data-slot="settings-row-copy">
-          <div data-slot="settings-row-title">Opacidade do fundo</div>
-          <div data-slot="settings-row-description">Quanto a imagem de fundo aparece atrás da interface.</div>
-        </div>
-        <div data-slot="settings-row-control">
-          <div class="archive-native-range-wrap"><input type="range" class="archive-native-range archive-opacity" min="0.05" max="1" step="0.01" aria-label="Opacidade do fundo"><output class="archive-native-range-out archive-opacity-out"></output></div>
-        </div>
-      </div>
-      <div data-component="settings-row">
-        <div data-slot="settings-row-copy">
-          <div data-slot="settings-row-title">Desfoque do fundo</div>
-          <div data-slot="settings-row-description">Desfoque somente na imagem de fundo (padrão 0).</div>
-        </div>
-        <div data-slot="settings-row-control">
-          <div class="archive-native-range-wrap"><input type="range" class="archive-native-range archive-blur" min="0" max="16" step="1" aria-label="Desfoque do fundo"><output class="archive-native-range-out archive-blur-out"></output></div>
-        </div>
-      </div>
-      <div data-component="settings-row">
-        <div data-slot="settings-row-copy">
           <div data-slot="settings-row-title">Efeitos e animações</div>
           <div data-slot="settings-row-description">Campo de estrelas, halo de matriz sob o compositor, aura do logo e respiração da borda. Atalho: Ctrl+Alt+X.</div>
         </div>
@@ -2834,14 +2869,6 @@
       if (theme && document.activeElement !== theme) {
         theme.value = ARCHIVE_THEMES.some(([id]) => id === settings?.background) ? settings.background : 'tropa';
       }
-      const opacity = section.querySelector('.archive-opacity');
-      const opacityOut = section.querySelector('.archive-opacity-out');
-      if (opacity && document.activeElement !== opacity) opacity.value = String(settings?.opacity ?? 0.72);
-      if (opacity && opacityOut) opacityOut.textContent = Math.round(Number(opacity.value) * 100) + '%';
-      const blur = section.querySelector('.archive-blur');
-      const blurOut = section.querySelector('.archive-blur-out');
-      if (blur && document.activeElement !== blur) blur.value = String(settings?.blur ?? 0);
-      if (blur && blurOut) blurOut.textContent = blur.value + ' px';
       const auto = section.querySelector('.archive-autoupdate');
       if (auto) { auto.checked = settings?.autoUpdate !== false; syncArchiveSwitch(auto); }
       const fx = section.querySelector('.archive-fx');
@@ -2879,23 +2906,6 @@
         finally { theme.disabled = false; }
       };
     }
-
-    section.querySelector('.archive-wallpaper-open').onclick = () => openWallpaperModal();
-
-    const opacity = section.querySelector('.archive-opacity');
-    const opacityOut = section.querySelector('.archive-opacity-out');
-    const blur = section.querySelector('.archive-blur');
-    const blurOut = section.querySelector('.archive-blur-out');
-    opacity.oninput = () => {
-      opacityOut.textContent = Math.round(Number(opacity.value) * 100) + '%';
-      apply({ ...(settings || {}), opacity: Number(opacity.value) });
-    };
-    blur.oninput = () => {
-      blurOut.textContent = blur.value + ' px';
-      apply({ ...(settings || {}), blur: Number(blur.value) });
-    };
-    opacity.onchange = async () => { try { apply(await api.save({ opacity: Number(opacity.value) })); } catch (error) { toast(error.message || String(error)); } };
-    blur.onchange = async () => { try { apply(await api.save({ blur: Number(blur.value) })); } catch (error) { toast(error.message || String(error)); } };
 
     const fx = section.querySelector('.archive-fx');
     fx.onchange = () => {
@@ -3684,7 +3694,6 @@
         <button type="button" class="archive-jailbreak-lib" data-active="false" title="Biblioteca de jailbreaks do projeto e colar texto">Jailbreak</button>
 `;
       composer.prepend(bar);
-      if (tokenPill) bar.append(tokenPill);
       if (netPill) { netPill.hidden = false; bar.append(netPill); }
       observeToolbar(bar);
       wire(bar);

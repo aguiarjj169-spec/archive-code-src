@@ -1,4 +1,4 @@
-// Teste do runtime Archive Code 2.18.0: resolve caminhos, inicializa em diretorios temporarios,
+// Teste do runtime Archive Code 2.18.1: resolve caminhos, inicializa em diretorios temporarios,
 // confere conteudo semeado, sincronizacao .opencode, MCP unico archive-skills (nativo + SKW por proxy),
 // ditado de modelo unico, preferencias, atualizador GitHub, WARP em modo proxy e recursos do overlay.
 const fs = require('node:fs');
@@ -307,7 +307,7 @@ const checks = {
       e.ARCHIVE_PROFILE_ROOT === paths.profile && e.ARCHIVE_CONFIG_ROOT === paths.config && e.ARCHIVE_INSTALL_ROOT === install && !('OPENCODE_CONFIG' in e);
   })(),
   defaultPort: DEFAULT_PORT === 3088 && state.port === undefined,
-  runtimeVersion: RUNTIME_VERSION === '2.18.0' && MCP_NAME === 'archive-skills' && SKW_MCP_NAME === 'SKW-CRACKER-V3' && LEGACY_MCP_NAMES.includes('SKW-CRACKER-V3') && LEGACY_MCP_NAMES.includes('skw-crack-v3-mcp'),
+  runtimeVersion: RUNTIME_VERSION === '2.18.1' && MCP_NAME === 'archive-skills' && SKW_MCP_NAME === 'SKW-CRACKER-V3' && LEGACY_MCP_NAMES.includes('SKW-CRACKER-V3') && LEGACY_MCP_NAMES.includes('skw-crack-v3-mcp'),
   mcpEmbedded: Array.isArray(mcp?.command) && mcp.command[0] === paths.node && mcp.command[1] === paths.mcpServer && mcp.command.includes('--mcp') && mcp.command.includes('all') && mcp.enabled === true,
   mcpSingle: mcpKeys.length === 1 && mcpKeys[0] === MCP_NAME && projectMcpKeys.length === 1 && projectMcpKeys[0] === MCP_NAME,
   mcpLegacyRemoved: LEGACY_MCP_NAMES.every(n => !config.mcp?.[n]) && !projectConfig.mcp?.['SKW-CRACKER-V2'] && !projectConfig.mcp?.[SKW_MCP_NAME] && !cleanConfig.mcp?.[SKW_MCP_NAME] && !cleanConfig.mcp?.['skw-crack-v3-mcp'],
@@ -336,7 +336,7 @@ const checks = {
   syncMcp: Array.isArray(projectMcp?.command) && projectMcp.command.includes(paths.mcpServer) && projectMcp.enabled === true,
   syncSkwMerged: projectConfig.mcp?.[SKW_MCP_NAME] === undefined && projectMcpKeys.length === 1,
   syncManifestMcp: Array.isArray(sync.mcp) && sync.mcp.length === 1 && sync.mcp[0] === MCP_NAME,
-  mcpServerInit: initResult?.serverInfo?.name === 'archive-skills' && initResult?.serverInfo?.version === '2.18.0',
+  mcpServerInit: initResult?.serverInfo?.name === 'archive-skills' && initResult?.serverInfo?.version === '2.18.1',
   mcpTools: Array.isArray(toolsResult?.tools) && toolsResult.tools.some(t => t.name === 'skill_router_suggest') && toolsResult.tools.length >= 51 && ['screen_info', 'screen_capture', 'screen_ocr', 'screen_stream_start', 'screen_stream_stop', 'screen_stream_status', 'screen_look', 'screen_burst', 'screen_watch', 'window_list', 'window_focus', 'window_action', 'mouse_move', 'mouse_click', 'mouse_drag', 'mouse_scroll', 'keyboard_type', 'keyboard_key', 'keyboard_state', 'clipboard', 'ui_find', 'ui_invoke'].every(n => toolsResult.tools.some(t => t.name === n))
     && skwNames.every(n => toolsResult.tools.some(t => t.name === 'skw_' + n && /^\[SKW CRACKER V3\]/.test(t.description || ''))),
   mcpSkwProxy: skwStatusIsError === false && skwStatusText.includes('SKW CRACK V3') && skwStatusText.includes('status_cracker') && skwAmbienteText.trim().length > 0 && byId(7)?.result?.isError !== true,
@@ -709,7 +709,7 @@ checks.skillsUi = customJs.includes('openSkillsModal') && customJs.includes('arc
   && mainCustom.includes("ipcMain.handle('archive:skills-list'") && mainCustom.includes("ipcMain.handle('archive:skills-open'") && mainCustom.includes("ipcMain.handle('archive:skills-folder'") && mainCustom.includes('skillsLib.loadSkills(true).map(')
   && preloadIndex.includes('skillsList:') && preloadIndex.includes('skillsOpen:') && preloadIndex.includes('skillsFolder:')
   && customCss.includes('.archive-skills-modal') && customCss.includes('.archive-sk-list') && customCss.includes('.archive-sk-item');
-checks.wallpaperUi = customJs.includes('openWallpaperModal') && customJs.includes('archive-wallpaper-modal') && customJs.includes('api.wallpaperChoose()') && customJs.includes('api.wallpaperGet()') && customJs.includes('applyWallpaper') && customJs.includes('--archive-wallpaper-image') && !customJs.includes('class="archive-wallpaper"') && customJs.includes('archive-wallpaper-open') && customJs.includes('mountNativeSettings') && customJs.includes('Papel de parede') && !customJs.includes('archive-preferences-button') && customJs.includes("api.save({ wallpaperImage: '', wallpaper: true })") && customJs.includes('api.save({ wallpaper: false })')
+checks.wallpaperUi = customJs.includes('openWallpaperModal') && customJs.includes('archive-wallpaper-modal') && customJs.includes('api.wallpaperChoose()') && customJs.includes('api.wallpaperGet()') && customJs.includes('applyWallpaper') && customJs.includes('--archive-wallpaper-image') && customJs.includes('archiveWallpaperImage') && !customJs.includes('class="archive-wallpaper"') && !customJs.includes('archive-wallpaper-open') && customJs.includes('mountNativeSettings') && customJs.includes('window.ArchiveWallpaper') && infinityJs.includes('wallpaper-open') && infinityJs.includes('wallpaper-opacity') && infinityJs.includes('wallpaper-blur') && infinityJs.includes('Papel de parede') && !customJs.includes('archive-preferences-button') && customJs.includes("api.save({ wallpaperImage: '', wallpaper: true })") && customJs.includes('api.save({ wallpaper: false })')
   && mainCustom.includes("ipcMain.handle('archive:wallpaper-choose'") && mainCustom.includes("ipcMain.handle('archive:wallpaper-get'") && mainCustom.includes('dialog.showOpenDialog') && mainCustom.includes('WALLPAPER_MIME') && mainCustom.includes('WALLPAPER_MAX_BYTES')
   && preloadIndex.includes('wallpaperChoose:') && preloadIndex.includes('wallpaperGet:')
   && customCss.includes('--archive-wallpaper-image') && customCss.includes('.archive-wallpaper-modal') && !customCss.includes('.archive-tools .archive-wallpaper') && customCss.includes('.archive-wp-preview');
@@ -722,7 +722,7 @@ checks.netWidget = customJs.includes('archive-net-panel') && customJs.includes('
 // tokens nativos de settings-section/settings-row), sem botao nem modal de engrenagem na
 // barra; acoes de rede na barrinha; tema global por
 // paleta remapeando os tokens nativos; roteador de skills no system.
-checks.archiveSettingsSection = customJs.includes('mountNativeSettings') && customJs.includes('archive-settings-section') && customJs.includes('data-archive-settings') && customJs.includes('PREFERENCES_TITLE') && customJs.includes('settings-tab-title') && !customJs.includes('Tema do Archive') && customJs.includes('archive-theme') && customJs.includes('archive-opacity') && customJs.includes('archive-blur') && customJs.includes('archive-wallpaper-open') && customJs.includes('archive-skills-open') && customJs.includes('archive-fx') && customJs.includes('archive-sound') && customJs.includes('ArchiveMotion') && customJs.includes('refreshArchiveSettings') && !customJs.includes('archive-net-proxifier') && !customJs.includes('api.proxifierProfile()')
+checks.archiveSettingsSection = customJs.includes('mountNativeSettings') && customJs.includes('archive-settings-section') && customJs.includes('data-archive-settings') && customJs.includes('PREFERENCES_TITLE') && customJs.includes('settings-tab-title') && !customJs.includes('Tema do Archive') && customJs.includes('archive-theme') && !customJs.includes('archive-opacity') && !customJs.includes('archive-blur') && infinityJs.includes('wallpaper-open') && infinityJs.includes('wallpaper-opacity') && infinityJs.includes('wallpaper-blur') && infinityJs.includes('gb-ap-range') && customJs.includes('archive-skills-open') && customJs.includes('archive-fx') && customJs.includes('archive-sound') && customJs.includes('ArchiveMotion') && customJs.includes('refreshArchiveSettings') && !customJs.includes('archive-net-proxifier') && !customJs.includes('api.proxifierProfile()')
   && !customJs.includes('openGearPanel') && !customJs.includes('archive-gear-modal') && !customJs.includes('class="archive-gear"') && !customJs.includes('bar.querySelectorAll(\'.archive-gear\')')
   && !mainCustom.includes("ipcMain.handle('archive:proxifier-profile'") && !mainCustom.includes('proxifier.generateProfile') && !preloadIndex.includes('proxifierProfile:') && customCss.includes('.archive-settings-section');
 checks.nativeInjectionModern = customJs.includes('mountNativeSettings') && !customJs.includes('archive-native-appearance') && !customJs.includes('archive-native-skills') && customCss.includes('.settings-screen, .settings, .settings-panel') && !customCss.includes('.archive-native-inject') && customCss.includes('.archive-settings-section [data-component="settings-list"]');
@@ -739,6 +739,19 @@ checks.themeEverywhere = ['obsidian-violet', 'cyber-cyan', 'emerald-matrix', 'am
   .every(t => infinityCss.includes('html[data-archive-skin="infinity"][data-gb-theme="' + t + '"]:root')) && infinityCss.includes('--studio-pane') && infinityCss.includes('--studio-surface')
   && /html\[data-archive-skin="infinity"\]\[data-gb-theme="ink"\]:root\s*\{[^}]*--studio-pane:\s*#000000/.test(infinityCss)
   && /html\[data-archive-skin="infinity"\]\[data-gb-theme="ink"\]:root\s*\{[^}]*--v2-background-bg-base:\s*#000000\s*!important/.test(infinityCss);
+// v2.18.1: temas valem para a lateral e para o balão do usuario; fundo animado convive com
+// papel de parede (wallpaper 0 -> animacao 1 -> shade 2 -> app 3); papel de parede mora em
+// Aparencia e desempenho via ponte window.ArchiveWallpaper.
+checks.themeSurfaces = infinityCss.includes('html[data-archive-skin="infinity"] [data-component="user-message"] [data-slot="user-message-text"]')
+  && infinityCss.includes('background: color-mix(in srgb, var(--kit-accent) 14%, var(--kit-bg-layer-02)) !important;')
+  && infinityCss.includes('color-mix(in srgb, var(--kit-bg-layer-01) 82%, transparent) !important')
+  && infinityCss.includes('rgb(var(--studio-tint) / .15) !important');
+checks.layerStack = customCss.includes('#root { position: relative; z-index: 3;')
+  && /#archive-shade \{[^}]*z-index: 2;/.test(customCss)
+  && /html\[data-archive-skin="infinity"\] \.gb-bgfx \{[^}]*z-index: 1;/.test(infinityCss)
+  && /html\[data-archive-skin="infinity"\] \.gb-void-ambient \{[^}]*z-index: 1;/.test(infinityCss)
+  && customJs.includes("root.dataset.archiveWallpaperImage = dataUrl ? 'on' : 'off'")
+  && infinityCss.includes('[data-archive-wallpaper-image="on"] .gb-void-canvas { opacity: .52; }');
 // v2.18.0: Configurações clean — linhas inúteis podadas e abas secundárias escondidas.
 checks.settingsClean = infinityJs.includes('pruneSettingsRows') && infinityJs.includes('PRUNED_ROW_ACTIONS') && infinityJs.includes('gbRowHidden') && !infinityJs.includes('Detalhes de Natal') && !infinityJs.includes('gb-ap-account')
   && infinityCss.includes('[data-gb-row-hidden="1"]') && infinityCss.includes('[data-value="notifications"]') && infinityCss.includes('[data-value="browser"]');
@@ -752,7 +765,8 @@ checks.tokenViewer = customJs.includes('archive-token-pill') && customJs.include
   && mainCustom.includes("ipcMain.handle('archive:usage-history'") && mainCustom.includes('readUsageHistory') && mainCustom.includes('DatabaseSync') && mainCustom.includes("ipcMain.handle('archive:context-usage'")
   && preloadIndex.includes('usageHistory:') && preloadIndex.includes("invoke('archive:usage-history'")
   && customCss.includes('.archive-token-panel') && customCss.includes('.archive-token-pill') && customCss.includes('.archive-tv-break')
-  && infinityCss.includes('.archive-token-panel') && infinityCss.includes('.archive-tools .archive-token-pill');
+  && infinityCss.includes('.archive-token-panel') && infinityCss.includes('.archive-tokens[data-dock="sidebar"] .archive-token-pill')
+  && !customJs.includes('bar.append(tokenPill)') && customJs.includes('vertical-tabs-footer') && customJs.includes('dockTokenPill()') && customCss.includes('.archive-tokens[data-dock="sidebar"] .archive-token-pill') && customCss.includes('.archive-tokens[data-dock="floating"] .archive-token-pill');
 checks.skillRouterPlugin = (() => {
   const { createFilter } = require(path.join(runtime, 'agents-filter.cjs'));
   const profile = path.join(tmp, 'router-profile');

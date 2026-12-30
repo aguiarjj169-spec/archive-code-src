@@ -45,7 +45,7 @@ dialog.archive-modal.archive-preferences { width: min(850px, 94vw); max-height: 
 html { background: #07090d !important; }
 html, body { color: var(--archive-ink); }
 body { background: transparent !important; }
-#root { position: relative; z-index: 1; background: transparent !important; }
+#root { position: relative; z-index: 3; background: transparent !important; }
 
 /* ---------- Fundo: imagem opcional + starfield limpo (padrão) ---------- */
 #archive-wallpaper {
@@ -61,7 +61,7 @@ body { background: transparent !important; }
 }
 html[data-archive-wallpaper="off"] #archive-wallpaper { display: none; }
 #archive-shade {
-  position: fixed; inset: 0; z-index: 0; pointer-events: none;
+  position: fixed; inset: 0; z-index: 2; pointer-events: none;
   background:
     radial-gradient(1200px 600px at 50% 0%, rgba(30, 40, 60, .18), transparent 65%),
     radial-gradient(1000px 700px at 50% 100%, rgba(10, 14, 22, .35), transparent 70%),
@@ -403,6 +403,7 @@ form[data-component="composer"]:focus-within {
 .archive-modal {
   position: fixed;
   inset: 0;
+  z-index: 2147482500;
   margin: auto !important;
   height: fit-content;
   color: var(--archive-ink) !important;
@@ -918,13 +919,6 @@ html[data-archive-palette="mono"] { --archive-glass-solid: rgba(24, 24, 24, .96)
   outline: 2px solid rgba(230, 238, 248, .65); outline-offset: 2px;
 }
 .archive-settings-section .archive-native-select option { background: #101014; color: var(--archive-ink); }
-.archive-settings-section .archive-native-range-wrap { display: flex; align-items: center; gap: 10px; flex: none; }
-.archive-settings-section .archive-native-range { width: 160px; accent-color: #dbe6f2; cursor: pointer; }
-.archive-settings-section .archive-native-range-out {
-  font: 600 11px/1 ui-monospace, Consolas, monospace;
-  color: var(--archive-accent-2); min-width: 38px; text-align: right;
-  font-variant-numeric: tabular-nums;
-}
 .archive-settings-section [data-component="switch"] { cursor: pointer; }
 
 /* Som do clique personalizado */
@@ -1475,12 +1469,33 @@ html[data-archive-bg="tropa"]{
 .archive-usage-session[data-state="loading"] :is(.archive-us-bar, .archive-us-rows, .archive-us-foot),
 .archive-usage-session[data-state="error"] :is(.archive-us-bar, .archive-us-rows, .archive-us-foot) { display: none; }
 
-/* ---------- Visualizador de tokens do chat (pilula na barra + painel) ---------- */
-.archive-tools .archive-token-pill {
+/* ---------- Visualizador de tokens do chat (pilula no rodape da lateral + painel) ---------- */
+.archive-token-pill {
   display: inline-flex; align-items: center; gap: 5px;
   padding: 5px 9px; box-shadow: none; font-size: 11px;
   font-variant-numeric: tabular-nums;
+  color: var(--archive-ink);
+  background: var(--archive-glass-btn);
+  border: 1px solid var(--archive-line);
+  border-radius: 9px;
+  font-family: ui-sans-serif, system-ui, "Segoe UI", sans-serif;
+  font-weight: 550; line-height: 1.3; letter-spacing: .01em;
+  white-space: nowrap; cursor: pointer;
+  transition: background .15s ease, border-color .15s ease;
+  -webkit-app-region: no-drag;
 }
+.archive-token-pill:hover { background: var(--archive-glass-btn-hover); border-color: var(--archive-line-strong); }
+.archive-token-pill:focus-visible { outline: 2px solid rgba(230, 238, 248, .65); outline-offset: 2px; }
+.archive-tokens[data-dock="floating"] .archive-token-pill { position: fixed; left: 14px; bottom: 14px; z-index: 2147481990; }
+.archive-tokens[data-dock="sidebar"] .archive-token-pill {
+  display: flex; width: 100%; gap: 7px; box-sizing: border-box;
+  margin: 0 0 6px; padding: 7px 10px; min-width: 0;
+  background: rgba(255, 255, 255, .035);
+  border-color: rgba(255, 255, 255, .08);
+  border-radius: 10px; text-align: left;
+}
+.archive-tokens[data-dock="sidebar"] .archive-token-pill:hover { background: rgba(255, 255, 255, .08); border-color: rgba(255, 255, 255, .16); }
+.archive-tokens[data-dock="sidebar"] .archive-token-pill .archive-tk-ctx { margin-left: auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .archive-token-pill .archive-tk-ring { display: inline-flex; width: 14px; height: 14px; flex: none; }
 .archive-tk-ring svg { display: block; transform: rotate(-90deg); }
 .archive-tk-ring-bg { fill: none; stroke: rgba(255, 255, 255, .18); stroke-width: 1.6; }

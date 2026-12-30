@@ -12,7 +12,7 @@ body:
     attributes:
       label: "Versão do Archive Code"
       description: "Configurações → Preferências, ou o nome do ArchiveCode-Setup.exe usado."
-      placeholder: "2.18.0"
+      placeholder: "2.18.1"
     validations:
       required: true
   - type: input
