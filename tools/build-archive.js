@@ -438,6 +438,14 @@ for (const obsolete of ['tor.cjs', 'proxifier.cjs', 'warp-proxy-bridge.cjs']) {
 if (removeIfExists(path.join(runtimeDst, 'defaults', 'skills', 'jailbreak-creatorsk-v12'))) log('runtime removido: defaults/skills/jailbreak-creatorsk-v12');
 if (removeIfExists(path.join(runtimeDst, 'defaults', 'skills', 'jailbreak-creator-v12', 'state'))) log('runtime removido: defaults/skills/jailbreak-creator-v12/state');
 if (fs.existsSync(path.join(project, 'README.md'))) copyFile(path.join(project, 'README.md'), path.join(install, 'README.md'));
+// Docs do README (banner, preview e arquivos linkados) tambem vao para a instalacao.
+for (const doc of ['CONTRIBUTING.md', 'CREDITS.md', 'CHANGELOG.md', 'LICENSE']) {
+  if (fs.existsSync(path.join(project, doc))) copyFile(path.join(project, doc), path.join(install, doc));
+}
+for (const asset of ['banner.png', 'preview.png']) {
+  const src = path.join(project, 'docs', 'assets', asset);
+  if (fs.existsSync(src)) copyFile(src, path.join(install, 'docs', 'assets', asset));
+}
 
 // ---------- 9b. CLI: piso da compactacao ----------
 // O CLI 2.5.2 limita o resumo de compactacao a 1024 tokens quando o contexto esta quase

@@ -1,0 +1,100 @@
+# Changelog
+
+Mudanças notáveis do Archive Code. As versões seguem o padrão `2.x.y` do aplicativo; o histórico completo de commits fica em `git log`.
+
+## Não lançado (main)
+
+### Ditado rápido
+
+- Cadeia rápida no ditado por voz: parciais em streaming com `ggml-base-q5_1.bin` (~1 s por passe) e texto final com `ggml-small-q5_1.bin` (~3–4 s), com `ggml-large-v3-turbo-q5_0.bin` como fallback. O large sozinho custava ~12 s por passe neste CPU mesmo para áudio curto, porque o encoder de 32 camadas processa janela fixa de 30 s.
+- Busca gulosa (beam 1, best_of 1) por padrão; `ARCHIVE_WHISPER_MODEL` continua forçando um modelo específico.
+- Parciais em streaming ligados no app: o renderer abre uma sessão no hub do main (`archive:speech-partial-start/push/cancel`), envia blocos de PCM de ~384 ms e mostra o texto num balão acima do compositor; ao parar, cancela a sessão (mata o `whisper-cli` do parcial e libera CPU) e envia o PCM completo para o final.
+- Sessões de parcial expiram sozinhas após 15 s sem novos blocos.
+- `tools/whisper-setup.js` passa a baixar por padrão os modelos base e small; `--all` inclui medium e large.
+- Testes e checagens de build atualizados para a nova cadeia (192 checagens).
+
+## 2.15.6
+
+### Rede
+
+- Tor e Proxifier removidos (runtime, IPCs, seletor, estilos). O método padrão de rede agora é `warp`.
+- `runtime/network.cjs` coloca o WARP em modo proxy HTTP (`Mode: WarpProxy on port N`, `warp-cli mode proxy`, porta 40000) e faz o CLI e a sessão do Electron saírem por `http://127.0.0.1:<porta>`.
+- Rotação WARP com IP novo de verdade: `reconnect` → `rotate-keys` + reconnect → `registration delete` + `registration new` + connect → endpoints MASQUE (`runtime/warp.cjs`, `runtime/autowarp.mjs`).
+
+### Jailbreaks
+
+- Jailbreak ativo persistido em `.archive-jailbreak-active.json` no projeto e reaplicado no boot, no `archive:get` e após cada `archive:save`.
+- Jailbreaks padrão (`CARCARA_JB_DeepSeek-V4.1-Flash-1214.txt` e `spiker.txt`) embutidos em `runtime/defaults/jailbreaks/`.
+
+## 2.15.5
+
+- Faixa de arraste da janela com 24 px: os 8 px de cima continuam sendo a borda de redimensionar do Windows e sobram 16 px úteis de arraste em toda a largura, inclusive em janela restaurada/maximizada.
+
+## 2.15.4
+
+- Painel Rede sempre dentro da janela (abre para cima ou para baixo conforme o espaço, com rolagem interna) e botão Rede sticky com fundo sólido na barra do compositor.
+- Tipografia maior no painel Rede.
+
+## 2.15.3
+
+- Corrigido o loop `Timed out waiting for the background service to start`: o estágio do CLI volta a ser `2.5.2` (igual ao que o binário reporta), mantendo o piso de compactação em 8192 tokens.
+- Conexão WARP no boot com teto de 6 s; o app abre sem proxy se o WARP não responder.
+- Arquivos acusados pelo Defender continuam fora do repositório e do payload; driver ArchiveGuard fora do Setup.
+
+## 2.15.2
+
+- Removidos do repositório e do payload os arquivos acusados pelo Defender (`Trojan:Win32/Kepavll!rfn`): skill `detecting-fileless-malware-techniques`, referências de payloader e playbooks `xss`/`rce` de cópias do `src-hunter`.
+- Piso de compactação do CLI 2.5.2 elevado de 1024 para 8192 tokens (corrige o loop `Compaction summary reached the output token limit`).
+- Linux removido do repositório (`build-linux.js`, `pack-linux.js`, `overlay/assets/linux`, skills de Linux).
+
+## 2.15.1
+
+- Configurações no visual do Infinity ao vivo (rail arredondado, grupos, busca nativa, responsivo) e botão de Configurações sempre abrindo a tela.
+- Gateway de API local OpenAI-compatível em `127.0.0.1:4199` (configurável): `/v1/models`, `/v1/chat/completions` e `/v1/completions`, JSON ou SSE, variantes `:low`/`:high`/`:max`, erros no formato OpenAI. Config em `~/.config/archive/archive-gateway.json`.
+
+## 2.15.0
+
+- Skin Infinity (tema Ink, logo pixelado, wordmark com scramble), abas laterais fixas e rail de 68 px.
+- Atualizador in-app via GitHub com verificação de SHA-256 e instalação silenciosa.
+
+## 2.14.0
+
+- Ações de rede na barrinha do compositor, engrenagem do Archive (atualização, tema global, papel de parede, habilidades).
+
+## 2.13.0
+
+- Telas nativas de tema, foto, skills e atualização; detecção automática de VPN; auto-update pelo GitHub; 191 skills novas; exclusões de antivírus proativas.
+
+## 2.12.0
+
+- Widget flutuante de rede (Tor/WARP), Configurações (Aparência/Extensões), persona e esforço visíveis no compositor.
+
+## 2.11.x
+
+- `2.11.2`: agente oculto no compositor, blur do chat removido, modais de Skills e Fundo (imagem do PC).
+- `2.11.1`: UI de volta ao 2.5.4, Auto WARP mantido, indicador de tokens/custo oculto.
+- `2.11.0`: poda de cópias padrão de skills e Auto WARP cobrindo limite do gateway e da compactação.
+
+## 2.10.0
+
+- 2.406 skills com índice, hub OLED com botões, idioma ao vivo (pt/en/es), abertura de pastas de agentes e suporte à API do OpenCode Zen.
+
+## 2.9.0
+
+- Hub com abas Provedores (personalizados, conectados, APIs grátis) e Skills (busca, abrir `SKILL.md` e pasta).
+
+## 2.8.0
+
+- Foto sem blur, wordmark abre o hub OLED, Preferências nativas neutralizadas, chats paralelos com revisão cruzada.
+
+## 2.7.0
+
+- Hub de Configurações OLED, agentes automáticos com skills e APIs grátis apenas na nuvem.
+
+## 2.6.0
+
+- Painel OLED, 20 agentes por etapa, MCP único, APIs grátis, auto-update pelo GitHub, ditado com modelo único, autocorreção e continuação automática.
+
+## 2.5.4 e anteriores
+
+- Archive Code nasce como fork do OpenCode 2.5.x com marca própria, overlay de UI, launchers e instalador próprio. O histórico detalhado está em `git log`.
