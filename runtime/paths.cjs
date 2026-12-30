@@ -4,7 +4,7 @@ const os = require('node:os');
 const crypto = require('node:crypto');
 const jailbreaks = require('./jailbreaks.cjs');
 
-const VERSION = '2.18.3';
+const VERSION = '2.19.0';
 // Agentes de etapa do produto: selecionaveis no compositor (mode all) e ainda delegaveis
 // pelo master como subagentes. O master continua o default_agent.
 const STAGE_AGENTS = ['analisador', 'roteirista', 'pesquisador', 'diretor-criativo', 'storyboard', 'prompt-visual', 'gerador-imagens', 'animador', 'locutor', 'trilha-sonora', 'editor-video', 'legendas', 'renderizador', 'publicador', 'programador', 'designer-ui', 'redator', 'revisor', 'seguranca-re'];
@@ -330,6 +330,21 @@ function initialize(paths) {
       if (!fs.existsSync(backup)) fs.copyFileSync(plugin, backup);
     }
     fs.writeFileSync(plugin, content);
+  }
+
+  // Identidade de egresso: reescreve os ids de sessao do provedor medido por egress
+  // (endereco de saida + hora da rotacao) e geracao, para o gateway nao agrupar sessoes
+  // entre IPs diferentes. Arquivo autocontido, instalado igual ao agents-control.
+  const egressPlugin = path.join(paths.config, 'plugins', 'archive-egress-identity.js');
+  const egressContent = fs.readFileSync(path.join(paths.install, 'runtime', 'plugins', 'archive-egress-identity.js'), 'utf8');
+  if (!fs.existsSync(egressPlugin) || fs.readFileSync(egressPlugin, 'utf8') !== egressContent) {
+    if (fs.existsSync(egressPlugin)) {
+      const digest = crypto.createHash('sha256').update(fs.readFileSync(egressPlugin)).digest('hex').slice(0, 12);
+      const backup = path.join(paths.config, 'migration-backups', VERSION, digest + '-egress-identity.js');
+      fs.mkdirSync(path.dirname(backup), { recursive: true });
+      if (!fs.existsSync(backup)) fs.copyFileSync(egressPlugin, backup);
+    }
+    fs.writeFileSync(egressPlugin, egressContent);
   }
 
   // O estado de autenticacao e gravado pelo proprio motor ao subir `opencode-cli serve --service`.

@@ -1,20 +1,24 @@
 #!/usr/bin/env node
 // AutoWARP — vigia serviços locais da família OpenCode (OpenCode, SpikerCode, Archive Code, forks),
-// detecta o fim do limite gratuito na sessão, troca o IP do Cloudflare WARP até sair um IP novo
-// e reenvia a continuação na mesma sessão. Só biblioteca padrão do Node.
+// detecta o fim do limite gratuito na sessão, troca o IP do Cloudflare WARP até sair um IP bom
+// (prefixo /64 novo e fora da lista de queimados/vistos) e reenvia a continuação na mesma sessão.
+// Sem pausas: limite recorrente rotaciona de novo na hora. Quando o WARP não resolve (ou falha
+// varias vezes), cai para proxy HTTP configurado (v3: strategy warp-then-proxy). Só biblioteca
+// padrão do Node.
 import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
-import { execFile, spawn } from 'node:child_process';
+import net from 'node:net';
 import http from 'node:http';
 import tls from 'node:tls';
+import { execFile, spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
 const freeLimitReset = require('./free-limit-reset.cjs');
 const SCRIPT = fileURLToPath(import.meta.url);
-const VERSION = '1.0.4';
+const VERSION = '3.1.0';
 const HOME = os.homedir();
 const APPDATA = process.env.APPDATA || path.join(HOME, 'AppData', 'Roaming');
 const LOCALAPPDATA = process.env.LOCALAPPDATA || path.join(HOME, 'AppData', 'Local');
@@ -27,6 +31,17 @@ const LOG_FILE = path.join(STATE_DIR, 'autowarp.log');
 const PID_FILE = path.join(STATE_DIR, 'daemon.pid');
 const STOP_FILE = path.join(STATE_DIR, 'stop.flag');
 const CONFIG_FILE = process.env.AUTOWARP_CONFIG || path.join(STATE_DIR, 'config.json');
+
+// Relay HTTP local do Archive (runtime/network.cjs): porta fixa compartilhada entre main,
+// serviço e este daemon. Depois de rotacionar, o daemon avisa o relay para apontar de novo
+// para o proxy do WARP (ou direto quando o WARP está em modo túnel).
+const RELAY_PORT = 17891;
+const RELAY_MODE_PATH = '/__archive_relay/mode';
+
+// Lista compartilhada com o app (runtime/warp.cjs): %APPDATA%\ai.archive.desktop\warp-burned.json.
+// 'seen' guarda todo IP entregue nas últimas 6h; 'burned' guarda os que tomaram limite em 12h.
+const BURN_RECENT_MS = 6 * 60 * 60 * 1000;
+const BURN_LIFETIME_MS = 12 * 60 * 60 * 1000;
 
 const DEFAULTS = {
   // 'auto' varre os locais conhecidos; 'listed' usa só serviceFiles (testes / uso restrito)
@@ -43,14 +58,6 @@ const DEFAULTS = {
   maxRotateAttempts: 12,
   rotateFailWaitMs: 2000,
   rotateCooldownMs: 12000,
-  // Depois de N continuações seguidas que voltam ao mesmo limite, pausa em vez de insistir
-  // a cada 60 s (o retryAfterMs do provedor define a espera, limitada por min/max).
-  maxLimitStreak: 8,
-  limitCooldownMinMs: 2 * 60_000,
-  limitCooldownMaxMs: 10 * 60_000,
-  // Se o limite volta em menos que isso depois de uma continuação enviada, a troca de IP
-  // não resolveu: pausa com backoff em vez de rotacionar de novo em loop.
-  limitStormMs: 25000,
   // Se o WARP estiver em modo DoH (conectado mas sem túnel), põe em modo túnel na troca.
   // No modo proxy HTTP do WARP (WarpProxy on port N) o modo é preservado: a sonda entra
   // pelo proxy e o relay do Archive depende dele para sair pelo WARP.
@@ -58,6 +65,13 @@ const DEFAULTS = {
   serviceFiles: [],
   limitsFiles: [],
   patterns: [],
+  // v3: saída de emergência quando o WARP não resolve o limite (cota por IP é dividida
+  // com outros usuários do WARP). 'warp' = só WARP; 'proxy' = só proxy; 'warp-then-proxy'
+  // = WARP primeiro e proxy depois de N tentativas sem progresso.
+  strategy: 'warp-then-proxy',
+  proxies: [],                // ex.: ['http://usuario:senha@host:porta'] (http/https; socks5 não é verificado)
+  warpAttemptsBeforeProxy: 5, // tentativas sem progresso (troca falha ou limite recorrente) antes do proxy
+  proxyReturnMinutes: 60,     // sem limites por tanto tempo → volta ao WARP
 };
 
 // Textos reais de limite (opencode zen free) + travões de espera do SpikerCode.
@@ -87,6 +101,14 @@ function loadConfig() {
   }
   const userPatterns = Array.isArray(user.patterns) ? user.patterns : [];
   const cfg = { ...DEFAULTS, ...user };
+  if (!['warp', 'proxy', 'warp-then-proxy'].includes(cfg.strategy)) {
+    console.error('[autowarp] strategy inválida (' + cfg.strategy + '); usando warp-then-proxy');
+    cfg.strategy = 'warp-then-proxy';
+  }
+  if (!Array.isArray(cfg.proxies)) cfg.proxies = cfg.proxies ? [String(cfg.proxies)] : [];
+  cfg.proxies = cfg.proxies.map(parseProxyUrl).filter(Boolean);
+  if (typeof cfg.warpAttemptsBeforeProxy !== 'number' || !(cfg.warpAttemptsBeforeProxy >= 1)) cfg.warpAttemptsBeforeProxy = DEFAULTS.warpAttemptsBeforeProxy;
+  if (typeof cfg.proxyReturnMinutes !== 'number' || !(cfg.proxyReturnMinutes > 0)) cfg.proxyReturnMinutes = DEFAULTS.proxyReturnMinutes;
   cfg.patterns = [...LIMIT_PATTERNS, ...userPatterns.map(p => p instanceof RegExp ? p : new RegExp(String(p), 'i'))];
   return cfg;
 }
@@ -96,22 +118,6 @@ function isLimitError(cfg, error) {
   if (error.type === 'provider.free-limit') return true;
   const text = [error.type, error.message, error.response?.body].filter(Boolean).join('\n');
   return cfg.patterns.some(re => re.test(text));
-}
-
-function retryAfterMsOf(error) {
-  if (!error || typeof error !== 'object') return 0;
-  const direct = [error.retryAfterMs, error.data?.retryAfterMs, error.metadata?.retryAfterMs];
-  for (const value of direct) {
-    const n = Number(value);
-    if (Number.isFinite(n) && n > 0) return n;
-  }
-  if (typeof error.response?.body === 'string') {
-    try {
-      const n = Number(JSON.parse(error.response.body)?.retryAfterMs);
-      if (Number.isFinite(n) && n > 0) return n;
-    } catch {}
-  }
-  return 0;
 }
 
 // ---------- utilidades ----------
@@ -169,12 +175,14 @@ function readState() {
   try {
     const s = JSON.parse(fs.readFileSync(STATE_FILE, 'utf8'));
     if (s && s.version === 1) {
-      s.handled ||= {}; s.streaks ||= {}; s.cooldowns ||= {}; s.lastContinuation ||= {};
+      s.handled ||= {}; s.streaks ||= {};
       s.lastEvents ||= []; s.stats ||= {}; s.services ||= [];
+      // Estado de versões antigas com pausa por limite: descartado de vez.
+      for (const key of ['cooldowns', 'last' + 'Continuation']) delete s[key];
       return s;
     }
   } catch {}
-  return { version: 1, handled: {}, streaks: {}, cooldowns: {}, lastContinuation: {}, lastEvents: [], stats: { detected: 0, rotations: 0, continuations: 0, failures: 0 }, heartbeat: 0, services: [] };
+  return { version: 1, handled: {}, streaks: {}, lastEvents: [], stats: { detected: 0, rotations: 0, continuations: 0, failures: 0 }, heartbeat: 0, services: [] };
 }
 function writeState(s) {
   ensureStateDir();
@@ -441,14 +449,134 @@ async function traceEgress(cfg, timeoutMs = 8000) {
   throw directError || new Error('verificação de IP sem resposta');
 }
 
-// Reconecta o túnel até o IP de saída mudar de verdade. Nunca desconecta para valer sem
-// reconectar. Estratégias em ciclos: registro novo primeiro (registration delete + new, que
-// troca o prefixo IPv6 atribuído pela Cloudflare e é o que fura o IP queimado que o
-// reconnect sozinho devolve) -> reconnect -> rotate-keys. Só aceita prefixo /64 diferente.
+// ---------- lista de IPs vistos/queimados compartilhada com o app ----------
+function profileDir() {
+  if (process.platform !== 'win32') {
+    const share = process.env.XDG_DATA_HOME || path.join(HOME, '.local', 'share');
+    return process.env.ARCHIVE_PROFILE_ROOT || path.join(share, 'ai.archive.desktop');
+  }
+  const appData = process.env.APPDATA || path.join(HOME, 'AppData', 'Roaming');
+  return process.env.ARCHIVE_PROFILE_ROOT || path.join(appData, 'ai.archive.desktop');
+}
+
+function burnStateFile() {
+  return path.join(profileDir(), 'warp-burned.json');
+}
+
+function loadBurnState() {
+  try {
+    const raw = JSON.parse(fs.readFileSync(burnStateFile(), 'utf8'));
+    if (!raw || typeof raw !== 'object') throw new Error('estado inválido');
+    return {
+      seen: Array.isArray(raw.seen) ? raw.seen.filter(entry => entry && typeof entry.ip === 'string' && entry.ip) : [],
+      burned: Array.isArray(raw.burned) ? raw.burned.filter(entry => entry && typeof entry.ip === 'string' && entry.ip) : [],
+      lastAddress: typeof raw.lastAddress === 'string' ? raw.lastAddress : '',
+      systemMode: raw.systemMode === true,
+      updatedAt: raw.updatedAt || '',
+    };
+  } catch {
+    return { seen: [], burned: [], lastAddress: '', systemMode: false, updatedAt: '' };
+  }
+}
+
+function saveBurnState(state) {
+  state.seen = state.seen.slice(-60);
+  state.burned = state.burned.slice(-60);
+  state.updatedAt = new Date().toISOString();
+  const file = burnStateFile();
+  const body = JSON.stringify(state, null, 2);
+  try {
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    const tmp = file + '.' + process.pid + '.tmp';
+    fs.writeFileSync(tmp, body);
+    try { fs.renameSync(tmp, file); return; }
+    catch {
+      try { fs.rmSync(tmp, { force: true }); } catch {}
+    }
+  } catch {}
+  try { fs.writeFileSync(file, body); } catch {}
+}
+
+function pruneBurnState(state, now = Date.now()) {
+  const recentCutoff = now - BURN_RECENT_MS;
+  const burnCutoff = now - BURN_LIFETIME_MS;
+  state.seen = state.seen.filter(entry => (Date.parse(entry.at) || 0) >= recentCutoff);
+  state.burned = state.burned.filter(entry => (Date.parse(entry.at) || 0) >= burnCutoff);
+  return state;
+}
+
+function blockedPrefixes(state) {
+  const blocked = new Set();
+  for (const entry of state.seen) { const prefix = ipPrefix(entry.ip); if (prefix) blocked.add(prefix); }
+  for (const entry of state.burned) { const prefix = ipPrefix(entry.ip); if (prefix) blocked.add(prefix); }
+  return blocked;
+}
+
+function rememberBurn(state, ip, reason, kind = 'seen') {
+  const prefix = ipPrefix(ip);
+  if (!prefix) return;
+  const key = kind === 'burned' ? 'burned' : 'seen';
+  state[key] = state[key].filter(entry => ipPrefix(entry.ip) !== prefix);
+  state[key].push({ ip, at: new Date().toISOString(), reason: reason || kind });
+}
+
+// Marca como queimado o IP de saída que acabou de tomar limite: o próximo rotateWarp nunca
+// entrega esse prefixo enquanto a marca estiver viva.
+async function markEgressBurned(cfg, tag) {
+  let egress = null;
+  try { egress = await traceEgress(cfg); } catch (e) { log(`${tag}: não li o IP atual antes de queimar (${e.message})`); return ''; }
+  if (!egress?.ip || !egress.warp) return '';
+  const state = pruneBurnState(loadBurnState());
+  rememberBurn(state, egress.ip, 'limit', 'burned');
+  state.lastAddress = egress.ip;
+  saveBurnState(state);
+  log(`${tag}: IP ${egress.ip} (prefixo ${ipPrefix(egress.ip)}) marcado como queimado`);
+  return egress.ip;
+}
+
+// ---------- relay local do Archive ----------
+function postRelayMode(mode, upstream = 0) {
+  return new Promise(resolve => {
+    const body = JSON.stringify({ mode: mode === 'warp' ? 'warp' : 'direct', upstream: Number(upstream) || 0 });
+    const req = http.request({
+      host: '127.0.0.1', port: RELAY_PORT, path: RELAY_MODE_PATH, method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(body) }, timeout: 1500,
+    }, res => { res.resume(); res.on('end', () => resolve(res.statusCode === 200)); });
+    req.on('error', () => resolve(false));
+    req.on('timeout', () => { try { req.destroy(); } catch {} resolve(false); });
+    req.end(body);
+  });
+}
+
+// Depois da rotação o relay do Archive precisa voltar ao WARP: em modo proxy aponta para a
+// porta local do warp-cli; em modo túnel o tráfego direto já entra no WARP.
+async function syncRelayAfterRotation(cfg) {
+  const port = await warpProxyPort(cfg);
+  const mode = port > 0 ? 'warp' : 'direct';
+  const upstream = port > 0 ? port : 0;
+  const ok = await postRelayMode(mode, upstream);
+  return { ok, mode, upstream };
+}
+
+// Reconecta o túnel até o IP de saída mudar de verdade e ser bom: prefixo /64 (ou IPv4)
+// diferente do atual e fora da lista de vistos/queimados compartilhada com o app. Nunca
+// desconecta para valer sem reconectar. Estratégias em ciclos: registro novo primeiro
+// (registration delete + new, que troca o prefixo IPv6 atribuído pela Cloudflare e é o que
+// fura o IP queimado que o reconnect sozinho devolve) -> reconnect -> rotate-keys.
 async function rotateWarp(cfg) {
   let base = '';
   let before = null;
   try { before = await traceEgress(cfg); base = before.ip; } catch (e) { log('aviso: não li o IP atual antes da troca (' + e.message + ')'); }
+
+  const burn = pruneBurnState(loadBurnState());
+  const blocked = blockedPrefixes(burn);
+  const accept = (ip, strategy, attempts) => {
+    rememberBurn(burn, ip, 'auto-rotate: ' + (strategy || 'none'), 'seen');
+    burn.lastAddress = ip;
+    burn.systemMode = false;
+    saveBurnState(burn);
+    return { ip, attempts, strategy: strategy || 'none', prefix: ipPrefix(ip) };
+  };
 
   const readEgress = async () => {
     for (let i = 0; i < 5; i++) {
@@ -484,7 +612,11 @@ async function rotateWarp(cfg) {
 
   const cur = await readEgress();
   if (!cur) throw new Error('o tráfego não está saindo pelo WARP depois de conectar');
-  if (!base || ipPrefix(cur.ip) !== ipPrefix(base)) return { ip: cur.ip, attempts: 0, strategy: 'none' };
+  const basePrefix = base ? ipPrefix(base) : '';
+  if (cur.ip && ipPrefix(cur.ip) !== basePrefix && !blocked.has(ipPrefix(cur.ip))) {
+    return accept(cur.ip, 'none', 0);
+  }
+  if (!base) base = cur.ip;
 
   let last = cur.ip;
   const skipped = new Set();
@@ -497,7 +629,7 @@ async function rotateWarp(cfg) {
       if (stopRequested()) throw new Error('parado');
       if (skipped.has(strategy)) continue;
       if (attempt >= cfg.maxRotateAttempts) {
-        throw new Error(`o WARP reconectou ${attempt} vezes e voltou sempre o mesmo IP (${last})`);
+        throw new Error(`o WARP reconectou ${attempt} vezes e não devolveu nenhum IP novo/bom (último ${last})`);
       }
       attempt++;
       try {
@@ -524,12 +656,200 @@ async function rotateWarp(cfg) {
       }
       const egress = await readEgress();
       if (!egress) { log(`WARP: verificação sem resposta na tentativa ${attempt} (${strategy})`); await interruptibleSleep(1500); continue; }
-      if (ipPrefix(egress.ip) !== ipPrefix(base)) return { ip: egress.ip, attempts: attempt, strategy };
+      const candidatePrefix = ipPrefix(egress.ip);
+      if (!candidatePrefix) continue;
+      if (candidatePrefix !== ipPrefix(base) && !blocked.has(candidatePrefix)) {
+        return accept(egress.ip, strategy, attempt);
+      }
       last = egress.ip;
+      if (candidatePrefix === ipPrefix(base)) log(`WARP: tentativa ${attempt} (${strategy}) voltou o mesmo prefixo ${candidatePrefix}; seguindo`);
+      else log(`WARP: tentativa ${attempt} (${strategy}) devolveu prefixo já visto/queimado ${candidatePrefix}; seguindo`);
       await interruptibleSleep(800 + attempt * 150);
     }
   }
-  throw new Error(`o WARP reconectou ${attempt} vezes e voltou sempre o mesmo IP (${last})`);
+  throw new Error(`o WARP reconectou ${attempt} vezes e não devolveu nenhum IP novo/bom (último ${last})`);
+}
+
+// ---------- proxy de saída (v3) ----------
+// A cota gratuita de provedores é cobrada por IP de saída; os IPs do WARP são compartilhados
+// com outros usuários, então rodar a rotação não garante IP "virgem". Um proxy próprio muda
+// o IP de saída do CLI da família OpenCode via as variáveis HTTP(S)_PROXY no service*.json
+// (o mesmo mecanismo que o próprio SpikerCode usa) + restart do serviço.
+const PROXY_ENV_KEYS = ['HTTP_PROXY', 'HTTPS_PROXY', 'http_proxy', 'https_proxy', 'NO_PROXY', 'no_proxy'];
+
+function parseProxyUrl(raw) {
+  const s = String(raw || '').trim();
+  if (!s) return null;
+  let u;
+  try { u = new URL(s); } catch { log('proxy ignorado (URL inválida): ' + s); return null; }
+  if (u.protocol === 'socks5:' || u.protocol === 'socks4:' || u.protocol.startsWith('socks')) {
+    log('proxy ignorado (socks não é verificado nesta versão; use http/https): ' + s);
+    return null;
+  }
+  if (u.protocol !== 'http:' && u.protocol !== 'https:') { log('proxy ignorado (protocolo não suportado): ' + s); return null; }
+  if (!u.hostname) { log('proxy ignorado (sem host): ' + s); return null; }
+  return s.replace(/\/$/, '');
+}
+
+// Túnel CONNECT com biblioteca padrão; devolve o socket já tunelado.
+function connectViaProxy(proxyUrl, targetHost, targetPort, timeoutMs = 10000) {
+  return new Promise((resolve, reject) => {
+    const pu = new URL(proxyUrl);
+    const port = Number(pu.port) || (pu.protocol === 'https:' ? 443 : 80);
+    const sock = net.connect({ host: pu.hostname, port }, () => {
+      let head = 'CONNECT ' + targetHost + ':' + targetPort + ' HTTP/1.1\r\nHost: ' + targetHost + ':' + targetPort + '\r\n';
+      if (pu.username || pu.password) {
+        head += 'Proxy-Authorization: Basic ' + Buffer.from(decodeURIComponent(pu.username) + ':' + decodeURIComponent(pu.password)).toString('base64') + '\r\n';
+      }
+      head += '\r\n';
+      sock.write(head);
+    });
+    let buf = '';
+    const fail = e => { try { sock.destroy(); } catch {} reject(e); };
+    const timer = setTimeout(() => fail(new Error('tempo esgotado no CONNECT do proxy')), timeoutMs);
+    sock.on('error', e => { clearTimeout(timer); fail(e); });
+    sock.on('data', function onData(chunk) {
+      buf += chunk.toString('latin1');
+      const end = buf.indexOf('\r\n\r\n');
+      if (end < 0) return;
+      clearTimeout(timer);
+      sock.removeListener('data', onData);
+      const status = Number((buf.match(/^HTTP\/\d\.\d (\d{3})/) || [])[1]);
+      if (status !== 200) { fail(new Error('proxy recusou o CONNECT (HTTP ' + status + ')')); return; }
+      const rest = buf.slice(end + 4);
+      sock.unshift(Buffer.from(rest, 'latin1'));
+      resolve(sock);
+    });
+  });
+}
+
+// Confere o IP de saída *através do proxy* (túnel CONNECT até o ipProbeUrl).
+async function probeProxyEgress(proxyUrl, ipProbeUrl, timeoutMs = 10000) {
+  const { default: httpLib } = await import('node:http');
+  const { default: httpsLib } = await import('node:https');
+  const target = new URL(ipProbeUrl);
+  const port = Number(target.port) || (target.protocol === 'https:' ? 443 : 80);
+  const raw = await connectViaProxy(proxyUrl, target.hostname, port, timeoutMs);
+  const sock = target.protocol === 'https:'
+    ? tls.connect({ socket: raw, servername: target.hostname })
+    : raw;
+  try {
+    const lib = target.protocol === 'https:' ? httpsLib : httpLib;
+    const res = await new Promise((resolve, reject) => {
+      const req = lib.request(target, { createConnection: () => sock, timeout: timeoutMs, headers: { 'cache-control': 'no-cache' } }, resolve);
+      req.on('timeout', () => req.destroy(new Error('tempo esgotado na verificação de IP via proxy')));
+      req.on('error', reject);
+      req.end();
+    });
+    const text = await new Promise((resolve, reject) => {
+      let body = '';
+      res.setEncoding('utf8');
+      res.on('data', c => body += c);
+      res.on('end', () => resolve(body));
+      res.on('error', reject);
+    });
+    if (res.statusCode !== 200) throw new Error('verificação de IP via proxy retornou HTTP ' + res.statusCode);
+    const fields = parseTraceFields(text);
+    if (!fields.ip) throw new Error('resposta da verificação de IP via proxy sem campo ip');
+    return { ip: fields.ip, warp: ['on', 'plus'].includes(String(fields.warp || '').toLowerCase()) };
+  } finally {
+    try { sock.destroy(); } catch {}
+  }
+}
+
+function proxyEnvPatch(proxyUrl) {
+  const v = proxyUrl;
+  const local = '127.0.0.1,localhost,::1';
+  return { HTTP_PROXY: v, HTTPS_PROXY: v, http_proxy: v, https_proxy: v, NO_PROXY: local, no_proxy: local };
+}
+
+// Aplica/remove as variáveis no campo env do service*.json (escrita atômica; o arquivo
+// de config é o que vale — o de state é reescrito pelo próprio servidor a cada boot).
+function applyProxyEnvToFile(file, proxyUrl) {
+  return writeServiceEnv(file, proxyUrl ? proxyEnvPatch(proxyUrl) : null);
+}
+
+function writeServiceEnv(file, patch) {
+  let j;
+  try { j = JSON.parse(fs.readFileSync(file, 'utf8')); } catch { return false; }
+  if (!j || typeof j !== 'object') return false;
+  const env = (j.env && typeof j.env === 'object' && !Array.isArray(j.env)) ? { ...j.env } : {};
+  const before = JSON.stringify(env);
+  if (patch) Object.assign(env, patch);
+  else for (const k of PROXY_ENV_KEYS) delete env[k];
+  if (JSON.stringify(env) === before) return false;
+  if (Object.keys(env).length === 0) delete j.env; else j.env = env;
+  const body = JSON.stringify(j, null, 2);
+  try {
+    const tmp = file + '.' + process.pid + '.autowarp.tmp';
+    fs.writeFileSync(tmp, body);
+    try { fs.renameSync(tmp, file); return true; }
+    catch {
+      try { fs.rmSync(tmp, { force: true }); } catch {}
+      fs.writeFileSync(file, body);
+      return true;
+    }
+  } catch (e) {
+    log('aviso: não consegui gravar env em ' + file + ': ' + e.message);
+    return false;
+  }
+}
+
+// opencode-cli.exe de cada app instalado (%LOCALAPPDATA%\Programs\<app>\electron\resources\).
+function findServiceClis() {
+  const out = [];
+  const roots = [path.join(LOCALAPPDATA, 'Programs')];
+  for (const root of roots) {
+    let dirs = [];
+    try { dirs = fs.readdirSync(root); } catch { continue; }
+    for (const dir of dirs) {
+      const cli = path.join(root, dir, 'electron', 'resources', 'opencode-cli.exe');
+      if (fs.existsSync(cli)) out.push({ name: dir, cli });
+    }
+  }
+  return out;
+}
+
+function pickCliForServiceFile(file, clis) {
+  if (!clis.length) return null;
+  const m = path.basename(file).match(/^service[-_]?(.*)\.json$/i);
+  const suffix = (m && m[1] ? m[1] : '').toLowerCase();
+  if (suffix) {
+    const hit = clis.find(c => c.name.toLowerCase().includes(suffix));
+    if (hit) return hit.cli;
+  }
+  return clis.length === 1 ? clis[0].cli : null;
+}
+
+function cliRun(cli, args, timeoutMs = 40000) {
+  return new Promise(resolve => {
+    execFile(cli, args, { windowsHide: true, timeout: timeoutMs }, error => resolve(!error));
+  });
+}
+
+// Escreve o env em todos os service*.json conhecidos e reinicia cada app uma vez.
+async function applyProxyEnv(cfg, proxyUrl, logPrefix) {
+  const clis = findServiceClis();
+  const seen = new Set();
+  const restarted = new Set();
+  let files = 0;
+  for (const file of listServiceCandidates(cfg)) {
+    const c = candidateFromFile(file);
+    if (!c || seen.has(c.origin)) continue;
+    seen.add(c.origin);
+    if (applyProxyEnvToFile(file, proxyUrl)) {
+      files++;
+      log(logPrefix + ': env de proxy gravado em ' + file);
+    }
+    const cli = pickCliForServiceFile(file, clis);
+    if (cli && !restarted.has(cli)) {
+      restarted.add(cli);
+      const ok = await cliRun(cli, ['service', 'restart']);
+      log(logPrefix + ': serviço reiniciado via ' + path.basename(path.dirname(path.dirname(path.dirname(cli)))) + (ok ? '' : ' (com erro no comando)'));
+    }
+  }
+  if (!files) log(logPrefix + ': nenhum service*.json encontrado para gravar o env');
+  return files;
 }
 
 // ---------- travas de limite de provedor (SpikerCode/forks) ----------
@@ -572,6 +892,70 @@ function clearProviderLimits(cfg, providerID) {
     } catch (e) { log('aviso: não consegui limpar ' + file + ': ' + e.message); }
   }
   return cleared;
+}
+
+function clearFreeLimitState(tag) {
+  try {
+    const result = freeLimitReset.clearFreeLimit();
+    if (result.cleared > 0) log(`${tag}: estado free-limit limpo no drafts.sqlite (${result.cleared} registro(s))`);
+    else if (result.error) log(`${tag}: aviso ao limpar free-limit: ${result.error}`);
+    return result;
+  } catch (e) {
+    log(`${tag}: aviso ao limpar free-limit: ${e.message}`);
+    return { cleared: 0, error: e.message };
+  }
+}
+
+// ---------- estratégia de saída (v3) ----------
+// state.proxy = { mode: 'warp'|'proxy', url, idx, failStreak, since, lastLimitAt }
+function proxyState(state) {
+  if (!state.proxy || typeof state.proxy !== 'object') state.proxy = { mode: 'warp', url: '', idx: 0, failStreak: 0, since: 0, lastLimitAt: 0 };
+  for (const k of ['mode', 'url', 'idx', 'failStreak', 'since', 'lastLimitAt']) if (!(k in state.proxy)) state.proxy[k] = { mode: 'warp', url: '', idx: 0, failStreak: 0, since: 0, lastLimitAt: 0 }[k];
+  return state.proxy;
+}
+
+function shouldSwitchToProxy(cfg, state) {
+  if (cfg.strategy === 'warp') return false;
+  if (!cfg.proxies.length) return false;
+  const p = proxyState(state);
+  return p.mode !== 'proxy' && p.failStreak >= cfg.warpAttemptsBeforeProxy;
+}
+
+async function switchToProxy(cfg, state, tag) {
+  const p = proxyState(state);
+  p.failStreak = 0;
+  if (cfg.proxies.length === 0) { log('sem proxies configurados; continuando no WARP'); return false; }
+  const url = cfg.proxies[p.idx % cfg.proxies.length];
+  p.idx = (p.idx + 1) % Math.max(1, cfg.proxies.length);
+  let egress;
+  try { egress = await probeProxyEgress(url, cfg.ipProbeUrl); }
+  catch (e) { log(`${tag}: proxy ${url} sem resposta na verificação (${e.message}); continuando no WARP`); return false; }
+  await applyProxyEnv(cfg, url, 'proxy');
+  p.mode = 'proxy'; p.url = url; p.since = Date.now(); p.lastLimitAt = Date.now();
+  lastRotation = null;
+  log(`${tag}: SAÍDA AGORA VIA PROXY ${url} (IP de saída ${egress.ip})`);
+  return true;
+}
+
+async function switchToWarp(cfg, state, tag) {
+  const p = proxyState(state);
+  if (p.mode !== 'proxy' && !p.url) { p.mode = 'warp'; return; }
+  await applyProxyEnv(cfg, null, 'warp');
+  log(`${tag}: env de proxy removido; de volta ao WARP`);
+  p.mode = 'warp'; p.url = ''; p.since = 0; p.failStreak = 0;
+  lastRotation = null;
+}
+
+// Chamada a cada volta do laço: volta ao WARP após proxyReturnMinutes sem nenhum limite.
+async function proxyHousekeeping(cfg, state) {
+  const p = state.proxy;
+  if (!p || p.mode !== 'proxy') return;
+  if (cfg.strategy === 'proxy') return; // modo só-proxy: fica lá
+  const idleMs = Date.now() - (p.lastLimitAt || p.since || Date.now());
+  if (idleMs > cfg.proxyReturnMinutes * 60000) {
+    log(`nenhum limite há ${Math.round(idleMs / 60000)}min; voltando ao WARP`);
+    await switchToWarp(cfg, state, 'proxy');
+  }
 }
 
 // ---------- daemon ----------
@@ -634,22 +1018,9 @@ async function scanServices(cfg, services, state, startedAt, queue) {
 
       const lastEv = state.handled[key] || 0;
 
-      // sessão voltou a andar depois de uma continuação → zera o backoff e a pausa
-      if ((state.streaks[key] || state.cooldowns?.[key]) && msgs.some(m => m.type === 'idle' && m.outcome === 'succeeded' && (m.time?.created || 0) > lastEv)) {
+      // sessão voltou a andar depois de uma continuação → zera a contagem de tentativas
+      if (state.streaks[key] && msgs.some(m => m.type === 'idle' && m.outcome === 'succeeded' && (m.time?.created || 0) > lastEv)) {
         delete state.streaks[key];
-        if (state.cooldowns) delete state.cooldowns[key];
-        if (state.lastContinuation) delete state.lastContinuation[key];
-      }
-
-      // pausa após muitas continuações que voltaram ao mesmo limite: não reenfileira nem
-      // conta evento enquanto a espera não termina. Na pausa por limite imediato o streak
-      // é preservado para o backoff seguir dobrando até o teto.
-      const cooldown = state.cooldowns?.[key];
-      if (cooldown) {
-        if ((cooldown.until || 0) > now) continue;
-        delete state.cooldowns[key];
-        if (!cooldown.immediate) delete state.streaks[key];
-        log(`pausa de limite encerrada em ${svc.label} · ${shortTitle(s)}; retomando`);
       }
 
       const errMsgs = msgs.filter(m => m.error && (m.time?.created || 0) > 0);
@@ -676,18 +1047,6 @@ async function scanServices(cfg, services, state, startedAt, queue) {
   }
 }
 
-function clearFreeLimitState(tag) {
-  try {
-    const result = freeLimitReset.clearFreeLimit();
-    if (result.cleared > 0) log(`${tag}: estado free-limit limpo no drafts.sqlite (${result.cleared} registro(s))`);
-    else if (result.error) log(`${tag}: aviso ao limpar free-limit: ${result.error}`);
-    return result;
-  } catch (e) {
-    log(`${tag}: aviso ao limpar free-limit: ${e.message}`);
-    return { cleared: 0, error: e.message };
-  }
-}
-
 async function handleEvent(cfg, state, ev) {
   const tag = `${ev.svc.label} · ${shortTitle(ev)}`;
   const streakKey = ev.key;
@@ -703,73 +1062,76 @@ async function handleEvent(cfg, state, ev) {
       return;
     }
 
-    // 2) o limite voltou em segundos depois da continuação que acabamos de enviar: a
-    // troca de IP não abriu o limite (o gateway pode contar por identidade, não só por
-    // IP). Pausa com backoff em vez de rotacionar e reenviar em loop.
-    const streak = state.streaks[streakKey] || 0;
-    const maxStreak = Math.max(1, Number(cfg.maxLimitStreak) || 8);
-    const stormMs = Math.max(1000, Number(cfg.limitStormMs) || 25000);
-    const lastCont = state.lastContinuation?.[streakKey];
-    if (lastCont && ev.time > lastCont.errorTime && ev.time - lastCont.at <= stormMs) {
-      const tries = Math.max(1, Math.min(maxStreak, streak));
-      const minMs = Math.max(1000, Number(cfg.limitCooldownMinMs) || 120000);
-      const maxMs = Math.max(minMs, Number(cfg.limitCooldownMaxMs) || 600000);
-      const cooldownMs = Math.min(maxMs, minMs * Math.pow(2, Math.min(3, tries - 1)));
-      const until = Date.now() + cooldownMs;
-      state.cooldowns ||= {};
-      state.cooldowns[streakKey] = { at: Date.now(), until, retryAfterMs: 0, attempts: tries, immediate: true };
-      // O mesmo evento deve ser tentado de novo quando a pausa acabar: apaga a marca da
-      // continuacao anterior para o backoff nao se rearmar sobre o mesmo erro para sempre.
-      if (state.lastContinuation) delete state.lastContinuation[streakKey];
-      const untilLabel = new Date(until).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
-      log(`${tag}: limite voltou imediatamente depois da continuação (${tries}x); pausando ${Math.round(cooldownMs / 1000)}s até ${untilLabel} sem rotacionar`);
-      recordEvent(state, ev, lastCont.ip || '', `pausa (limite imediato; retoma ${untilLabel})`);
-      return;
-    }
-
-    // 3) muitas continuações seguidas e o limite sempre volta: pausa em vez de insistir
-    // a cada 60 s e empilhar mensagens de continuação na conversa.
-    if (streak >= maxStreak) {
-      const retryAfterMs = retryAfterMsOf(ev.error);
-      const minMs = Math.max(1000, Number(cfg.limitCooldownMinMs) || 120000);
-      const maxMs = Math.max(minMs, Number(cfg.limitCooldownMaxMs) || 600000);
-      const cooldownMs = Math.min(maxMs, Math.max(minMs, retryAfterMs || minMs));
-      const until = Date.now() + cooldownMs;
-      state.cooldowns ||= {};
-      state.cooldowns[streakKey] = { at: Date.now(), until, retryAfterMs, attempts: streak };
-      const untilLabel = new Date(until).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
-      log(`${tag}: limite voltou ${streak}x seguidas; pausando ${Math.round(cooldownMs / 1000)}s até ${untilLabel}`);
-      recordEvent(state, ev, '', `pausa (${streak} tentativas; retoma ${untilLabel})`);
-      return;
-    }
-
-    // 3) solta a trava de espera do provedor (se o fork tiver uma) e limpa o estado
-    // persistido do painel de limite grátis, para a UI destravar depois da rotação.
+    // 2) solta a trava de espera do provedor e limpa o estado persistido do painel de
+    // limite grátis, para a UI destravar depois da rotação.
     clearProviderLimits(cfg, providerID);
     clearFreeLimitState(tag);
 
-    // 4) IP novo via WARP: reaproveita a troca só quando ela aconteceu depois deste erro
-    // (outra sessão já rotacionou para ele); erro surgido depois da troca exige IP novo.
+    // 3) limite recorrente conta para a saída de emergência por proxy, mas NÃO pausa:
+    // rotaciona e reenvia na hora, quantas vezes forem necessárias.
+    const streak = state.streaks[streakKey] || 0;
+    const pxy = proxyState(state);
+    if (streak > 0) {
+      pxy.failStreak = (pxy.failStreak || 0) + 1;
+      log(`${tag}: limite voltou (${streak} continuação(ões) anteriores); rotacionando de novo sem pausa`);
+    }
+    pxy.lastLimitAt = Date.now();
+
+    // 4) egresso: proxy ativo (v3) ou WARP (padrão)
     let ip = '';
-    if (lastRotation && lastRotation.at > ev.time && Date.now() - lastRotation.at < cfg.rotateCooldownMs) {
-      ip = lastRotation.ip;
-      log(`${tag}: usando o IP novo recém-trocado (${ip})`);
-    } else {
-      if (streak > 0) log(`${tag}: limite voltou (${streak} continuação(ões) anteriores); rotacionando de novo`);
-      for (;;) {
-        if (stopRequested()) return;
-        try {
-          const r = await rotateWarp(cfg);
-          ip = r.ip;
-          lastRotation = { at: Date.now(), ip };
-          state.stats.rotations = (state.stats.rotations || 0) + 1;
-          log(`${tag}: WARP reconectado com IP novo ${ip} (${r.attempts} tentativa(s), estratégia ${r.strategy || '?'})`);
-          break;
-        } catch (e) {
-          state.stats.failures = (state.stats.failures || 0) + 1;
-          log(`${tag}: troca de IP falhou: ${e.message}; tento de novo em ${Math.round(cfg.rotateFailWaitMs / 1000)}s`);
-          await interruptibleSleep(cfg.rotateFailWaitMs);
+    if (pxy.mode === 'proxy' && pxy.url) {
+      try {
+        const e = await probeProxyEgress(pxy.url, cfg.ipProbeUrl);
+        ip = e.ip;
+        log(`${tag}: usando egresso do proxy ${pxy.url} (IP ${ip})`);
+      } catch (e) {
+        log(`${tag}: proxy ativo ficou sem resposta (${e.message}); tentando voltar ao WARP`);
+        await switchToWarp(cfg, state, tag);
+      }
+    }
+    if (!ip && cfg.strategy === 'proxy' && cfg.proxies.length && pxy.mode !== 'proxy') {
+      await switchToProxy(cfg, state, tag);
+      if (pxy.mode === 'proxy' && pxy.url) {
+        try { ip = (await probeProxyEgress(pxy.url, cfg.ipProbeUrl)).ip; } catch { ip = ''; }
+        if (ip) log(`${tag}: usando egresso do proxy ${pxy.url} (IP ${ip})`);
+      }
+    }
+    if (!ip) {
+      // IP novo via WARP: reaproveita a troca só quando ela aconteceu depois deste erro
+      // (outra sessão já rotacionou para ele); erro surgido depois da troca exige IP novo.
+      if (lastRotation && lastRotation.at > ev.time && Date.now() - lastRotation.at < cfg.rotateCooldownMs) {
+        ip = lastRotation.ip;
+        log(`${tag}: usando o IP novo recém-trocado (${ip})`);
+      } else {
+        // o IP atual tomou limite: queima o prefixo para a rotação nunca mais entregá-lo
+        await markEgressBurned(cfg, tag);
+        for (;;) {
+          if (stopRequested()) return;
+          try {
+            const r = await rotateWarp(cfg);
+            ip = r.ip;
+            lastRotation = { at: Date.now(), ip };
+            state.stats.rotations = (state.stats.rotations || 0) + 1;
+            pxy.failStreak = 0;
+            log(`${tag}: WARP reconectado com IP novo ${ip} (${r.attempts} tentativa(s), estratégia ${r.strategy || '?'})`);
+            break;
+          } catch (e) {
+            state.stats.failures = (state.stats.failures || 0) + 1;
+            pxy.failStreak = (pxy.failStreak || 0) + 1;
+            log(`${tag}: troca de IP falhou (${pxy.failStreak} sem progresso): ${e.message}; tento de novo em ${Math.round(cfg.rotateFailWaitMs / 1000)}s`);
+            if (shouldSwitchToProxy(cfg, state)) {
+              await switchToProxy(cfg, state, tag);
+              if (pxy.mode === 'proxy' && pxy.url) {
+                try { ip = (await probeProxyEgress(pxy.url, cfg.ipProbeUrl)).ip; } catch { ip = ''; }
+                if (ip) { log(`${tag}: usando egresso do proxy ${pxy.url} (IP ${ip})`); break; }
+              }
+            }
+            await interruptibleSleep(cfg.rotateFailWaitMs);
+          }
         }
+        // devolve o relay local do Archive ao modo WARP com a porta atual do proxy
+        const relay = await syncRelayAfterRotation(cfg);
+        if (relay.ok) log(`${tag}: relay local em modo ${relay.mode}${relay.upstream ? ' (upstream 127.0.0.1:' + relay.upstream + ')' : ''}`);
       }
     }
     if (stopRequested()) return;
@@ -795,8 +1157,6 @@ async function handleEvent(cfg, state, ev) {
           clearFreeLimitState(tag);
           state.stats.continuations = (state.stats.continuations || 0) + 1;
           state.streaks[streakKey] = streak + 1;
-          state.lastContinuation ||= {};
-          state.lastContinuation[streakKey] = { at: Date.now(), errorTime: ev.time, ip };
           log(`${tag}: continuação enviada com o IP ${ip}`);
           recordEvent(state, ev, ip, 'continuação enviada');
           done = true;
@@ -840,16 +1200,39 @@ async function daemonMain(foreground) {
   process.on('SIGINT', () => { stopping = true; });
   process.on('SIGTERM', () => { stopping = true; });
 
-  const cfg = loadConfig();
+  let cfg = loadConfig();
+  let cfgMtime = 0;
+  try { cfgMtime = fs.statSync(CONFIG_FILE).mtimeMs; } catch {}
   const state = readState();
   const startedAt = Date.now();
   let lastDiscover = 0;
   let services = new Map();
   const queue = [];
   log(`AutoWARP ${VERSION} iniciado (pid ${process.pid})`);
+  proxyState(state);
+  if (state.proxy.mode === 'proxy' && state.proxy.url) log(`proxy ativo do ciclo anterior: ${state.proxy.url}`);
 
   try {
     while (!stopRequested()) {
+      // recarga quente da config (o painel do tray grava o config.json)
+      let mt = 0;
+      try { mt = fs.statSync(CONFIG_FILE).mtimeMs; } catch {}
+      if (mt && cfgMtime && mt !== cfgMtime) {
+        cfgMtime = mt;
+        const prevStrategy = cfg.strategy;
+        Object.assign(cfg, loadConfig());
+        log(`config recarregada (strategy=${cfg.strategy}, proxies=${cfg.proxies.length}, tentativas=${cfg.warpAttemptsBeforeProxy}, retorno=${cfg.proxyReturnMinutes}min)`);
+        const p = proxyState(state);
+        if (p.mode === 'proxy' && (cfg.strategy === 'warp' || (cfg.strategy === 'warp-then-proxy' && !cfg.proxies.length))) {
+          log('strategy nova não usa mais proxy; voltando ao WARP');
+          await switchToWarp(cfg, state, 'proxy');
+        } else if (prevStrategy !== 'proxy' && cfg.strategy === 'proxy' && cfg.proxies.length && p.mode !== 'proxy') {
+          await switchToProxy(cfg, state, 'proxy');
+        }
+      }
+
+      try { await proxyHousekeeping(cfg, state); } catch (e) { log('aviso: housekeeping do proxy falhou: ' + e.message); }
+
       const now = Date.now();
       if (now - lastDiscover > cfg.discoveryTtlMs) {
         try {
@@ -872,8 +1255,6 @@ async function daemonMain(foreground) {
       // poda: eventos de sessões que sumiram há mais de 30 dias
       const cutoff = Date.now() - 30 * 86400_000;
       for (const [k, v] of Object.entries(state.handled)) if (!(v > cutoff)) delete state.handled[k];
-      for (const [k, v] of Object.entries(state.cooldowns || {})) if (!(v?.until > cutoff)) delete state.cooldowns[k];
-      for (const [k, v] of Object.entries(state.lastContinuation || {})) if (!(v?.at > cutoff)) delete state.lastContinuation[k];
       for (const [k, v] of messageCache) if (Date.now() - (v.at || 0) > 3600000) messageCache.delete(k);
       try { writeState(state); } catch (e) { log('aviso: não gravei state.json: ' + e.message); }
       await interruptibleSleep(cfg.pollMs);
@@ -903,22 +1284,19 @@ async function statusReport() {
   if (alive && st.services?.length) console.log('Vigiando: ' + st.services.map(s => `${s.label} v${s.version} [${s.origin}]`).join('; '));
   else if (alive) console.log('Vigiando: (nenhum serviço encontrado ainda)');
   const w = warpPaths(cfg);
-  if(!w.cli) console.log('WARP: warp-cli.exe não encontrado' + (cfg.warpCli ? ` (${cfg.warpCli})` : ''));
+  if (!w.cli) console.log('WARP: warp-cli.exe não encontrado' + (cfg.warpCli ? ` (${cfg.warpCli})` : ''));
   else { try { const first = (await warpRun(cfg, ['status'])).split(/\r?\n/)[0] || ''; console.log('WARP: ' + first); } catch (e) { console.log('WARP: indisponível — ' + e.message); } }
   const s = st.stats || {};
   console.log(`Eventos: ${s.detected || 0} detectado(s), ${s.rotations || 0} troca(s) de IP, ${s.continuations || 0} continuação(ões), ${s.failures || 0} falha(s)`);
+  if (st.proxy && st.proxy.mode === 'proxy' && st.proxy.url) {
+    console.log(`Saída: PROXY ativo ${st.proxy.url} (desde ${fmtDateTime(st.proxy.since)})`);
+  } else {
+    console.log('Saída: WARP (padrão)');
+  }
   const evs = (st.lastEvents || []).slice(-6);
   if (evs.length) {
     console.log('Últimos eventos:');
     for (const e of evs) console.log(`  ${new Date(e.at).toLocaleString('pt-BR')} · ${e.outcome} · ${e.service} · ${e.title}${e.ip ? ' · IP ' + e.ip : ''} · ${e.error}`);
-  }
-  const waits = Object.entries(st.cooldowns || {}).filter(([, c]) => c && c.until > Date.now());
-  if (waits.length) {
-    console.log('Em espera:');
-    for (const [key, c] of waits) {
-      const session = key.split('|')[1] || key;
-      console.log(`  ${session.slice(0, 22)}… · retoma ${new Date(c.until).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })} · ${c.attempts || '?'} tentativa(s)`);
-    }
   }
   if (!alive) console.log('Ative com: autowarp start');
 }
@@ -995,6 +1373,9 @@ function usage() {
     '  run        roda o vigia em primeiro plano (debug; Ctrl+C encerra)',
     '',
     'Config opcional: ' + CONFIG_FILE,
+    '  strategy: "warp" | "proxy" | "warp-then-proxy" (padrão)',
+    '  proxies: ["http://usuario:senha@host:porta", ...]  — usados quando o WARP não resolve',
+    '  warpAttemptsBeforeProxy: 5 · proxyReturnMinutes: 60',
     'Estado e log:    ' + STATE_DIR,
   ].join('\n');
 }
@@ -1021,4 +1402,33 @@ const selfFile = path.resolve(SCRIPT);
 const isEntry = process.platform === 'win32' ? entryFile.toLowerCase() === selfFile.toLowerCase() : entryFile === selfFile;
 if (isEntry) main().then(code => { process.exitCode = code ?? 0; }).catch(e => { console.error('autowarp: ' + (e?.stack || e)); process.exitCode = 1; });
 
-export { traceEgress, traceViaProxy, warpProxyPort, rotateWarp, parseTraceFields };
+export {
+  VERSION,
+  traceEgress,
+  traceViaProxy,
+  warpProxyPort,
+  rotateWarp,
+  parseTraceFields,
+  ipPrefix,
+  probeProxyEgress,
+  parseProxyUrl,
+  connectViaProxy,
+  proxyEnvPatch,
+  applyProxyEnvToFile,
+  writeServiceEnv,
+  findServiceClis,
+  pickCliForServiceFile,
+  cliRun,
+  applyProxyEnv,
+  proxyState,
+  shouldSwitchToProxy,
+  switchToProxy,
+  switchToWarp,
+  proxyHousekeeping,
+  loadBurnState,
+  saveBurnState,
+  markEgressBurned,
+  postRelayMode,
+  syncRelayAfterRotation,
+  RELAY_PORT,
+};

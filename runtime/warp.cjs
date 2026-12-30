@@ -392,6 +392,16 @@ function createController({
         Address: cached.lastAddress || '', Reason: '', Message: 'Troca de IP por comando próprio.'
       };
     }
+    // Internet normal escolhida: o relay local sai direto e o cliente WARP pode seguir
+    // conectado em modo proxy (sem interceptar o trafego do sistema). O status precisa
+    // refletir a escolha do operador, e nao apenas o estado do warp-cli.
+    if (cached.systemMode) {
+      return {
+        Mode: 'system', Method: 'warp', Connected: false, Busy: !!pending,
+        Address: cached.lastAddress || '', PreviousAddress: cached.lastAddress || '', Changed: false,
+        Reason: '', Message: 'Internet normal ativada. O tráfego sai direto, fora do WARP.'
+      };
+    }
     try {
       const message = await command(['status']);
       const connected = /Status update:\s*Connected\b/i.test(message);
@@ -507,6 +517,10 @@ function createController({
     state.seen = state.seen.filter(entry => (Date.parse(entry.at) || 0) >= recentCutoff);
     state.burned = state.burned.filter(entry => (Date.parse(entry.at) || 0) >= burnCutoff);
     const burnedPrefixes = new Set(state.burned.map(entry => ipPrefix(entry.ip)).filter(Boolean));
+    // Prefixos ja vistos nas ultimas 6h nao contam como IP novo: o pool do WARP e
+    // compartilhado e reconectar pode devolver um /64 que ja gastou a cota. A rotacao
+    // so entrega um prefixo que nunca apareceu na janela (ou que ja expirou).
+    const seenPrefixes = new Set(state.seen.map(entry => ipPrefix(entry.ip)).filter(Boolean));
     let proxyPortBefore = 0;
     try { proxyPortBefore = await warpProxyPort(); } catch {}
 
@@ -608,6 +622,7 @@ function createController({
           // no mesmo IP.
           if (!isFreshIp(probedIp, previous)) continue;
           if (burnedPrefixes.has(ipPrefix(probedIp))) continue;
+          if (seenPrefixes.has(ipPrefix(probedIp))) continue;
           // A sonda roda so como diagnostico e nunca bloqueia a entrega.
           let probeResult = null;
           try {
@@ -617,6 +632,7 @@ function createController({
           }
           lastProbe = probeResult;
           rememberSeen(state, probedIp, probeResult?.reason || 'ok');
+          seenPrefixes.add(ipPrefix(probedIp));
           if (probeResult?.reason === 'rate-limit') {
             state.burned.push({ ip: probedIp, at: new Date(now()).toISOString(), reason: probeResult.type || 'rate-limit' });
             burnedPrefixes.add(ipPrefix(probedIp));
@@ -662,7 +678,7 @@ function createController({
     // daemon AutoWARP) precisa ver 'unchanged' e insistir, em vez de mandar a continuacao
     // pelo mesmo IP queimado.
     const finalIp = (await trace().catch(() => '')) || lastIp || state.lastAddress || '';
-    const fresh = !!finalIp && isFreshIp(finalIp, previous) && !burnedPrefixes.has(ipPrefix(finalIp));
+    const fresh = !!finalIp && isFreshIp(finalIp, previous) && !burnedPrefixes.has(ipPrefix(finalIp)) && !seenPrefixes.has(ipPrefix(finalIp));
     if (finalIp) state.lastAddress = finalIp;
     if (finalIp) state.systemMode = false;
     saveState(state);
@@ -793,21 +809,32 @@ function createController({
     operation = 'system';
     pending = (async () => {
       if (options.ipMethod === 'custom') return useSystemCustom(options);
-      await command(['disconnect']);
-      const deadline = now() + 8000;
-      while (now() < deadline) {
-        const current = await status();
-        if (current.Mode === 'system') {
-          // O relay local do network.cjs ja aponta para a saida direta: o motor continua
-          // funcionando sem reiniciar o Archive Code.
-          const saved = loadState();
-          saved.systemMode = true;
-          saveState(saved);
-          return { ...current, Busy: false, Reason: '', Changed: false, Message: 'Internet normal ativada. WARP desconectado.' };
+      const saved = loadState();
+      // Modo proxy HTTP (WarpProxy on port N): o cliente WARP nao intercepta o trafego
+      // direto do sistema; manter conectado evita reconnect e deixa "Rotacionar IP"
+      // funcionar na hora. So desconecta quando o WARP estiver em modo tunel, que e o
+      // unico caso em que a saida direta depende de derrubar o tunel.
+      const proxyPort = await warpProxyPort();
+      if (!proxyPort) {
+        await command(['disconnect']);
+        const deadline = now() + 8000;
+        let disconnected = false;
+        while (now() < deadline) {
+          if (!(await isConnected())) { disconnected = true; break; }
+          await sleep(400);
         }
-        await sleep(400);
+        if (!disconnected) throw Error('O WARP não confirmou a desconexão.');
       }
-      throw Error('O WARP não confirmou a desconexão.');
+      saved.systemMode = true;
+      let address = saved.lastAddress || '';
+      try { address = (await publicIp()) || address; } catch {}
+      if (address) saved.lastAddress = address;
+      saveState(saved);
+      return {
+        Mode: 'system', Method: 'warp', Connected: false, Busy: false,
+        Address: address, PreviousAddress: address, Changed: false, Reason: '',
+        Message: 'Internet normal ativada. O tráfego sai direto, fora do WARP.'
+      };
     })().finally(() => { pending = undefined; operation = undefined; });
     return pending;
   }

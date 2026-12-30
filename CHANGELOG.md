@@ -2,6 +2,30 @@
 
 Mudanças notáveis do Archive Code. As versões seguem o padrão `2.x.y` do aplicativo; o histórico completo de commits fica em `git log`.
 
+## 2.19.0 — 2026-12-30
+
+### Rede e troca de IP
+
+- **Internet normal deixa de derrubar o WARP**: com o WARP em modo proxy (`Mode: WarpProxy on port N`), o WARP continua conectado e o relay local passa a sair direto; o cliente só desconecta o túnel quando o WARP não está em modo proxy. O status em modo sistema responde com o endereço atual e a mensagem nova (`O tráfego sai direto, fora do WARP.`).
+- **Relay local com porta fixa e troca de modo em quente**: o relay HTTP local sobe em `127.0.0.1:17891` (fallback para porta efêmera se a porta estiver ocupada) e expõe `GET /__archive_relay/status` e `POST /__archive_relay/mode` (`warp`/`direct` + `upstream`). O primeiro processo fixa a porta; o motor e o serviço já em execução são reconfigurados por POST, sem reiniciar o Archive Code.
+- **WARP só entrega IP bom, novo e fora da lista de queimados**: o cliente grava `seen` (6 h) e `burned` (12 h) em `warp-burned.json`; a rotação tenta registro novo primeiro e depois `reconnect`, `rotate-keys` e endpoints MASQUE, pulando prefixos vistos há pouco ou queimados. A sonda do gateway é sempre diagnóstica: um 429 ainda entrega o IP obtido e o marca como queimado. `saveState` cai para gravação direta quando o `rename` falha com `EPERM`.
+- **Sonda pelo proxy HTTP do WARP**: `traceViaProxy` faz `CONNECT` no proxy local do WARP (`WarpProxy on port N`) e lê o trace do Cloudflare; o parser de campos (`parseTraceFields`) e a detecção de porta ficam exportados no controller.
+
+### Auto-rotação
+
+- **AutoWARP 3.1.0 (merge 1.0.4 + 3.0.0)**: a cada limite grátis o daemon insiste até o IP mudar (sem pausa/backoff de limite imediato) e reenvia a continuação pelo compositor; quando o WARP não entrega IP novo em 5 tentativas, cai para o proxy HTTP configurado (`warp-then-proxy`), avisando o relay local por `/__archive_relay/mode`. Prefixos bloqueados (`blockedPrefixes`) e o `warp-burned.json` compartilhado com o cliente evitam repetir IP queimado.
+- **Detector rápido**: polling de 500 ms com cache de mensagens de 4 s; o renderer reenvia com atraso de 120 ms e espera 700 ms entre tentativas.
+
+### Gateway e identidade de egresso
+
+- **Gateway local com Bearer e allowlist de Host**: o gateway OpenAI-compatível agora exige `Authorization: Bearer archive-local` (`crypto.timingSafeEqual`) nas rotas `/v1/*`; sem token ou com token errado devolve 401 `invalid_api_key`. O header `Host` precisa ser `127.0.0.1` ou `localhost` na porta configurada; fora disso, 403 `forbidden_host`. `GET /health`, `GET /` e `OPTIONS` seguem liberados.
+- **Identidade de egresso por sessão**: novo plugin `runtime/plugins/archive-egress-identity.js` reescreve `prompt_cache_key`, headers de sessão (`x-opencode-session-id`, `x-opencode-session`, `x-session-affinity`, `X-Session-Id`) e o handshake WS para ids `ses_` válidos derivados de nonce local, egresso atual (IP + horário do `warp-burned.json`) e geração. Resposta 429 incrementa a geração; `paths.cjs` instala o plugin em `config/plugins` com backup em `migration-backups`. Desliga com `ARCHIVE_EGRESS_IDENTITY=0`.
+
+### Interface
+
+- **Modal "Analisar arquivo" de volta na barra**: análise estática e somente leitura de um arquivo escolhido ou arrastado — hashes SHA-256/SHA-1/MD5 do arquivo inteiro, estrutura PE, indicadores, APIs importadas e strings; relatório copiável ou enviável ao compositor. O botão "Desfazer" continua fora.
+- **Versão 2.19.0** no app, runtime, MCP (`archive-skills`) e instalador.
+
 ## 2.18.3 — 2026-12-30
 
 ### Rede e troca de IP

@@ -1,4 +1,4 @@
-// Teste do runtime Archive Code 2.18.3: resolve caminhos, inicializa em diretorios temporarios,
+// Teste do runtime Archive Code 2.19.0: resolve caminhos, inicializa em diretorios temporarios,
 // confere conteudo semeado, sincronizacao .opencode, MCP unico archive-skills (nativo + SKW por proxy),
 // ditado de modelo unico, preferencias, atualizador GitHub, WARP em modo proxy e recursos do overlay.
 const fs = require('node:fs');
@@ -241,6 +241,9 @@ const checks = {
   noLegacyConfigService: !('configService' in paths),
   plugin: fs.existsSync(path.join(configDir, 'plugins', 'archive-agents-control.js')),
   pluginId: fs.readFileSync(path.join(configDir, 'plugins', 'archive-agents-control.js'), 'utf8').includes("id: 'archive.agents-control'"),
+  // v2.19.0: plugin de identidade de egresso (ids de sessao do provedor reescritos por egresso).
+  egressPlugin: fs.existsSync(path.join(configDir, 'plugins', 'archive-egress-identity.js')) && fs.readFileSync(path.join(configDir, 'plugins', 'archive-egress-identity.js'), 'utf8') === fs.readFileSync(path.join(runtime, 'plugins', 'archive-egress-identity.js'), 'utf8'),
+  egressPluginId: fs.readFileSync(path.join(configDir, 'plugins', 'archive-egress-identity.js'), 'utf8').includes("id: 'archive.egress.identity'"),
   legacyPluginAbsent: LEGACY_PLUGIN_FILES.every(n => !fs.existsSync(path.join(configDir, 'plugins', n))),
   legacyConfigServiceRemoved,
   agents: agents.includes('ARCHIVE \u2014 BOOT NATIVO') && agents.includes('ARCHIVE-BOOT:9') && agents.includes('archive-skills') && agents.includes('skw_crackear') && agents.includes('skill_list') && agents.includes('skill_get') && agents.includes('Agentes por etapa') && agents.includes('Skills automáticas') && agents.includes('Orquestração em chats paralelos') && agents.includes('Revisão cruzada obrigatória') && agents.includes('POST /api/session') && agents.includes('POST /api/session/{id}/prompt') && agents.includes('POST /api/experimental/session/{id}/wait') && agents.includes('Configurações do Archive Code') && !agents.includes('Proxy local') && agents.includes('mode: subagent') && agents.includes('seletor de persona do compositor lista apenas') && !agents.includes('engrenagem ⚙') && !agents.includes('Painel = Configurações') && !agents.includes('tarefa não trivial') && !agents.includes('Carcará') && !OLD_BRAND_RE.test(agents.split(SERVICE_FILE).join('')) && !agents.includes('SKW-CRACKER-V2') && !agents.includes(SKW_MCP_NAME),
@@ -307,7 +310,7 @@ const checks = {
       e.ARCHIVE_PROFILE_ROOT === paths.profile && e.ARCHIVE_CONFIG_ROOT === paths.config && e.ARCHIVE_INSTALL_ROOT === install && !('OPENCODE_CONFIG' in e);
   })(),
   defaultPort: DEFAULT_PORT === 3088 && state.port === undefined,
-  runtimeVersion: RUNTIME_VERSION === '2.18.3' && MCP_NAME === 'archive-skills' && SKW_MCP_NAME === 'SKW-CRACKER-V3' && LEGACY_MCP_NAMES.includes('SKW-CRACKER-V3') && LEGACY_MCP_NAMES.includes('skw-crack-v3-mcp'),
+  runtimeVersion: RUNTIME_VERSION === '2.19.0' && MCP_NAME === 'archive-skills' && SKW_MCP_NAME === 'SKW-CRACKER-V3' && LEGACY_MCP_NAMES.includes('SKW-CRACKER-V3') && LEGACY_MCP_NAMES.includes('skw-crack-v3-mcp'),
   mcpEmbedded: Array.isArray(mcp?.command) && mcp.command[0] === paths.node && mcp.command[1] === paths.mcpServer && mcp.command.includes('--mcp') && mcp.command.includes('all') && mcp.enabled === true,
   mcpSingle: mcpKeys.length === 1 && mcpKeys[0] === MCP_NAME && projectMcpKeys.length === 1 && projectMcpKeys[0] === MCP_NAME,
   mcpLegacyRemoved: LEGACY_MCP_NAMES.every(n => !config.mcp?.[n]) && !projectConfig.mcp?.['SKW-CRACKER-V2'] && !projectConfig.mcp?.[SKW_MCP_NAME] && !cleanConfig.mcp?.[SKW_MCP_NAME] && !cleanConfig.mcp?.['skw-crack-v3-mcp'],
@@ -336,7 +339,7 @@ const checks = {
   syncMcp: Array.isArray(projectMcp?.command) && projectMcp.command.includes(paths.mcpServer) && projectMcp.enabled === true,
   syncSkwMerged: projectConfig.mcp?.[SKW_MCP_NAME] === undefined && projectMcpKeys.length === 1,
   syncManifestMcp: Array.isArray(sync.mcp) && sync.mcp.length === 1 && sync.mcp[0] === MCP_NAME,
-  mcpServerInit: initResult?.serverInfo?.name === 'archive-skills' && initResult?.serverInfo?.version === '2.18.3',
+  mcpServerInit: initResult?.serverInfo?.name === 'archive-skills' && initResult?.serverInfo?.version === '2.19.0',
   mcpTools: Array.isArray(toolsResult?.tools) && toolsResult.tools.some(t => t.name === 'skill_router_suggest') && toolsResult.tools.length >= 51 && ['screen_info', 'screen_capture', 'screen_ocr', 'screen_stream_start', 'screen_stream_stop', 'screen_stream_status', 'screen_look', 'screen_burst', 'screen_watch', 'window_list', 'window_focus', 'window_action', 'mouse_move', 'mouse_click', 'mouse_drag', 'mouse_scroll', 'keyboard_type', 'keyboard_key', 'keyboard_state', 'clipboard', 'ui_find', 'ui_invoke'].every(n => toolsResult.tools.some(t => t.name === n))
     && skwNames.every(n => toolsResult.tools.some(t => t.name === 'skw_' + n && /^\[SKW CRACKER V3\]/.test(t.description || ''))),
   mcpSkwProxy: skwStatusIsError === false && skwStatusText.includes('SKW CRACK V3') && skwStatusText.includes('status_cracker') && skwAmbienteText.trim().length > 0 && byId(7)?.result?.isError !== true,
@@ -488,6 +491,15 @@ checks.networkLocal = (() => {
     && source.includes('ensureWarpProxyMode') && source.includes('WarpProxy on port') && source.includes('warpProxy: { ...warpProxyState }') && typeof net.parseWarpProxyPort === 'function'
     && net.parseWarpProxyPort('(consumer overrides) Mode: WarpProxy on port 40000') === 40000 && net.parseWarpProxyPort('Mode: Warp') === 0
     && !source.includes('localController') && !source.includes('localProxyConfig') && !source.includes('proxyFromRegistry') && !source.includes('normalizeHttpProxy') && !source.includes('execFileSync') && !source.includes('ipProxy') && !source.includes("=== 'local'");
+})();
+
+// v2.19.0: relay HTTP local em porta fixa (17891) com troca de modo em quente
+// (POST /__archive_relay/mode) para o motor existente seguir o WARP sem reiniciar.
+checks.networkRelay = (() => {
+  const net = require(path.join(runtime, 'network.cjs'));
+  const source = fs.readFileSync(path.join(runtime, 'network.cjs'), 'utf8');
+  return typeof net.isSystemMode === 'function' && typeof net.setRelayMode === 'function' && typeof net.relayInfo === 'function'
+    && source.includes('RELAY_PORT = 17891') && source.includes('/__archive_relay/status') && source.includes('/__archive_relay/mode') && source.includes('postRelayMode') && source.includes('isSystemMode');
 })();
 
 // Updater: comparador de versao do archive-updates (semver estrito).
@@ -649,21 +661,26 @@ checks.providersLegacy = providersJs.includes('Adicionar provedor customizado') 
 checks.autoUpdateDisabled = updatesMain.includes('registerArchiveUpdates') && updatesMain.includes('archive:app-version') && updatesMain.includes('archive:update-check') && updatesMain.includes('archive:update-download') && updatesMain.includes('archive:update-install') && updatesMain.includes('newerVersion') && updatesMain.includes('api.github.com') && updatesMain.includes('ArchiveCode-Setup.exe') && updatesMain.includes('sha256') && !updatesMain.includes('pickRelease') && !updatesMain.includes('disabled: true') && customJs.includes('api.updateCheck()') && customJs.includes('api.updateDownload()') && customJs.includes('api.updateInstall()') && customJs.includes('archive-update-check') && preloadIndex.includes('updateCheck:') && preloadIndex.includes('onUpdateProgress:');
 // v2.17.0: recursos do resenha-code 1.0.3 portados para o Archive (so o que faz sentido):
 // missoes da sessao, consumo total, limpar limite gratis, skills inteligente, importar
-// jailbreak de Downloads e atualizador ocioso. v2.17.1 tirou da barra os botoes
-// "Analisar arquivo" e "Desfazer"; o motor do analisador segue so no MCP (file_analyze).
-checks.analyzerRemoved = !customJs.includes('archive-analyze') && !customJs.includes('openAnalyzerModal') && !customJs.includes('archive-an-') && !customJs.includes('archive-undo')
-  && !customCss.includes('.archive-analyze') && !customCss.includes('.archive-an-') && !customCss.includes('.archive-undo')
-  && !mainCustom.includes('archive:analyze-file') && !mainCustom.includes('file-analyzer')
-  && !preloadIndex.includes('archive:analyze-file')
+// jailbreak de Downloads e atualizador ocioso.
+// v2.19.0: modal "Analisar arquivo" de volta na barra (analise estatica e somente leitura
+// de um arquivo escolhido ou arrastado: hashes, estrutura PE, indicadores, APIs e strings).
+checks.analyzerModal = customJs.includes('archive-analyze') && customJs.includes('openAnalyzerModal') && customJs.includes('archive-an-') && customJs.includes('api.analyzeFile')
+  && customCss.includes('.archive-analyze') && customCss.includes('.archive-an-') && customCss.includes('.archive-analyzer-modal')
+  && mainCustom.includes('archive:analyze-file') && mainCustom.includes('file-analyzer')
+  && preloadIndex.includes('archive:analyze-file')
   && customJs.includes('class="archive-improve"') && customJs.includes('class="archive-jailbreak-lib"');
 checks.analyzerMcp = fs.existsSync(path.join(runtime, 'file-analyzer.cjs')) && fs.existsSync(path.join(runtime, 'analyzer-pe.cjs')) && fs.existsSync(path.join(runtime, 'analyzer-rules.cjs'))
   && Array.isArray(toolsResult?.tools) && toolsResult.tools.some(t => t.name === 'file_analyze');
+// v2.19.0: AutoWARP v3.1.0 (merge 1.0.4 + 3.0.0) — sem pausa/backoff de limite imediato
+// (insiste ate trocar o IP e reenviar a continuacao), fallback warp-then-proxy e lista de
+// queimados compartilhada com o warp.cjs (warp-burned.json).
 checks.autoWarpFast = (() => {
   const src = fs.readFileSync(path.join(runtime, 'autowarp.mjs'), 'utf8');
-  return src.includes('pollMs: 500') && src.includes('messageCacheTtlMs: 4000') && src.includes('lastRotation.at > ev.time')
-    && src.includes('limitStormMs') && src.includes('lastContinuation') && src.includes('immediate: true') && src.includes('delete state.lastContinuation[streakKey]')
-    && src.includes('function ipPrefix') && src.includes("strategies = ['registration-new', 'reconnect', 'rotate-keys']")
-    && !src.includes('Math.min(90000') && src.includes('interruptibleSleep(750)')
+  return src.includes('pollMs: 500') && src.includes('messageCacheTtlMs: 4000') && src.includes('lastRotation && lastRotation.at > ev.time')
+    && src.includes('warp-then-proxy') && src.includes('warpAttemptsBeforeProxy') && src.includes('/__archive_relay/mode')
+    && src.includes('warp-burned.json') && src.includes('blockedPrefixes') && src.includes('clearFreeLimitState') && src.includes('function ipPrefix')
+    && src.includes("strategies = ['registration-new', 'reconnect', 'rotate-keys']") && src.includes('interruptibleSleep(750)')
+    && !src.includes('limitStormMs') && !src.includes('maxLimitStreak') && !src.includes('lastContinuation') && !src.includes('immediate: true') && !src.includes('Math.min(90000')
     && mainCustom.includes('stop.flag') && mainCustom.includes('}, 400).unref') && !mainCustom.includes('runAutoWarpCli')
     && customJs.includes('AUTO_WARP_RETRY_MS = 700') && customJs.includes('delay = 120');
 })();
@@ -823,8 +840,12 @@ checks.brandI18n = rendererMain.includes('Archive') && rendererBr.includes('Arch
 // WARP v2: rotacao real por IP com estrategias, blacklist de IP queimado e sonda diagnostica (nunca bloqueia).
 const warpSource = fs.readFileSync(path.join(runtime, 'warp.cjs'), 'utf8');
 checks.warpIpOnly = !/account-limit|ResetAt|formatDuration|Cota gratis da conta/.test(warpSource) && warpSource.includes('rotate-keys') && warpSource.includes('warp-burned.json') && warpSource.includes("reason: 'rate-limit'") && warpSource.includes("Message: 'IP novo verificado'") && warpSource.includes('async function status') && warpSource.includes('function useSystem') && warpSource.includes('Internet normal ativada') && warpSource.includes("{ name: 'registration' }") && warpSource.includes("['registration', 'delete']") && warpSource.includes("['registration', 'new']") && warpSource.includes('registrationError');
+// v2.19.0: Internet normal em modo proxy mantem o WARP conectado (o relay local sai direto),
+// registro de IPs bons (seen 6h, burned 12h) e sonda sempre diagnostica.
+checks.warpGoodIps = warpSource.includes('fora do WARP.') && warpSource.includes('warpProxyPort') && warpSource.includes('traceViaProxy') && warpSource.includes('parseTraceFields')
+  && warpSource.includes('RECENT_MS') && warpSource.includes('BURN_MS') && warpSource.includes('state.burned.push') && warpSource.includes('rememberSeen(state, probedIp');
 const warpLib = require(path.join(runtime, 'warp.cjs'));
-function makeWarpEnv({ initialIp = '104.28.197.1', pool = ['104.28.197.2', '104.28.197.3', '104.28.197.4'], endpointIp = '104.28.197.99', probe = null } = {}) {
+function makeWarpEnv({ initialIp = '104.28.197.1', pool = ['104.28.197.2', '104.28.197.3', '104.28.197.4'], endpointIp = '104.28.197.99', probe = null, proxyPort = 0 } = {}) {
   let connected = true;
   let ip = initialIp;
   let mode = 'none';
@@ -849,6 +870,7 @@ function makeWarpEnv({ initialIp = '104.28.197.1', pool = ['104.28.197.2', '104.
     if (key === 'tunnel rotate-keys') { mode = 'none'; return 'Success'; }
     if (key.startsWith('tunnel endpoint set ')) { mode = 'endpoint'; return 'Success'; }
     if (key === 'tunnel endpoint reset') { mode = 'none'; return 'Success'; }
+    if (key === 'settings') return proxyPort ? 'Mode: WarpProxy on port ' + proxyPort : 'Mode: Warp';
     return '';
   };
   const request = async (url) => {
@@ -1001,13 +1023,22 @@ async function warpTests() {
     } catch (error) { credOk = false; }
     warpChecks.readCredential = credOk;
   }
-  // 9) Internet normal: desconecta o WARP e confirma o modo sistema.
+  // 9) Internet normal: em modo tunel desconecta o WARP; em modo proxy (WarpProxy on port N)
+  //    mantem o WARP conectado (o relay local sai direto) e so marca systemMode.
   {
     const env = makeWarpEnv({ initialIp: '104.28.197.1' });
     const profile = mk('system');
     const ctrl = warpLib.createController({ command: env.command, sleep, request: env.request, now: env.now, profile, probe: env.probeFn });
     const r = await ctrl.useSystem();
-    warpChecks.useSystem = r.Mode === 'system' && r.Connected === false && r.Busy === false && r.Message === 'Internet normal ativada. WARP desconectado.' && env.connected === false && env.calls.includes('disconnect') && ctrl.systemMode() === true;
+    warpChecks.useSystem = r.Mode === 'system' && r.Connected === false && r.Busy === false && r.Message === 'Internet normal ativada. O tráfego sai direto, fora do WARP.' && env.connected === false && env.calls.includes('disconnect') && ctrl.systemMode() === true;
+    const proxyEnv = makeWarpEnv({ initialIp: '104.28.197.2', proxyPort: 40000 });
+    const proxyProfile = mk('system-proxy');
+    const proxyCtrl = warpLib.createController({ command: proxyEnv.command, sleep, request: proxyEnv.request, now: proxyEnv.now, profile: proxyProfile, probe: proxyEnv.probeFn });
+    const rp = await proxyCtrl.useSystem();
+    const stp = await proxyCtrl.status();
+    warpChecks.useSystemProxy = rp.Mode === 'system' && rp.Method === 'warp' && rp.Connected === false && rp.Busy === false && rp.Address === '104.28.197.2'
+      && /fora do WARP\.$/.test(rp.Message) && proxyEnv.connected === true && !proxyEnv.calls.includes('disconnect') && proxyCtrl.systemMode() === true
+      && stp.Mode === 'system' && stp.Connected === false && stp.Address === '104.28.197.2' && /fora do WARP\.$/.test(stp.Message);
   }
   // 10) Metodo por comando proprio: roda ipCommand, confirma o IP novo pela sonda, roda
   //     ipRestore e registra o IP no estado.
@@ -1065,6 +1096,7 @@ async function warpTests() {
   }
   const networkLib = require(path.join(runtime, 'network.cjs'));
   warpChecks.exports = !('formatDuration' in warpLib) && typeof warpLib.createController === 'function' && typeof warpLib.defaultProbe === 'function' && typeof warpLib.readCredential === 'function' && typeof warpLib.rotate === 'function' && typeof warpLib.status === 'function' && typeof warpLib.useSystem === 'function' && typeof warpLib.trace === 'function'
+    && typeof warpLib.traceViaProxy === 'function' && typeof warpLib.parseTraceFields === 'function' && typeof warpLib.systemMode === 'function' && typeof networkLib.isSystemMode === 'function'
     && typeof warpLib.ipPrefix === 'function' && typeof warpLib.isFreshIp === 'function'
     && warpLib.ipPrefix('2a09:bac5:f88:3cd::61:28b') === '2a09:bac5:f88:3cd'
     && warpLib.isFreshIp('2a09:bac5:f8b:274b::3ea:20', '2a09:bac5:f88:3cd::61:28b') === true
@@ -1135,8 +1167,20 @@ async function gatewayTests() {
   let stored = null;
   const gw = gateway.createGateway({ request: fakeRequest, loadConfig: () => ({ enabled: false, port }), storeConfig: value => { stored = value; } });
   const base = 'http://127.0.0.1:' + port;
+  const API = 'Bearer archive-local';
+  // v2.19.0: gateway local exige Authorization: Bearer archive-local e Host loopback.
+  out.authDirect = gateway.authorized({ headers: { authorization: 'Bearer archive-local' } }) === true
+    && gateway.authorized({ headers: { authorization: 'Bearer outro' } }) === false
+    && gateway.authorized({ headers: { authorization: 'Bearer archive-loca' } }) === false
+    && gateway.authorized({ headers: { authorization: 'Basic archive-local' } }) === false
+    && gateway.authorized({ headers: {} }) === false;
+  out.hostDirect = gateway.hostAllowed({ headers: { host: '127.0.0.1:' + port } }, port) === true
+    && gateway.hostAllowed({ headers: { host: 'localhost:' + port } }, port) === true
+    && gateway.hostAllowed({ headers: { host: '127.0.0.1:1' } }, port) === false
+    && gateway.hostAllowed({ headers: { host: 'evil.example' } }, port) === false
+    && gateway.hostAllowed({ headers: {} }, port) === false;
   const call = async (method, route, body, headers) => {
-    const response = await fetch(base + route, { method, headers: { 'Content-Type': 'application/json', ...(headers || {}) }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
+    const response = await fetch(base + route, { method, headers: { 'Content-Type': 'application/json', Authorization: API, ...(headers || {}) }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
     const text = await response.text();
     let json = null;
     try { json = JSON.parse(text); } catch {}
@@ -1149,6 +1193,27 @@ async function gatewayTests() {
     out.health = health.status === 200 && health.json && health.json.ok === true;
     const options = await fetch(base + '/v1/models', { method: 'OPTIONS' });
     out.cors = options.status === 204 && options.headers.get('access-control-allow-origin') === '*';
+    const noAuth = await fetch(base + '/v1/models');
+    const noAuthJson = await noAuth.json();
+    out.authRequired = noAuth.status === 401 && noAuthJson.error && noAuthJson.error.code === 'invalid_api_key';
+    const wrongAuth = await fetch(base + '/v1/models', { headers: { Authorization: 'Bearer errado' } });
+    const wrongAuthJson = await wrongAuth.json();
+    out.authWrong = wrongAuth.status === 401 && wrongAuthJson.error && wrongAuthJson.error.code === 'invalid_api_key';
+    const badHost = await new Promise(resolve => {
+      const req = http.request({ host: '127.0.0.1', port, path: '/health', method: 'GET', headers: { Host: 'evil.example' } }, res => {
+        let text = '';
+        res.setEncoding('utf8');
+        res.on('data', chunk => { text += chunk; });
+        res.on('end', () => {
+          let json = null;
+          try { json = JSON.parse(text); } catch {}
+          resolve({ status: res.statusCode, json });
+        });
+      });
+      req.on('error', () => resolve({ status: 0, json: null }));
+      req.end();
+    });
+    out.hostRejected = badHost.status === 403 && badHost.json && badHost.json.error && badHost.json.error.code === 'forbidden_host';
     const models = await call('GET', '/v1/models');
     out.models = models.status === 200 && models.json && models.json.object === 'list' && models.json.data.length === 2
       && models.json.data[0].id === 'opencode/deepseek-x' && models.json.data[0].owned_by === 'opencode' && models.json.data[0].object === 'model'
@@ -1173,7 +1238,7 @@ async function gatewayTests() {
     out.unknownModel = missing.status === 404 && missing.json && missing.json.error.code === 'model_not_found' && missing.json.error.type === 'invalid_request_error';
     const noMessages = await call('POST', '/v1/chat/completions', { model: 'opencode/deepseek-x', messages: [] });
     out.invalidMessages = noMessages.status === 400 && noMessages.json.error.code === 'invalid_messages';
-    const rawBad = await fetch(base + '/v1/chat/completions', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{' });
+    const rawBad = await fetch(base + '/v1/chat/completions', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: API }, body: '{' });
     const rawBadJson = await rawBad.json();
     out.invalidJson = rawBad.status === 400 && rawBadJson.error.code === 'invalid_json';
     const wrongMethod = await call('GET', '/v1/chat/completions');

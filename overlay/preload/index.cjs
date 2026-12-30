@@ -41,6 +41,7 @@ const archiveApi={
   openExternal:value=>e.ipcRenderer.invoke('archive:open-external',value),
   autoWarpGet:()=>e.ipcRenderer.invoke('archive:auto-warp-get'),
   autoWarpSet:value=>e.ipcRenderer.invoke('archive:auto-warp-set',value),
+  analyzeFile:request=>e.ipcRenderer.invoke('archive:analyze-file',request||{}),
   speechStatus:()=>e.ipcRenderer.invoke('archive:speech-status'),
   speechTranscribe:request=>e.ipcRenderer.invoke('archive:speech-transcribe',request||{}),
   speechPartialStart:request=>e.ipcRenderer.invoke('archive:speech-partial-start',request||{}),

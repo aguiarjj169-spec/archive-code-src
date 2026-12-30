@@ -19,6 +19,7 @@ const projectLib=require(path.join(root,'runtime','project.cjs'));
 const skillsLib=require(path.join(root,'runtime','archive-skills.cjs'));
 const freeLimitReset=require(path.join(root,'runtime','free-limit-reset.cjs'));
 const speech=require(path.join(root,'runtime','speech.cjs'));
+const fileAnalyzer=require(path.join(root,'runtime','file-analyzer.cjs'));
 const paths=globalThis.archivePaths;
 // Sessoes de parciais do ditado (base-q5_1 em streaming); o final continua em transcribePcm.
 const dictationHub = speech.createDictationHub({ paths });
@@ -172,9 +173,18 @@ function readAutoWarp() {
 
 function writeAutoWarp(value) {
   const next = { enabled: value?.enabled !== false };
+  const body = JSON.stringify(next, null, 2);
   fs.mkdirSync(profile, { recursive: true });
-  fs.writeFileSync(autoWarpFile + '.tmp', JSON.stringify(next, null, 2));
-  fs.renameSync(autoWarpFile + '.tmp', autoWarpFile);
+  const tmp = autoWarpFile + '.tmp';
+  try {
+    fs.writeFileSync(tmp, body);
+    fs.renameSync(tmp, autoWarpFile);
+  } catch (error) {
+    // No Windows o rename falha com EPERM/EBUSY quando antivírus ou indexador
+    // segura o destino; descarta o tmp e grava direto no perfil.
+    try { fs.rmSync(tmp, { force: true }); } catch {}
+    fs.writeFileSync(autoWarpFile, body);
+  }
   return next;
 }
 
@@ -536,6 +546,35 @@ ipcMain.handle('archive:clear-free-limit', async (event, options) => {
     }
   }
   return { ...result, reload };
+});
+
+// Analisador de arquivos (somente leitura, nada é executado): sem caminho abre o seletor
+// nativo; devolve o relatório estruturado + texto Markdown pronto para copiar/colar no chat.
+ipcMain.handle('archive:analyze-file', async (event, request) => {
+  check(event);
+  try {
+    let target = typeof request?.path === 'string' ? request.path.trim() : '';
+    if (!target) {
+      const win = BrowserWindow.fromWebContents(event.sender);
+      const options = {
+        title: 'Escolher arquivo para analisar',
+        buttonLabel: 'Analisar',
+        properties: ['openFile'],
+        filters: [
+          { name: 'Executáveis, scripts e documentos', extensions: ['exe', 'dll', 'sys', 'scr', 'cpl', 'ocx', 'msi', 'com', 'ps1', 'bat', 'cmd', 'vbs', 'vbe', 'js', 'jse', 'wsf', 'hta', 'py', 'sh', 'reg', 'lnk', 'pdf', 'doc', 'docm', 'docx', 'xls', 'xlsm', 'xlsx', 'zip', 'jar', 'apk'] },
+          { name: 'Todos os arquivos', extensions: ['*'] }
+        ]
+      };
+      const selected = win && !win.isDestroyed() ? await dialog.showOpenDialog(win, options) : await dialog.showOpenDialog(options);
+      if (selected.canceled || !selected.filePaths?.length) return { ok: false, canceled: true };
+      target = selected.filePaths[0];
+    }
+    const report = await fileAnalyzer.analyzeFile(target);
+    const text = fileAnalyzer.formatReportText(report);
+    return { ok: true, report, text };
+  } catch (error) {
+    return { ok: false, error: error?.message || String(error) };
+  }
 });
 
 // O daemon AutoWARP limpa o free-limit no SQLite ao enviar a continuação; o renderer vivo
@@ -1635,7 +1674,7 @@ if (readAutoWarp().enabled) ensureAutoWarpDaemon().catch(() => {});
 // Auto-conectar WARP (proxy local) em background ao abrir o app, sem travar o boot.
 try {
   const _ip = (network.readIpOptions ? network.readIpOptions() : {}) || {};
-  if (_ip.ipMethod === 'warp' && typeof network.ensureWarpProxyMode === 'function') {
+  if (_ip.ipMethod === 'warp' && !(typeof network.isSystemMode === 'function' && network.isSystemMode()) && typeof network.ensureWarpProxyMode === 'function') {
     const _p = network.ensureWarpProxyMode();
     _p.catch(() => {}); // evita unhandled rejection
     Promise.race([
