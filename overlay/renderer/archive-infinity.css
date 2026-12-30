@@ -4152,6 +4152,10 @@ html[data-archive-skin="infinity"][data-archive-wallpaper="on"][data-archive-wal
 html[data-archive-skin="infinity"]:is([data-gb-bgfx="aurora"], [data-gb-bgfx="stars"], [data-gb-bgfx="grid"], [data-gb-bgfx="waves"], [data-gb-bgfx="none"]) .gb-void-canvas {
   display: none !important;
 }
+/* "Liso": sem fundo animado nenhum — some tambem o halo de matriz e o brilho sob o composer. */
+html[data-archive-skin="infinity"][data-gb-bgfx="none"] :is(.gb-composer-halo-canvas, [data-slot="new-session-composer"]::after) {
+  display: none !important;
+}
 html[data-archive-skin="infinity"]:is([data-motion="reduce"], [data-gb-lite="on"]) .gb-bgfx,
 html[data-archive-skin="infinity"][data-am="off"] .gb-bgfx {
   display: none !important;

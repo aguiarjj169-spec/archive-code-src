@@ -2,6 +2,19 @@
 
 Mudanças notáveis do Archive Code. As versões seguem o padrão `2.x.y` do aplicativo; o histórico completo de commits fica em `git log`.
 
+## 2.19.2 — 2026-12-30
+
+### Interface
+
+- **Botão "Analisar arquivo" removido do compositor**: a feature não solicitada saiu inteira — botão da barra, modal, estilos (`.archive-analyzer-modal`, `.archive-an-*`), handler no renderer e IPC `archive:analyze-file` no main e no preload. A ferramenta MCP `file_analyze` (`runtime/file-analyzer.cjs`, `analyzer-pe.cjs`, `analyzer-rules.cjs`) continua disponível para os agentes.
+- **Fundo animado "Liso" sem halo de matriz**: com `bgFx: "none"` o canvas do halo do compositor (`.gb-composer-halo-canvas`) e o brilho `::after` sob o composer somem de vez, e os canvases de fundo (ambiente e halo) param o `requestAnimationFrame` — o observador de atributos agora escuta `data-gb-bgfx` e só religa o ciclo quando o fundo volta para Matrix.
+- **Tema e papel de parede não revertem mais**: o `archive:save` do main dispara `/api/location/reload` antes de responder ao renderer; o remount da SPA reaplicava o snapshot antigo de `archive-custom.js` por cima do tema/fundo recém-escolhido. O `archive-infinity.js` agora guarda um overlay de chaves pendentes (`pendingPatch`), grava o tema na hora (sem debounce de 300 ms que morria no reload), devolve o snapshot novo por `archive:settings-sync` e o `archive-custom.js` aplica `result.settings` no `archive:wallpaper-choose` (o `data-archive-wallpaper` sai de `"off"` e a imagem aparece).
+- **Versão 2.19.2** no app, runtime, MCP (`archive-skills`) e instalador.
+
+### Rede e troca de IP
+
+- **Internet normal restaura a conexão direta de verdade**: o relay local ficava em `mode: "warp"` apontando para a porta do WARP já desconectado (`ERR_PROXY_TUNNEL: ... 502 Bad Gateway`) enquanto a barra mostrava Internet normal. Agora com `systemMode` ativo (ou troca em curso) o relay recusa qualquer ordem `warp`; o `ensureWarpProxyMode` aborta se Internet normal for escolhida no meio da subida do proxy (não reconecta o WARP nem toca no relay); o `useSystem` reforça `direct` depois da desconexão; e o daemon AutoWARP não devolve o relay ao WARP depois de uma rotação quando `systemMode` está ligado.
+
 ## 2.19.1 — 2026-12-30
 
 ### Rede e troca de IP

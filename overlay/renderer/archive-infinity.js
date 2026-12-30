@@ -43,6 +43,7 @@
   ];
   const BG_FX_IDS = new Set(BG_FX.map(([id]) => id));
   const BG_FX_LABEL = new Map(BG_FX.map(([id, name]) => [id, name]));
+  const bgFxCurrent = () => (BG_FX_IDS.has(root.dataset.gbBgfx) ? root.dataset.gbBgfx : 'matrix');
 
   // Aplica o tema salvo antes do primeiro paint para o app nao nascer no tema padrao.
   try {
@@ -73,14 +74,16 @@
   const prefersReduce = () =>
     matchMedia('(prefers-reduced-motion: reduce)').matches && root.dataset.am !== 'force';
 
-  // Equivalente ao D()/I() do Infinity, somando data-am="off" do Archive.
+  // Equivalente ao D()/I() do Infinity, somando data-am="off" do Archive. "Liso"
+  // (data-gb-bgfx="none") desliga tambem os canvases do fundo e o halo do composer.
   function effectsOff() {
     return (
       root.dataset.am === 'off' ||
       root.dataset.motion === 'reduce' ||
       prefersReduce() ||
       root.dataset.gbLite === 'on' ||
-      root.dataset.gbMatrix === 'off'
+      root.dataset.gbMatrix === 'off' ||
+      bgFxCurrent() === 'none'
     );
   }
 
@@ -102,7 +105,7 @@
   }
 
   const ATTRS = [
-    'data-am', 'data-motion', 'data-gb-lite', 'data-gb-matrix',
+    'data-am', 'data-motion', 'data-gb-lite', 'data-gb-matrix', 'data-gb-bgfx',
     'data-gb-jb', 'data-gb-jb-accent',
   ];
   const observeAttrs = (fn) => {
@@ -146,7 +149,8 @@
     };
 
     const stop = () => { if (raf) { cancelAnimationFrame(raf); raf = 0; } };
-    const disabled = () => document.hidden || inactive || effectsOff();
+    // O canvas ambiente e a chuva de matriz: os outros fundos (CSS) e o "Liso" nao o usam.
+    const disabled = () => document.hidden || inactive || effectsOff() || bgFxCurrent() !== 'matrix';
     const start = () => { if (!raf && !disabled()) { lastFrame = 0; raf = requestAnimationFrame(frame); } };
     const boost = () => { impulse = Math.min(1, impulse + 0.32); };
     const jbBoost = () => { impulse = 1; };
@@ -246,7 +250,7 @@
     ambient.addEventListener('focusout', () => { focused = false; }, { passive: true });
 
     const attrObserver = observeAttrs(() => {
-      if (effectsOff()) stop();
+      if (disabled()) stop();
       else { if (canvas.width <= 1 || canvas.height <= 1) measure(); start(); }
     });
 
@@ -339,6 +343,7 @@
         root.dataset.motion === 'reduce' ||
         root.dataset.gbLite === 'on' ||
         root.dataset.am === 'off' ||
+        bgFxCurrent() === 'none' ||
         prefersReduce()
       ) return;
       const nearClick = clickPoint && performance.now() - clickPoint.time < 1500 ? clickPoint : undefined;
@@ -612,7 +617,7 @@
     document.addEventListener('visibilitychange', onVisibility, { passive: true });
 
     const attrObserver = observeAttrs(() => {
-      if (effectsOff()) stop();
+      if (disabled()) stop();
       else { if (canvas && (canvas.width <= 1 || canvas.height <= 1)) resize(); resume(); }
     });
 
@@ -943,15 +948,48 @@
     setTimeout(() => el.remove(), 2600);
   }
 
+  // Chaves salvas e ainda nao confirmadas pelo servidor. O /api/location/reload do main
+  // remonta a pagina no meio do save; um broadcast archive:settings com o snapshot antigo
+  // nao pode desfazer o tema/fundo que o operador acabou de escolher.
+  let pendingPatch = {};
+
+  function withPending(value) {
+    const keys = Object.keys(pendingPatch);
+    if (!keys.length) return value;
+    const merged = Object.assign({}, value);
+    for (const key of keys) merged[key] = pendingPatch[key];
+    return merged;
+  }
+
+  function clearPending(patch) {
+    for (const key of Object.keys(patch || {})) {
+      if (key in pendingPatch && pendingPatch[key] === patch[key]) delete pendingPatch[key];
+    }
+  }
+
   async function saveSettings(patch) {
-    if (appSettings) Object.assign(appSettings, patch);
+    if (!patch || typeof patch !== 'object') return appSettings;
+    pendingPatch = Object.assign({}, pendingPatch, patch);
+    appSettings = Object.assign({}, appSettings, patch);
     const api = bridge();
-    if (!api || typeof api.save !== 'function') return appSettings;
+    if (!api || typeof api.save !== 'function') { clearPending(patch); return appSettings; }
     try {
       const next = await api.save(patch);
-      if (next && typeof next === 'object') appSettings = Object.assign({}, appSettings, next);
+      if (next && typeof next === 'object') {
+        clearPending(patch);
+        const merged = withPending(next);
+        appSettings = Object.assign({}, appSettings, merged);
+        // Devolve o snapshot novo ao archive-custom.js para o cache dele parar de ficar
+        // atras do servidor (sem isso o proximo mount reaplicava valores velhos).
+        try { window.dispatchEvent(new CustomEvent('archive:settings-sync', { detail: merged })); } catch {}
+      }
     } catch (error) {
+      clearPending(patch);
       toast('Não foi possível salvar: ' + (error?.message || String(error)));
+      try {
+        const value = await api.get();
+        if (value && typeof value === 'object') onSettings(value, false);
+      } catch {}
     }
     return appSettings;
   }
@@ -967,12 +1005,12 @@
 
   function onSettings(value, boot) {
     if (!value || typeof value !== 'object') return;
-    appSettings = value;
-    if (typeof value.userName === 'string' && value.userName.trim()) {
-      try { localStorage.setItem(LS_NAME, value.userName.trim().slice(0, 28)); } catch {}
+    appSettings = withPending(value);
+    if (typeof appSettings.userName === 'string' && appSettings.userName.trim()) {
+      try { localStorage.setItem(LS_NAME, appSettings.userName.trim().slice(0, 28)); } catch {}
     }
-    if (value.infinityTheme) applyTheme(value.infinityTheme, false);
-    applyPerformance(value);
+    if (appSettings.infinityTheme) applyTheme(appSettings.infinityTheme, false);
+    applyPerformance(appSettings);
     refreshGreeting();
     syncPerformanceUI();
     if (boot) maybeWelcome();
@@ -993,8 +1031,13 @@
     syncThemeCards();
     syncSettingsFooter();
     if (persist) {
+      // Marca pendente na hora (o reload do save pode remontar a pagina antes do timer) e
+      // grava sem debounce: o timer de 300 ms morria junto com a pagina quando outro save
+      // disparava o reload, e o tema voltava ao anterior no boot seguinte.
+      pendingPatch.infinityTheme = theme.id;
       clearTimeout(themeSaveTimer);
-      themeSaveTimer = setTimeout(() => { saveSettings({ infinityTheme: theme.id }); }, 300);
+      themeSaveTimer = 0;
+      saveSettings({ infinityTheme: theme.id });
     }
   }
 
@@ -1620,7 +1663,7 @@
       '<p class="gb-welcome-lead">Seu perfil está salvo. Boa sessão.</p>',
       '<div class="gb-welcome-update" data-gb-welcome-update data-state="idle">',
       '<img src="' + LOGO_SRC + '" alt="">',
-      '<span class="gb-welcome-update-copy"><span class="gb-welcome-update-title">Archive Code <span data-gb-welcome-version>v2.19.1</span></span><span class="gb-welcome-update-sub" data-gb-welcome-update-msg>Procurando atualizações…</span></span>',
+      '<span class="gb-welcome-update-copy"><span class="gb-welcome-update-title">Archive Code <span data-gb-welcome-version>v2.19.2</span></span><span class="gb-welcome-update-sub" data-gb-welcome-update-msg>Procurando atualizações…</span></span>',
       '<span class="gb-welcome-update-dot" aria-hidden="true"></span>',
       '</div>',
       '<div class="gb-welcome-summary" data-gb-welcome-summary></div>',

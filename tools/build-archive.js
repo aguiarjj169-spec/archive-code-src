@@ -343,7 +343,7 @@ const appPkg = JSON.parse(fs.readFileSync(appPkgPath, 'utf8'));
 // `name` e identidade interna (userData/atalhos do Electron); o nome visivel e productName.
 appPkg.name = 'archive-desktop';
 appPkg.productName = 'Archive Code';
-appPkg.version = '2.19.1';
+appPkg.version = '2.19.2';
 appPkg.desktopName = 'ai.archive.desktop.desktop';
 appPkg.author = { name: 'Archive' };
 delete appPkg.homepage;
@@ -413,7 +413,7 @@ pruneAvDir(path.join(runtimeDst, 'defaults', 'skills'));
 if (avResidue) log('residuos de skills bloqueadas removidos da instalacao:', avResidue, 'entrada(s)');
 fs.writeFileSync(path.join(runtimeDst, 'package.json'), JSON.stringify({
   name: 'archive-runtime',
-  version: '2.19.1',
+  version: '2.19.2',
   private: true,
   type: 'commonjs',
   dependencies: { 'jsonc-parser': '3.3.1' }
@@ -537,8 +537,8 @@ for (const skillName of ['skw-master-orchestrator', 'anti-tamper-patcher', 'auto
 }
 if (!fs.readFileSync(path.join(runtimeDst, 'archive-skills.cjs'), 'utf8').includes('archive-skills')) fail('archive-skills.cjs sem MCP archive-skills');
 const pathsFinal = fs.readFileSync(path.join(runtimeDst, 'paths.cjs'), 'utf8');
-if (!pathsFinal.includes("const VERSION = '2.19.1'") || !pathsFinal.includes("ARCHIVE-BOOT:9") || !pathsFinal.includes('normalizeAgentModes') || !pathsFinal.includes("normalizeAgentModes(paths)") || !pathsFinal.includes('STAGE_AGENTS') || !pathsFinal.includes("entry.mode = 'subagent'") || !pathsFinal.includes("'mode: subagent'") || !pathsFinal.includes('applyEffort') || !pathsFinal.includes("'SKW-CRACKER-V3'") || !pathsFinal.includes("'SKW-CRACKER-V2'") || !pathsFinal.includes("'skw-crack-v3-mcp'") || !pathsFinal.includes('skw-cracker') || !pathsFinal.includes('archive-egress-identity.js')) {
-  fail('paths.cjs sem VERSION 2.19.1, boot v9, agentes de etapa como subagent (seletor so com master), applyEffort, plugin de egresso ou limpeza dos MCPs SKW legados');
+if (!pathsFinal.includes("const VERSION = '2.19.2'") || !pathsFinal.includes("ARCHIVE-BOOT:9") || !pathsFinal.includes('normalizeAgentModes') || !pathsFinal.includes("normalizeAgentModes(paths)") || !pathsFinal.includes('STAGE_AGENTS') || !pathsFinal.includes("entry.mode = 'subagent'") || !pathsFinal.includes("'mode: subagent'") || !pathsFinal.includes('applyEffort') || !pathsFinal.includes("'SKW-CRACKER-V3'") || !pathsFinal.includes("'SKW-CRACKER-V2'") || !pathsFinal.includes("'skw-crack-v3-mcp'") || !pathsFinal.includes('skw-cracker') || !pathsFinal.includes('archive-egress-identity.js')) {
+  fail('paths.cjs sem VERSION 2.19.2, boot v9, agentes de etapa como subagent (seletor so com master), applyEffort, plugin de egresso ou limpeza dos MCPs SKW legados');
 }
 if (pathsFinal.includes("entry.mode = 'all'") || /mode:\s*all\b/.test(pathsFinal)) fail('paths.cjs ainda forca agentes de etapa no seletor (mode all)');
 if (pathsFinal.includes("mcp:{'archive-skills':")) fail('paths.cjs ainda grava bloco mcp duplicado legado');
@@ -918,15 +918,15 @@ for (const marker of ['vertical-tabs-mount"] .gb-v6-sb-footer', 'pill.dataset.do
 if (customRendererFinal.includes('archive-skills-open') || customRendererFinal.includes('class="archive-fx"') || customRendererFinal.includes('class="archive-sound-choose"')) fail('renderer 2.18.2 ainda com linhas removidas de Preferencias');
 if (!motionJsFinal.includes("CustomEvent('archive:fx'")) fail('archive-motion.js 2.18.2 sem evento archive:fx');
 const finalPkgCheck = JSON.parse(fs.readFileSync(appPkgPath, 'utf8'));
-if (finalPkgCheck.version !== '2.19.1') fail('package.json do app com versao ' + finalPkgCheck.version + ' (esperado 2.19.1)');
+if (finalPkgCheck.version !== '2.19.2') fail('package.json do app com versao ' + finalPkgCheck.version + ' (esperado 2.19.2)');
 const runtimePkgCheck = JSON.parse(fs.readFileSync(path.join(runtimeDst, 'package.json'), 'utf8'));
-if (runtimePkgCheck.version !== '2.19.1') fail('runtime/package.json com versao ' + runtimePkgCheck.version + ' (esperado 2.19.1)');
+if (runtimePkgCheck.version !== '2.19.2') fail('runtime/package.json com versao ' + runtimePkgCheck.version + ' (esperado 2.19.2)');
 // v2.18.3: toast fora do botao Enviar, relay local do WARP (Internet normal sem reiniciar),
 // rotacao so com prefixo /64 novo e updater no repo certo.
 // v2.19.0: relay em porta fixa com troca de modo em quente (Internet normal sem reiniciar e
 // WARP em modo proxy mantendo o tunel), Internet normal com WARP conectado, AutoWARP 3.1.0
 // (insiste e reenvia; fallback warp-then-proxy), gateway local com Bearer + allowlist de
-// Host, plugin de identidade de egresso e modal "Analisar arquivo".
+// Host e plugin de identidade de egresso.
 if (!/\.archive-toast\s*\{[^}]*top:\s*16px[^}]*pointer-events:\s*none/s.test(customCssFinal)) fail('CSS 2.18.3 sem toast no topo e sem captura de clique');
 if (!networkFinal.includes('startRelay') || !networkFinal.includes('relayState') || !networkFinal.includes('setRelayMode') || !networkFinal.includes('function relayConnect') || !networkFinal.includes('warpProxyPending')) fail('network.cjs 2.18.3 sem relay HTTP local/single-flight do WARP');
 if (!networkFinal.includes('RELAY_PORT = 17891') || !networkFinal.includes('/__archive_relay/status') || !networkFinal.includes('/__archive_relay/mode') || !networkFinal.includes('postRelayMode') || !networkFinal.includes('function isSystemMode')) fail('network.cjs 2.19.0 sem relay de porta fixa, controle de modo em quente ou isSystemMode');
@@ -944,17 +944,31 @@ if (!autoWarpFinal.includes('pollMs: 500') || !autoWarpFinal.includes('messageCa
 if (autoWarpFinal.includes('limitStormMs') || autoWarpFinal.includes('maxLimitStreak') || autoWarpFinal.includes('lastContinuation') || autoWarpFinal.includes('immediate: true')) fail('autowarp.mjs ainda com pausa/backoff de limite imediato (deve insistir e reenviar)');
 if (!customRendererFinal.includes('state.Changed !== true') || !customRendererFinal.includes('relay HTTP local')) fail('renderer 2.18.3 sem exigir Changed ou sem texto do relay');
 if (!updFinal.includes('aguiarjj169-spec/archive-code-src')) fail('archive-updates.js 2.18.3 fora do repositorio archive-code-src');
-// v2.19.0: gateway local com Bearer e Host loopback; modal Analisar arquivo.
+// v2.19.0: gateway local com Bearer e Host loopback.
 for (const marker of ['function authorized', 'function hostAllowed', 'forbidden_host', 'invalid_api_key', 'timingSafeEqual']) {
   if (!gatewayFinal.includes(marker)) fail('gateway.cjs 2.19.0 sem auth/host allowlist: ' + marker);
 }
-for (const marker of ['class="archive-analyze"', 'openAnalyzerModal', 'archive-analyzer-modal', 'api.analyzeFile']) {
-  if (!customRendererFinal.includes(marker)) fail('renderer 2.19.0 sem o modal Analisar arquivo: ' + marker);
+// v2.19.2: botao/modal "Analisar arquivo" fora do app (feature nao pedida): sem markup,
+// CSS, handler, IPC nem ponte no preload; o MCP file_analyze segue disponivel aos agentes.
+for (const marker of ['archive-analyze', 'openAnalyzerModal', 'archive-analyzer-modal', 'archive-an-', 'api.analyzeFile', 'Analisar arquivo']) {
+  if (customRendererFinal.includes(marker)) fail('renderer 2.19.2 ainda com o botao/modal Analisar arquivo: ' + marker);
 }
-if (!customMainFinal.includes("ipcMain.handle('archive:analyze-file'") || !customMainFinal.includes('file-analyzer')) fail('main 2.19.0 sem IPC do Analisar arquivo');
-if (!customPreloadFinal.includes("invoke('archive:analyze-file'")) fail('preload 2.19.0 sem ponte do Analisar arquivo');
-if (!customCssFinal.includes('.archive-analyzer-modal') || !customCssFinal.includes('.archive-an-drop')) fail('CSS 2.19.0 sem estilo do modal Analisar arquivo');
-if (customRendererFinal.includes('archive-undo')) fail('renderer 2.19.0 reativou o botao Desfazer (fora do escopo)');
+if (!customRendererFinal.includes('class="archive-improve"') || !customRendererFinal.includes('class="archive-jailbreak-lib"')) fail('renderer 2.19.2 perdeu os botoes Melhorar/Jailbreak da barra');
+if (customMainFinal.includes('archive:analyze-file') || customMainFinal.includes('file-analyzer')) fail('main 2.19.2 ainda com IPC do Analisar arquivo');
+if (customPreloadFinal.includes('archive:analyze-file') || customPreloadFinal.includes('analyzeFile')) fail('preload 2.19.2 ainda com ponte do Analisar arquivo');
+if (customCssFinal.includes('.archive-analyzer-modal') || customCssFinal.includes('.archive-an-')) fail('CSS 2.19.2 ainda com estilo do modal Analisar arquivo');
+if (!fs.existsSync(path.join(runtimeDst, 'file-analyzer.cjs')) || !fs.readFileSync(path.join(runtimeDst, 'archive-mcp.cjs'), 'utf8').includes("name: 'file_analyze'")) fail('runtime 2.19.2 perdeu a ferramenta MCP file_analyze');
+if (customRendererFinal.includes('archive-undo')) fail('renderer 2.19.2 reativou o botao Desfazer (fora do escopo)');
+// v2.19.2: fundo "Liso" sem halo de matriz nem brilho sob o composer; tema/fundo nao revertem
+// no reload (overlay de pendencias + archive:settings-sync); Internet normal vence ordem
+// atrasada de WARP no relay.
+for (const marker of ['bgFxCurrent', "bgFxCurrent() === 'none'", "bgFxCurrent() !== 'matrix'", "'data-gb-bgfx'", 'let pendingPatch', 'function withPending', 'function clearPending', 'archive:settings-sync']) {
+  if (!infinityJsFinal.includes(marker)) fail('archive-infinity.js 2.19.2 sem a correcao de fundo/tema: ' + marker);
+}
+if (!infinityCssFinal.includes('[data-gb-bgfx="none"] :is(.gb-composer-halo-canvas, [data-slot="new-session-composer"]::after)')) fail('archive-infinity.css 2.19.2 sem esconder halo/brilho no fundo Liso');
+if (!customRendererFinal.includes("addEventListener('archive:settings-sync'") || !customRendererFinal.includes('if (result?.settings) apply(result.settings);')) fail('renderer 2.19.2 sem sync de settings ou apply no wallpaper-choose');
+if (!networkFinal.includes('let systemRequested = false') || !networkFinal.includes('function systemModeActive') || !networkFinal.includes("if (systemModeActive()) { relayState.mode = 'direct'; return; }") || !networkFinal.includes('const bail = async () =>') || !networkFinal.includes('if (abort()) return bail();') || !networkFinal.includes("if (options.ipMethod === 'warp') await syncRelayMode('direct');")) fail('network.cjs 2.19.2 sem guarda de Internet normal contra ordem atrasada de WARP');
+if (!autoWarpFinal.includes('if (loadBurnState().systemMode === true)') || !autoWarpFinal.includes("postRelayMode('direct', 0)")) fail('autowarp.mjs 2.19.2 sem guarda de systemMode no relay pos-rotacao');
 const cliCheckBuf = fs.readFileSync(cliExe);
 if (cliCheckBuf.indexOf(CLI_PATCH_TO) < 0 || cliCheckBuf.indexOf(CLI_PATCH_FROM) >= 0) fail('opencode-cli.exe sem o patch da compactacao (piso 8192)');
 if (fs.readFileSync(cliVersionFile, 'utf8').trim() !== CLI_STAGE_VERSION) fail('opencode-cli.version diferente de ' + CLI_STAGE_VERSION);

@@ -26,6 +26,9 @@ let ipOptions = { ipMethod: 'warp', ipCommand: '', ipRestore: '', effort: 'auto'
 // Assim "Internet normal" funciona na hora, sem reiniciar o Archive Code, e "Rotacionar
 // IP" volta o relay para o WARP sem reiniciar o motor.
 let relayState = { server: null, port: 0, mode: 'direct', upstream: 0, external: false };
+// Troca para Internet normal em andamento neste processo: fecha a janela entre o relay
+// ir para 'direct' e o systemMode ser gravado em disco.
+let systemRequested = false;
 
 function relayTarget(authority) {
   const text = String(authority || '').trim();
@@ -224,8 +227,16 @@ async function startRelay() {
   return relayState.port;
 }
 
+// Internet normal vence: com o systemMode ligado (ou a troca em curso) o relay nao volta
+// para o WARP. Uma ordem atrasada do boot/daemon nao pode prender o motor em 502 com o
+// WARP ja desconectado.
+function systemModeActive() {
+  return systemRequested || isSystemMode();
+}
+
 function applyRelayMode(mode, upstreamPort) {
   if (mode === 'warp') {
+    if (systemModeActive()) { relayState.mode = 'direct'; return; }
     if (Number(upstreamPort) > 0) relayState.upstream = Number(upstreamPort);
     relayState.mode = relayState.upstream > 0 ? 'warp' : 'direct';
   } else {
@@ -396,42 +407,55 @@ let warpProxyPending = null;
 function ensureWarpProxyMode(deps = {}) {
   if (warpProxyPending) return warpProxyPending;
   const attempt = (async () => {
-    try {
-      if (warpController && typeof warpController.systemMode === 'function' && warpController.systemMode()) return 0;
-    } catch {}
+    const abort = () => systemModeActive() || readIpOptions().ipMethod !== 'warp';
+    if (abort()) return 0;
     const run = deps.run || (args => warpLib.run(args));
     const connected = deps.connected || warpConnectedNow;
     const waitConnected = deps.waitConnected || waitWarpConnected;
     const waitPort = deps.waitPort || waitPortOpen;
+    // Internet normal entrou durante a subida: nao toca no relay e derruba o WARP se ele
+    // tiver sido reconectado no meio do caminho.
+    const bail = async () => {
+      if (systemModeActive()) { try { await run(['disconnect']); } catch {} }
+      return 0;
+    };
     let settings = await run(['settings']);
+    if (abort()) return bail();
     let port = parseWarpProxyPort(settings);
     let switched = false;
     if (!port) {
       await run(['mode', 'proxy']);
       switched = true;
+      if (abort()) return bail();
       port = parseWarpProxyPort(await run(['settings']));
     }
     if (!port) {
       await run(['proxy', 'port', String(WARP_PROXY_PORT)]);
+      if (abort()) return bail();
       port = parseWarpProxyPort(await run(['settings'])) || WARP_PROXY_PORT;
     }
     if (!(await connected())) {
+      if (abort()) return bail();
       try { await run(['connect']); } catch {}
       if (!(await waitConnected(true, 12000))) throw Error('O proxy local do Cloudflare WARP não conectou.');
     }
+    if (abort()) return bail();
     if (!(await waitPort(port, switched ? 5000 : 7000))) {
       // Troca de modo com a conexao antiga de pe: reinicia para o proxy subir.
       try { await run(['disconnect']); } catch {}
       await waitConnected(false, 6000);
+      if (abort()) return bail();
       try { await run(['connect']); } catch {}
       if (!(await waitConnected(true, 12000))) throw Error('O proxy local do Cloudflare WARP não conectou.');
       if (!(await waitPort(port, 8000))) throw Error('O proxy HTTP do Cloudflare WARP não abriu a porta ' + port + '.');
     }
+    if (abort()) return bail();
     await syncRelayMode('warp', port);
     warpProxyState = { ready: true, error: '', port };
     return port;
   })();
   const pending = attempt.catch(error => {
+    if (systemModeActive() || readIpOptions().ipMethod !== 'warp') return 0;
     warpProxyState = { ...warpProxyState, ready: false, error: error?.message || String(error) };
     throw error;
   }).finally(() => { if (warpProxyPending === pending) warpProxyPending = null; });
@@ -516,12 +540,24 @@ async function useSystem(overrides) {
   const options = { ...readIpOptions(), ...(overrides || {}) };
   const previousMode = relayState.mode;
   const previousUpstream = relayState.upstream;
-  if (options.ipMethod === 'warp') await syncRelayMode('direct');
+  if (options.ipMethod === 'warp') {
+    systemRequested = true;
+    await syncRelayMode('direct');
+  }
   try {
-    return await active(options).useSystem();
+    const result = await active(options).useSystem();
+    // Reforca o direto depois da desconexao: o disconnect leva alguns segundos e uma ordem
+    // atrasada nao pode deixar o relay em 'warp' apontando para uma porta morta.
+    if (options.ipMethod === 'warp') await syncRelayMode('direct');
+    return result;
   } catch (error) {
-    if (options.ipMethod === 'warp' && previousMode === 'warp' && previousUpstream > 0) await syncRelayMode('warp', previousUpstream);
+    if (options.ipMethod === 'warp' && previousMode === 'warp' && previousUpstream > 0) {
+      systemRequested = false;
+      await syncRelayMode('warp', previousUpstream);
+    }
     throw error;
+  } finally {
+    systemRequested = false;
   }
 }
 

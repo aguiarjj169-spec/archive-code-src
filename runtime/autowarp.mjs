@@ -646,6 +646,12 @@ function postRelayMode(mode, upstream = 0) {
 // Depois da rotação o relay do Archive precisa voltar ao WARP: em modo proxy aponta para a
 // porta local do warp-cli; em modo túnel o tráfego direto já entra no WARP.
 async function syncRelayAfterRotation(cfg) {
+  // Internet normal escolhida no painel Rede: uma rotacao que terminou depois do clique
+  // nao devolve o relay ao WARP (o WARP ja foi desconectado; o motor ficaria em 502).
+  if (loadBurnState().systemMode === true) {
+    const ok = await postRelayMode('direct', 0);
+    return { ok, mode: 'direct', upstream: 0 };
+  }
   const port = await warpProxyPort(cfg);
   const mode = port > 0 ? 'warp' : 'direct';
   const upstream = port > 0 ? port : 0;

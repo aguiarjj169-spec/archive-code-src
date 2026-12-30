@@ -1,4 +1,4 @@
-// Teste do runtime Archive Code 2.19.1: resolve caminhos, inicializa em diretorios temporarios,
+// Teste do runtime Archive Code 2.19.2: resolve caminhos, inicializa em diretorios temporarios,
 // confere conteudo semeado, sincronizacao .opencode, MCP unico archive-skills (nativo + SKW por proxy),
 // ditado de modelo unico, preferencias, atualizador GitHub, WARP em modo proxy e recursos do overlay.
 const fs = require('node:fs');
@@ -310,7 +310,7 @@ const checks = {
       e.ARCHIVE_PROFILE_ROOT === paths.profile && e.ARCHIVE_CONFIG_ROOT === paths.config && e.ARCHIVE_INSTALL_ROOT === install && !('OPENCODE_CONFIG' in e);
   })(),
   defaultPort: DEFAULT_PORT === 3088 && state.port === undefined,
-  runtimeVersion: RUNTIME_VERSION === '2.19.1' && MCP_NAME === 'archive-skills' && SKW_MCP_NAME === 'SKW-CRACKER-V3' && LEGACY_MCP_NAMES.includes('SKW-CRACKER-V3') && LEGACY_MCP_NAMES.includes('skw-crack-v3-mcp'),
+  runtimeVersion: RUNTIME_VERSION === '2.19.2' && MCP_NAME === 'archive-skills' && SKW_MCP_NAME === 'SKW-CRACKER-V3' && LEGACY_MCP_NAMES.includes('SKW-CRACKER-V3') && LEGACY_MCP_NAMES.includes('skw-crack-v3-mcp'),
   mcpEmbedded: Array.isArray(mcp?.command) && mcp.command[0] === paths.node && mcp.command[1] === paths.mcpServer && mcp.command.includes('--mcp') && mcp.command.includes('all') && mcp.enabled === true,
   mcpSingle: mcpKeys.length === 1 && mcpKeys[0] === MCP_NAME && projectMcpKeys.length === 1 && projectMcpKeys[0] === MCP_NAME,
   mcpLegacyRemoved: LEGACY_MCP_NAMES.every(n => !config.mcp?.[n]) && !projectConfig.mcp?.['SKW-CRACKER-V2'] && !projectConfig.mcp?.[SKW_MCP_NAME] && !cleanConfig.mcp?.[SKW_MCP_NAME] && !cleanConfig.mcp?.['skw-crack-v3-mcp'],
@@ -339,7 +339,7 @@ const checks = {
   syncMcp: Array.isArray(projectMcp?.command) && projectMcp.command.includes(paths.mcpServer) && projectMcp.enabled === true,
   syncSkwMerged: projectConfig.mcp?.[SKW_MCP_NAME] === undefined && projectMcpKeys.length === 1,
   syncManifestMcp: Array.isArray(sync.mcp) && sync.mcp.length === 1 && sync.mcp[0] === MCP_NAME,
-  mcpServerInit: initResult?.serverInfo?.name === 'archive-skills' && initResult?.serverInfo?.version === '2.19.1',
+  mcpServerInit: initResult?.serverInfo?.name === 'archive-skills' && initResult?.serverInfo?.version === '2.19.2',
   mcpTools: Array.isArray(toolsResult?.tools) && toolsResult.tools.some(t => t.name === 'skill_router_suggest') && toolsResult.tools.length >= 51 && ['screen_info', 'screen_capture', 'screen_ocr', 'screen_stream_start', 'screen_stream_stop', 'screen_stream_status', 'screen_look', 'screen_burst', 'screen_watch', 'window_list', 'window_focus', 'window_action', 'mouse_move', 'mouse_click', 'mouse_drag', 'mouse_scroll', 'keyboard_type', 'keyboard_key', 'keyboard_state', 'clipboard', 'ui_find', 'ui_invoke'].every(n => toolsResult.tools.some(t => t.name === n))
     && skwNames.every(n => toolsResult.tools.some(t => t.name === 'skw_' + n && /^\[SKW CRACKER V3\]/.test(t.description || ''))),
   mcpSkwProxy: skwStatusIsError === false && skwStatusText.includes('SKW CRACK V3') && skwStatusText.includes('status_cracker') && skwAmbienteText.trim().length > 0 && byId(7)?.result?.isError !== true,
@@ -500,6 +500,17 @@ checks.networkRelay = (() => {
   const source = fs.readFileSync(path.join(runtime, 'network.cjs'), 'utf8');
   return typeof net.isSystemMode === 'function' && typeof net.setRelayMode === 'function' && typeof net.relayInfo === 'function'
     && source.includes('RELAY_PORT = 17891') && source.includes('/__archive_relay/status') && source.includes('/__archive_relay/mode') && source.includes('postRelayMode') && source.includes('isSystemMode');
+})();
+
+// v2.19.2: Internet normal vence ordem atrasada de WARP — relay nao volta a 'warp' com
+// systemMode ligado, ensureWarpProxyMode aborta e o daemon AutoWARP nao posta 'warp'.
+checks.internetNormalRelayGuard = (() => {
+  const netSrc = fs.readFileSync(path.join(runtime, 'network.cjs'), 'utf8');
+  const autoSrc = fs.readFileSync(path.join(runtime, 'autowarp.mjs'), 'utf8');
+  return netSrc.includes('let systemRequested = false') && netSrc.includes('function systemModeActive')
+    && netSrc.includes("if (systemModeActive()) { relayState.mode = 'direct'; return; }")
+    && netSrc.includes('const bail = async () =>') && netSrc.includes('if (abort()) return bail();')
+    && autoSrc.includes('if (loadBurnState().systemMode === true)') && autoSrc.includes("postRelayMode('direct', 0)");
 })();
 
 // Updater: comparador de versao do archive-updates (semver estrito).
@@ -738,12 +749,13 @@ checks.autoUpdateDisabled = updatesMain.includes('registerArchiveUpdates') && up
 // v2.17.0: recursos do resenha-code 1.0.3 portados para o Archive (so o que faz sentido):
 // missoes da sessao, consumo total, limpar limite gratis, skills inteligente, importar
 // jailbreak de Downloads e atualizador ocioso.
-// v2.19.0: modal "Analisar arquivo" de volta na barra (analise estatica e somente leitura
-// de um arquivo escolhido ou arrastado: hashes, estrutura PE, indicadores, APIs e strings).
-checks.analyzerModal = customJs.includes('archive-analyze') && customJs.includes('openAnalyzerModal') && customJs.includes('archive-an-') && customJs.includes('api.analyzeFile')
-  && customCss.includes('.archive-analyze') && customCss.includes('.archive-an-') && customCss.includes('.archive-analyzer-modal')
-  && mainCustom.includes('archive:analyze-file') && mainCustom.includes('file-analyzer')
-  && preloadIndex.includes('archive:analyze-file')
+// v2.19.2: botão/modal "Analisar arquivo" removidos da barra (feature não pedida): sem
+// markup, CSS, handler no renderer, IPC no main/preload nem ponte no preload. A ferramenta
+// MCP file_analyze continua disponível para os agentes.
+checks.analyzerButtonRemoved = !customJs.includes('archive-analyze') && !customJs.includes('openAnalyzerModal') && !customJs.includes('archive-an-') && !customJs.includes('api.analyzeFile') && !customJs.includes('Analisar arquivo')
+  && !customCss.includes('.archive-analyze') && !customCss.includes('.archive-an-') && !customCss.includes('.archive-analyzer-modal')
+  && !mainCustom.includes('archive:analyze-file') && !mainCustom.includes('file-analyzer')
+  && !preloadIndex.includes('archive:analyze-file') && !preloadIndex.includes('analyzeFile')
   && customJs.includes('class="archive-improve"') && customJs.includes('class="archive-jailbreak-lib"');
 checks.analyzerMcp = fs.existsSync(path.join(runtime, 'file-analyzer.cjs')) && fs.existsSync(path.join(runtime, 'analyzer-pe.cjs')) && fs.existsSync(path.join(runtime, 'analyzer-rules.cjs'))
   && Array.isArray(toolsResult?.tools) && toolsResult.tools.some(t => t.name === 'file_analyze');
@@ -886,6 +898,13 @@ checks.settingsClean = infinityJs.includes('pruneSettingsRows') && infinityJs.in
 checks.bgFx = infinityJs.includes('BG_FX') && infinityJs.includes('ensureBgFxLayer') && infinityJs.includes('data-bgfx') && infinityCss.includes('.gb-bgfx') && infinityCss.includes('data-bgfx="aurora"')
   && ['matrix', 'aurora', 'stars', 'grid', 'waves', 'none'].every(fx => infinityJs.includes("'" + fx + "'"))
   && fs.readFileSync(path.join(runtime, 'agents-settings.cjs'), 'utf8').includes('BG_FX');
+// v2.19.2: fundo animado "Liso" apaga tambem o halo de matriz e o brilho sob o composer;
+// save de tema/fundo nao reverte mais no reload (overlay de pendencias + sync de settings).
+checks.bgFxLiso = infinityJs.includes('bgFxCurrent') && infinityJs.includes("bgFxCurrent() === 'none'") && infinityJs.includes("bgFxCurrent() !== 'matrix'") && infinityJs.includes("'data-gb-bgfx'")
+  && infinityCss.includes('[data-gb-bgfx="none"] :is(.gb-composer-halo-canvas, [data-slot="new-session-composer"]::after)');
+checks.settingsSync = infinityJs.includes('let pendingPatch') && infinityJs.includes('function withPending') && infinityJs.includes('function clearPending') && infinityJs.includes('archive:settings-sync')
+  && !infinityJs.includes('themeSaveTimer = setTimeout')
+  && customJs.includes("addEventListener('archive:settings-sync'") && customJs.includes('if (result?.settings) apply(result.settings);');
 // v2.18.0: visualizador de tokens do chat — contexto/limite sempre visível (inclusive depois
 // da compactação), último passo, sessão atual e histórico somado do PC via IPC.
 checks.tokenViewer = customJs.includes('archive-token-pill') && customJs.includes('archive-token-panel') && customJs.includes('syncTokenViewer') && customJs.includes('api.usageHistory') && customJs.includes('archive-tk-ctx') && customJs.includes('Contexto na janela') && customJs.includes('Histórico do PC') && customJs.includes('Contexto compactado')
@@ -1231,6 +1250,54 @@ async function warpTests() {
     const disconnectCalls = calls.filter(c => c === 'disconnect').length;
     warpChecks.leaveWarp = left.disconnected === true && left.relay === 'direct' && connected === false && disconnectCalls === 1
       && already.disconnected === true && calls.filter(c => c === 'status').length >= 3 && relay.mode === 'direct';
+  }
+  // 14) v2.19.2 Internet normal vence ordem atrasada de WARP: durante a troca e depois dela
+  //     o relay fica em 'direct' (nunca 502), ensureWarpProxyMode aborta sem tocar no relay.
+  {
+    const profile = mk('net-system');
+    fs.mkdirSync(profile, { recursive: true });
+    const cfgDir = path.join(tmp, 'net-system-config');
+    fs.mkdirSync(cfgDir, { recursive: true });
+    fs.writeFileSync(path.join(cfgDir, 'archive-ui.json'), JSON.stringify({ ipMethod: 'warp' }));
+    const stateFile = path.join(profile, 'warp-burned.json');
+    const writeState = systemMode => fs.writeFileSync(stateFile, JSON.stringify({ seen: [], burned: [], lastAddress: '', systemMode, updatedAt: new Date().toISOString() }));
+    writeState(false);
+    const originalCreate = warpLib.createController;
+    let relaySeenDuringDisconnect = '';
+    let fakeConnected = true;
+    warpLib.createController = () => ({
+      systemMode: () => { try { return JSON.parse(fs.readFileSync(stateFile, 'utf8')).systemMode === true; } catch { return false; } },
+      useSystem: async () => {
+        fakeConnected = false;
+        // Ordem atrasada de outro processo (boot/daemon) chega no meio da troca.
+        networkLib.setRelayMode('warp', 40000);
+        relaySeenDuringDisconnect = networkLib.relayInfo().mode;
+        writeState(true);
+        return { Mode: 'system', Method: 'warp', Connected: false, Busy: false, Address: '', PreviousAddress: '', Changed: false, Reason: '', Message: 'Internet normal ativada. O tráfego sai direto, fora do WARP.' };
+      },
+      clearSystemMode: () => { writeState(false); return true; },
+      status: async () => ({ Mode: 'system', Method: 'warp', Connected: false, Busy: false, Message: '' })
+    });
+    try {
+      networkLib.configure(profile, { config: cfgDir });
+      networkLib.setRelayMode('warp', 40000);
+      const before = networkLib.relayInfo().mode;
+      const r = await networkLib.useSystem();
+      const after = networkLib.relayInfo();
+      networkLib.setRelayMode('warp', 40000);
+      const late = networkLib.relayInfo();
+      const blockedCalls = [];
+      const port = await networkLib.ensureWarpProxyMode({
+        run: async args => { blockedCalls.push(args.join(' ')); return ''; },
+        connected: async () => true, waitConnected: async () => true, waitPort: async () => true
+      });
+      const saved = JSON.parse(fs.readFileSync(stateFile, 'utf8'));
+      warpChecks.internetNormalWins = before === 'warp' && r.Mode === 'system' && r.Connected === false
+        && relaySeenDuringDisconnect === 'direct' && after.mode === 'direct' && late.mode === 'direct'
+        && port === 0 && blockedCalls.length === 0 && saved.systemMode === true && fakeConnected === false;
+    } finally {
+      warpLib.createController = originalCreate;
+    }
   }
   warpChecks.exports = !('formatDuration' in warpLib) && typeof warpLib.createController === 'function' && typeof warpLib.defaultProbe === 'function' && typeof warpLib.readCredential === 'function' && typeof warpLib.rotate === 'function' && typeof warpLib.status === 'function' && typeof warpLib.useSystem === 'function' && typeof warpLib.trace === 'function'
     && typeof warpLib.traceViaProxy === 'function' && typeof warpLib.parseTraceFields === 'function' && typeof warpLib.systemMode === 'function' && typeof warpLib.clearSystemMode === 'function' && typeof networkLib.isSystemMode === 'function'
