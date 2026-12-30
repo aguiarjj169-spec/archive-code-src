@@ -31,6 +31,17 @@
   const LS_THEME = 'archive-infinity-theme';
   const LS_SESSION = 'archive-last-session';
   const THEME_MAP = new Map(INFINITY_THEMES.map(t => [t.id, t]));
+  // Fundo animado: matrix = canvas de chuva (padrao); os outros sao camadas CSS.
+  const BG_FX = [
+    ['matrix', 'Matrix', 'Chuva de caracteres no acento do tema'],
+    ['aurora', 'Aurora', 'Faixas de luz lentas no fundo'],
+    ['stars', 'Estrelas', 'Campo de estrelas em parallax'],
+    ['grid', 'Grade', 'Grade neon em perspectiva'],
+    ['waves', 'Ondas', 'Camadas de onda em movimento'],
+    ['none', 'Liso', 'Sem fundo animado']
+  ];
+  const BG_FX_IDS = new Set(BG_FX.map(([id]) => id));
+  const BG_FX_LABEL = new Map(BG_FX.map(([id, name]) => [id, name]));
 
   // Aplica o tema salvo antes do primeiro paint para o app nao nascer no tema padrao.
   try {
@@ -978,6 +989,36 @@
     document.querySelectorAll('[data-gb-ap-current]').forEach(el => { el.textContent = theme.name; });
   }
 
+  let bgFxLayer = null;
+  function ensureBgFxLayer() {
+    if (bgFxLayer && bgFxLayer.isConnected) return bgFxLayer;
+    bgFxLayer = document.createElement('div');
+    bgFxLayer.className = 'gb-bgfx';
+    bgFxLayer.setAttribute('aria-hidden', 'true');
+    bgFxLayer.innerHTML = '<i></i><i></i><i></i><i></i><i></i>';
+    document.body.prepend(bgFxLayer);
+    return bgFxLayer;
+  }
+
+  function applyBgFx(id, persist) {
+    const next = BG_FX_IDS.has(id) ? id : 'matrix';
+    root.dataset.gbBgfx = next;
+    ensureBgFxLayer();
+    syncBgFxCards();
+    if (persist) saveSettings({ bgFx: next });
+    return next;
+  }
+
+  function syncBgFxCards() {
+    const current = BG_FX_IDS.has(root.dataset.gbBgfx) ? root.dataset.gbBgfx : 'matrix';
+    for (const card of document.querySelectorAll('[data-gb-bgfx-pick]')) {
+      const on = card.dataset.gbBgfxPick === current;
+      card.setAttribute('aria-checked', String(on));
+      card.dataset.active = on ? 'true' : 'false';
+    }
+    document.querySelectorAll('[data-gb-ap-bgfx]').forEach(el => { el.textContent = BG_FX_LABEL.get(current) || 'Matrix'; });
+  }
+
   // ---------------------------------------------------------- desempenho
   function applyPerformance(settings) {
     if (!settings || typeof settings !== 'object') return;
@@ -985,9 +1026,11 @@
     if (settings.gbMotion === false) root.dataset.motion = 'reduce';
     else if (root.dataset.motion === 'reduce') delete root.dataset.motion;
     root.dataset.gbXmas = settings.gbXmas === true ? 'on' : 'off';
+    root.dataset.gbBgfx = BG_FX_IDS.has(settings.bgFx) ? settings.bgFx : 'matrix';
     if (typeof settings.gbSounds === 'boolean' && window.ArchiveMotion && typeof window.ArchiveMotion.setSounds === 'function') {
       if (window.ArchiveMotion.sounds !== settings.gbSounds) window.ArchiveMotion.setSounds(settings.gbSounds);
     }
+    syncBgFxCards();
   }
 
   function syncPerformanceUI() {
@@ -1069,6 +1112,16 @@
       '<div class="gb-ap-theme-grid" role="radiogroup" aria-label="Temas">' + cards.join('') + '</div>',
       '</section>',
       '<section class="gb-ap-section">',
+      '<div class="gb-ap-section-head"><h3 class="gb-ap-section-title">Fundo animado</h3><span class="gb-ap-current" data-gb-ap-bgfx>Matrix</span></div>',
+      '<p class="gb-ap-section-sub">Movimento por trás da interface. Usa o acento do tema ativo e some no Lite Mode ou com movimento reduzido.</p>',
+      '<div class="gb-ap-bg-grid" role="radiogroup" aria-label="Fundo animado">' + BG_FX.map(([id, name, desc]) => [
+        '<button type="button" class="gb-ap-bg-card" role="radio" aria-checked="false" data-active="false" data-gb-bgfx-pick="' + id + '" title="' + desc + '">',
+        '<span class="gb-ap-bg-preview" data-bgfx="' + id + '" aria-hidden="true"><i></i><i></i><i></i></span>',
+        '<span class="gb-ap-bg-name">' + name + '</span>',
+        '</button>'
+      ].join('')).join('') + '</div>',
+      '</section>',
+      '<section class="gb-ap-section">',
       '<div class="gb-ap-section-head"><h3 class="gb-ap-section-title">Perfil</h3></div>',
       '<p class="gb-ap-section-sub">Nome, foto e banner animado. Foto e banner aceitam imagem ou GIF e ficam salvos só neste PC.</p>',
       '<div class="gb-ap-profile">',
@@ -1091,7 +1144,6 @@
       apRow('lite', 'Lite Mode', 'Desliga animações, campos em movimento e efeitos para gastar menos CPU e bateria.'),
       apRow('motion', 'Movimento da interface', 'Scramble do título, flutuação da marca e transições do skin.'),
       apRow('sounds', 'Sons da interface', 'Cliques, abertura de painéis e sons do compositor.'),
-      apRow('xmas', 'Detalhes de Natal', 'Enfeites sazonais discretos no tema Infinity Matrix.'),
       '</div>',
       '</section>',
       '<section class="gb-ap-section">',
@@ -1100,15 +1152,6 @@
       '<div class="gb-ap-rows">',
       '<div class="gb-ap-row"><div class="gb-ap-row-copy"><div class="gb-ap-row-title">Exportar conversa em TXT</div><div class="gb-ap-row-desc" data-gb-ap-export-note>Exporta a conversa mais recente com resumo no topo e histórico completo.</div></div>',
       '<div class="gb-ap-row-actions"><button type="button" class="gb-ap-btn" data-gb-ap="export-chat">Exportar .txt</button></div></div>',
-      '</div>',
-      '</section>',
-      '<section class="gb-ap-section">',
-      '<div class="gb-ap-section-head"><h3 class="gb-ap-section-title">Conta</h3></div>',
-      '<div class="gb-ap-rows">',
-      '<div class="gb-ap-row"><div class="gb-ap-row-copy"><div class="gb-ap-row-title">Boas-vindas</div><div class="gb-ap-row-desc" data-gb-ap-profile>Você</div></div>',
-      '<div class="gb-ap-row-actions"><button type="button" class="gb-ap-btn" data-gb-ap="welcome">Abrir boas-vindas</button></div></div>',
-      '<div class="gb-ap-row"><div class="gb-ap-row-copy"><div class="gb-ap-row-title">Música agora</div><div class="gb-ap-row-desc" data-gb-ap-music>Toque para ver o que está tocando no PC.</div></div>',
-      '<div class="gb-ap-row-actions"><button type="button" class="gb-ap-btn" data-gb-ap="music">Ver o que está tocando</button></div></div>',
       '</div>',
       '</section>'
     ].join('');
@@ -1133,6 +1176,7 @@
     if (!screen) return;
     screen.dataset.gbApOpen = '1';
     syncThemeCards();
+    syncBgFxCards();
     syncPerformanceUI();
     describeExportNote();
     screen.querySelector('.gb-ap-panel')?.scrollTo?.(0, 0);
@@ -1148,12 +1192,15 @@
       if (!target) return;
       const pick = target.closest('[data-gb-theme-pick]');
       if (pick) { applyTheme(pick.dataset.gbThemePick, true); return; }
+      const bgPick = target.closest('[data-gb-bgfx-pick]');
+      if (bgPick) { applyBgFx(bgPick.dataset.gbBgfxPick, true); return; }
       const actionEl = target.closest('button[data-gb-ap]');
       if (!actionEl) return;
       const action = actionEl.dataset.gbAp;
       if (action === 'reset') {
         applyTheme('ink', true);
-        saveSettings({ liteMode: false, gbMotion: true, gbSounds: true, gbXmas: false, infinityTheme: 'ink' }).then(next => {
+        applyBgFx('matrix', false);
+        saveSettings({ liteMode: false, gbMotion: true, gbSounds: true, gbXmas: false, infinityTheme: 'ink', bgFx: 'matrix' }).then(next => {
           applyPerformance(next);
           syncPerformanceUI();
           toast('Aparência restaurada ao padrão (Infinity Matrix).');
@@ -1423,7 +1470,7 @@
       '<p class="gb-welcome-lead">Seu perfil está salvo. Boa sessão.</p>',
       '<div class="gb-welcome-update" data-gb-welcome-update data-state="idle">',
       '<img src="' + LOGO_SRC + '" alt="">',
-      '<span class="gb-welcome-update-copy"><span class="gb-welcome-update-title">Archive Code <span data-gb-welcome-version>v2.17.1</span></span><span class="gb-welcome-update-sub" data-gb-welcome-update-msg>Procurando atualizações…</span></span>',
+      '<span class="gb-welcome-update-copy"><span class="gb-welcome-update-title">Archive Code <span data-gb-welcome-version>v2.18.0</span></span><span class="gb-welcome-update-sub" data-gb-welcome-update-msg>Procurando atualizações…</span></span>',
       '<span class="gb-welcome-update-dot" aria-hidden="true"></span>',
       '</div>',
       '<div class="gb-welcome-summary" data-gb-welcome-summary></div>',
@@ -1968,9 +2015,37 @@
     }
   }
 
+  // Abas nativas que saem da tela de Configuracoes (o resto fica: Preferencias,
+  // Aparencia e desempenho, Provedores, Modelos, Extensoes, Projetos e Sobre) e linhas
+  // nativas podadas da aba Preferencias: opcoes profundas que so poluem a tela.
+  const PRUNED_ROW_ACTIONS = new Set([
+    'settings-tab-layout', 'settings-tab-position', 'settings-tab-grouping',
+    'settings-navigation', 'settings-navigation-mode', 'settings-navigation-tab-position',
+    'settings-navigation-group-by', 'settings-navigation-edit-layout', 'settings-navigation-row-details',
+    'settings-navigation-show', 'settings-navigation-show-days', 'settings-navigation-auto-archive',
+    'settings-navigation-row-actions', 'settings-new-navigation', 'settings-new-timeline',
+    'settings-new-code-mode-timeline', 'settings-timeline-detail', 'settings-fold-user-messages',
+    'settings-show-turn-diffs', 'settings-wrap-code-blocks', 'settings-transcript-media',
+    'settings-question-composer', 'settings-pinch-zoom', 'settings-spellcheck',
+    'settings-keep-service-running', 'settings-smooth-scrolling', 'settings-mobile-titlebar-bottom',
+    'settings-workspace-destination', 'settings-shell', 'settings-background-activity',
+    'settings-mcp-apps', 'settings-show-custom-agents', 'settings-shared-side-panel',
+    'settings-auto-accept-permissions', 'settings-question-submit-key'
+  ]);
+
+  function pruneSettingsRows() {
+    for (const row of document.querySelectorAll('.settings-screen .settings-panel [data-component="settings-row"]')) {
+      const actionEl = row.querySelector('[data-action]');
+      const action = actionEl && actionEl.dataset ? actionEl.dataset.action : '';
+      if (PRUNED_ROW_ACTIONS.has(action)) row.dataset.gbRowHidden = '1';
+      else if (row.dataset.gbRowHidden) delete row.dataset.gbRowHidden;
+    }
+  }
+
   function syncAll() {
     syncQueued = false;
     rememberSession();
+    ensureBgFxLayer();
     syncHero();
     syncAnchor();
     syncHalo();
@@ -1978,6 +2053,8 @@
     syncSettingsFooter();
     ensureApPanel();
     syncSettingsSidebar();
+    pruneSettingsRows();
+    syncBgFxCards();
     hideSplash(false);
   }
 

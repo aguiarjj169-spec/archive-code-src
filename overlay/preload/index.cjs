@@ -17,6 +17,7 @@ const archiveApi={
   skillsFolder:request=>e.ipcRenderer.invoke('archive:skills-folder',request||{}),
   skillsSuggest:request=>e.ipcRenderer.invoke('archive:skills-suggest',request||{}),
   contextUsage:request=>e.ipcRenderer.invoke('archive:context-usage',request||{}),
+  usageHistory:()=>e.ipcRenderer.invoke('archive:usage-history',{}),
   sessionTodos:request=>e.ipcRenderer.invoke('archive:session-todos',request||{}),
   clearFreeLimit:options=>e.ipcRenderer.invoke('archive:clear-free-limit',options||{}),
   wallpaperGet:()=>e.ipcRenderer.invoke('archive:wallpaper-get'),

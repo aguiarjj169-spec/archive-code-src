@@ -1,12 +1,17 @@
 #!/usr/bin/env node
 // Publica a release do Archive Code no GitHub.
-//   1. Empurra o main local (fast-forward) por git push com o token.
-//   2. Cria (ou atualiza) a release da tag com ArchiveCode-Setup.exe e o .sha256.
+//   1. Empurra o main local (fast-forward) por git push com o token para o repo de ORIGEM (privado).
+//   2. Cria (ou atualiza) a release da tag no repo PUBLICO de releases, com ArchiveCode-Setup.exe e o .sha256.
 //   3. Confere tamanho e digest sha256 dos assets enviados.
 //   4. Apaga as releases antigas e as tags delas (--keep-old desliga isso).
 //
-// Uso: node tools/publish-release.cjs [--tag v2.17.1] [--repo owner/name]
+// Estrutura: aguiarjj169-spec/archive-code-src e o repo privado com o codigo-fonte (recebe o push);
+// aguiarjj169-spec/archive-code e o repo publico so com releases e o instalador (o updater consulta ele).
+//
+// Uso: node tools/publish-release.cjs [--tag v2.18.0] [--repo owner/name] [--source-repo owner/name]
 //        [--notes tools/release-notes-<tag>.md] [--dist dist] [--keep-old] [--dry-run]
+//   --repo         repo publico que recebe a release (default aguiarjj169-spec/archive-code)
+//   --source-repo  repo privado que recebe o git push (default aguiarjj169-spec/archive-code-src)
 // Token: GITHUB_TOKEN ou GH_TOKEN. Clássico: escopo repo.
 // Fine-grained: Contents read/write + Releases read/write.
 'use strict';
@@ -26,8 +31,12 @@ const flag = name => {
   return value && !value.startsWith('--') ? value : true;
 };
 
-const tag = String(typeof flag('--tag') === 'string' ? flag('--tag') : 'v2.17.1');
+const tag = String(typeof flag('--tag') === 'string' ? flag('--tag') : 'v2.18.0');
+// repo publico: so releases (o updater do app consulta /releases/latest daqui).
 const repo = String(typeof flag('--repo') === 'string' ? flag('--repo') : 'aguiarjj169-spec/archive-code');
+// repo privado: codigo-fonte; origin do git local aponta para ele.
+const sourceRepo = String(typeof flag('--source-repo') === 'string' ? flag('--source-repo') : 'aguiarjj169-spec/archive-code-src');
+const separateRepos = sourceRepo !== repo;
 const distDir = path.resolve(typeof flag('--dist') === 'string' ? flag('--dist') : path.join(project, 'dist'));
 const notesFile = typeof flag('--notes') === 'string' ? path.resolve(flag('--notes')) : path.join(project, 'tools', 'release-notes-' + tag + '.md');
 const keepOld = flag('--keep-old') !== null;
@@ -195,6 +204,7 @@ async function main() {
   const head = headResult.stdout;
   const dirty = git('status', '--porcelain').stdout;
   log('repositorio:', project);
+  log('repo fonte (push):', sourceRepo, '| repo da release:', repo);
   log('HEAD de main:', head);
   if (dirty) log('AVISO: working tree com mudancas nao commitadas (nao entram no push):', dirty.split(/\r?\n/).slice(0, 6).join(' | '));
 
@@ -219,7 +229,7 @@ async function main() {
   const releasesBefore = await listReleases();
   const existing = releasesBefore.find(release => release.tag_name === tag) || null;
   const oldReleases = releasesBefore.filter(release => release.tag_name !== tag);
-  const remoteRef = await api('GET', '/repos/' + repo + '/git/ref/heads/main');
+  const remoteRef = await api('GET', '/repos/' + sourceRepo + '/git/ref/heads/main');
   const remoteSha = remoteRef && remoteRef.object ? remoteRef.object.sha : '';
 
   log('release ' + tag + ': ' + (existing ? 'ja existe (id ' + existing.id + '), sera atualizada' : 'sera criada'));
@@ -248,9 +258,9 @@ async function main() {
     if (fetched.status !== 0) log('git fetch origin main falhou (seguindo com o que existe local):', fetched.stderr.slice(0, 200));
     const ancestor = git('merge-base', '--is-ancestor', remoteSha, head);
     if (ancestor.status !== 0) fail('main remoto (' + remoteSha + ') tem commits fora do main local (' + head + '); faca merge/rebase antes de publicar');
-    log('empurrando main: ' + remoteSha + ' -> ' + head);
+    log('empurrando main: ' + remoteSha + ' -> ' + head + ' (' + sourceRepo + ')');
     pushMain();
-    const after = await api('GET', '/repos/' + repo + '/git/ref/heads/main');
+    const after = await api('GET', '/repos/' + sourceRepo + '/git/ref/heads/main');
     const afterSha = after && after.object ? after.object.sha : '';
     if (afterSha !== head) fail('o main remoto nao foi para ' + head + ' (esta em ' + (afterSha || '?') + ')');
     git('fetch', 'origin', 'main');
@@ -259,26 +269,31 @@ async function main() {
   }
 
   // 2. release
+  // No layout separado (fonte privada + releases publicas) a tag nasce no main do repo
+  // publico (commit do README), nao no commit de codigo do repo privado.
   let remoteTagSha = '';
-  try {
-    const tagRef = await api('GET', '/repos/' + repo + '/git/ref/tags/' + encodeURIComponent(tag));
-    if (tagRef && tagRef.object) {
-      if (tagRef.object.type === 'commit') remoteTagSha = tagRef.object.sha;
-      else if (tagRef.object.type === 'tag') {
-        const tagObj = await api('GET', '/repos/' + repo + '/git/tags/' + tagRef.object.sha);
-        remoteTagSha = tagObj && tagObj.object ? tagObj.object.sha : '';
+  if (!separateRepos) {
+    try {
+      const tagRef = await api('GET', '/repos/' + repo + '/git/ref/tags/' + encodeURIComponent(tag));
+      if (tagRef && tagRef.object) {
+        if (tagRef.object.type === 'commit') remoteTagSha = tagRef.object.sha;
+        else if (tagRef.object.type === 'tag') {
+          const tagObj = await api('GET', '/repos/' + repo + '/git/tags/' + tagRef.object.sha);
+          remoteTagSha = tagObj && tagObj.object ? tagObj.object.sha : '';
+        }
       }
+    } catch (error) {
+      if (!(error instanceof HttpError && error.status === 404)) throw error;
     }
-  } catch (error) {
-    if (!(error instanceof HttpError && error.status === 404)) throw error;
+    if (remoteTagSha && remoteTagSha !== head) fail('tag remota ' + tag + ' ja existe apontando para ' + remoteTagSha + ', diferente de ' + head);
   }
-  if (remoteTagSha && remoteTagSha !== head) fail('tag remota ' + tag + ' ja existe apontando para ' + remoteTagSha + ', diferente de ' + head);
+  const releaseTarget = separateRepos ? String(repoInfo.default_branch || 'main') : head;
   let release;
   if (existing) {
     release = await api('PATCH', '/repos/' + repo + '/releases/' + existing.id, { name: tag, body, draft: false, prerelease: false });
     log('release atualizada: id', release.id);
   } else {
-    release = await api('POST', '/repos/' + repo + '/releases', { tag_name: tag, target_commitish: head, name: tag, body, draft: false, prerelease: false });
+    release = await api('POST', '/repos/' + repo + '/releases', { tag_name: tag, target_commitish: releaseTarget, name: tag, body, draft: false, prerelease: false });
     log('release criada: id', release.id, 'tag', release.tag_name);
   }
   if (!release || !release.id) fail('release sem id na resposta');

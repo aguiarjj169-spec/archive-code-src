@@ -6,6 +6,9 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 const require=createRequire(import.meta.url);
+// node:sqlite e o mesmo driver que o motor desktop usa para o opencode.db.
+let DatabaseSync=null;
+try { ({ DatabaseSync }=require('node:sqlite')); } catch {}
 const root=globalThis.archivePaths.install;
 const network=require(path.join(root,'runtime','network.cjs'));
 const providers=require(path.join(root,'runtime','providers.cjs'));
@@ -595,6 +598,7 @@ ipcMain.handle('archive:context-usage', async (event, request) => {
     session: session ? {
       id: session.id,
       title: session.title || '',
+      model: session.model || null,
       tokens: session.tokens || null,
       cost: Number(session.cost) || 0,
       time: session.time || null
@@ -602,6 +606,77 @@ ipcMain.handle('archive:context-usage', async (event, request) => {
     usage: usage ? { ...usage } : null,
     fetchedAt: Date.now()
   };
+});
+
+// Historico do PC: soma o consumo de todas as sessoes gravadas no banco do motor
+// (perfil atual + instalacao legada em ~/.local/share/opencode). Le session_v2 em modo
+// somente leitura e deduplica por id; cache curto para o poll do painel de tokens.
+const usageHistoryCache = { at: 0, value: null };
+function usageDbFiles() {
+  const files = [];
+  const add = file => {
+    if (!file) return;
+    const resolved = path.resolve(file);
+    if (!files.includes(resolved) && fs.existsSync(resolved)) files.push(resolved);
+  };
+  add(paths.database);
+  if (paths.data) {
+    add(path.join(paths.data, 'opencode', 'opencode.db'));
+    add(path.join(paths.data, 'opencode', 'opencode-local.db'));
+  }
+  if (paths.home) {
+    add(path.join(paths.home, '.local', 'share', 'opencode', 'opencode.db'));
+    add(path.join(paths.home, '.local', 'share', 'opencode', 'opencode-local.db'));
+  }
+  return files;
+}
+function readUsageHistory() {
+  if (usageHistoryCache.value && Date.now() - usageHistoryCache.at < 20000) return usageHistoryCache.value;
+  const seen = new Set();
+  const totals = { sessions: 0, input: 0, output: 0, reasoning: 0, cacheRead: 0, cacheWrite: 0, total: 0, cost: 0, firstAt: 0, lastAt: 0 };
+  const databases = [];
+  const errors = [];
+  const num = value => (Number.isFinite(Number(value)) ? Math.max(0, Number(value)) : 0);
+  if (!DatabaseSync) errors.push('node:sqlite indisponivel');
+  else {
+    for (const file of usageDbFiles()) {
+      let db = null;
+      try {
+        db = new DatabaseSync(file, { readOnly: true });
+        db.exec('PRAGMA busy_timeout = 2000');
+        const rows = db.prepare('select id, tokens_input, tokens_output, tokens_reasoning, tokens_cache_read, tokens_cache_write, cost, time_created, time_updated from session_v2').all();
+        let counted = 0;
+        for (const row of rows) {
+          const id = String(row.id || '');
+          if (!id || seen.has(id)) continue;
+          seen.add(id);
+          counted += 1;
+          totals.sessions += 1;
+          totals.input += num(row.tokens_input);
+          totals.output += num(row.tokens_output);
+          totals.reasoning += num(row.tokens_reasoning);
+          totals.cacheRead += num(row.tokens_cache_read);
+          totals.cacheWrite += num(row.tokens_cache_write);
+          totals.cost += num(row.cost);
+          const created = num(row.time_created);
+          const updated = num(row.time_updated) || created;
+          if (created > 0 && (!totals.firstAt || created < totals.firstAt)) totals.firstAt = created;
+          if (updated > totals.lastAt) totals.lastAt = updated;
+        }
+        databases.push({ file: path.basename(file), sessions: counted });
+      } catch (error) {
+        errors.push(path.basename(file) + ': ' + (error?.message || String(error)));
+      } finally { try { db?.close(); } catch {} }
+    }
+  }
+  totals.total = totals.input + totals.output + totals.reasoning + totals.cacheRead + totals.cacheWrite;
+  const value = { totals, databases, errors, fetchedAt: Date.now() };
+  if (databases.length) { usageHistoryCache.value = value; usageHistoryCache.at = Date.now(); }
+  return value;
+}
+ipcMain.handle('archive:usage-history', async event => {
+  check(event);
+  return readUsageHistory();
 });
 
 // Missões da sessão: lista da última chamada concluída da ferramenta `todowrite`

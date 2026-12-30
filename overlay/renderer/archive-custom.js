@@ -153,7 +153,9 @@
     const statusText = dialog.querySelector('.archive-jb-status-text');
     const folderEl = dialog.querySelector('.archive-jb-folder');
     const search = dialog.querySelector('.archive-jb-search');
-    const list = dialog.querySelector('.archive-jb-list');
+    // A lista de importados tambem usa .archive-jb-list e vem antes no DOM; o seletor
+    // precisa excluir essa classe ou a lista do projeto renderiza dentro do bloco escondido.
+    const list = dialog.querySelector('.archive-jb-list:not(.archive-jb-imports-list)');
     const text = dialog.querySelector('.archive-jb-text');
     const nameInput = dialog.querySelector('.archive-jb-name');
     const chars = dialog.querySelector('.archive-jb-chars');
@@ -1672,6 +1674,481 @@
     setTimeout(() => { usageCardQueued = false; ensureUsagePanel(); }, 80);
   }
 
+  // ---------------------------------------------------------------- Visualizador de tokens
+  // Pílula na barrinha do compositor com o contexto da janela (estimado / limite do modelo,
+  // que continua visível depois da compactação) e o total gasto no histórico do PC (soma de
+  // todas as sessões gravadas no opencode.db via IPC archive:usage-history). O painel abre
+  // acima do botão e detalha janela, último passo, sessão atual e o histórico do PC.
+  const TOKEN_POLL_MS = 3500;
+  const TOKEN_HISTORY_POLL_MS = 20000;
+  const TOKEN_RING_C = 2 * Math.PI * 5.5;
+  const tokenViewer = {
+    usageSid: '', usageAt: 0, usage: null, usageError: '', usagePending: false,
+    historyAt: 0, history: null, historyError: '', historyPending: false,
+    open: false, uiAt: 0, renderSig: ''
+  };
+  let tokenPill = null;
+
+  function isFiniteTokenNumber(value) { return Number.isFinite(Number(value)); }
+
+  function formatTokenCompact(n) {
+    if (!isFiniteTokenNumber(n)) return '—';
+    const v = Math.max(0, Number(n));
+    if (v >= 1e9) return (v / 1e9).toLocaleString('pt-BR', { maximumFractionDigits: 2 }) + 'B';
+    if (v >= 1e6) return (v / 1e6).toLocaleString('pt-BR', { maximumFractionDigits: 2 }) + 'M';
+    if (v >= 1e3) return (v / 1e3).toLocaleString('pt-BR', { maximumFractionDigits: 1 }) + 'k';
+    return String(Math.round(v));
+  }
+  function formatTokenDate(ms) {
+    const n = Number(ms);
+    if (!Number.isFinite(n) || n <= 0) return '';
+    try { return new Date(n).toLocaleDateString('pt-BR'); } catch { return ''; }
+  }
+  // Fallback: grade de estatísticas da aba Contexto nativa, quando a API não trouxe o limite.
+  function nativeUsageGrid() {
+    const grid = document.querySelector('[data-slot="session-usage-content"] .grid');
+    const raw = {};
+    if (!grid) return raw;
+    for (const cell of Array.from(grid.children)) {
+      const kids = cell.children;
+      if (kids.length < 2) continue;
+      const label = (kids[0].textContent || '').trim();
+      const value = (kids[kids.length - 1].textContent || '').trim();
+      if (label) raw[label] = value;
+    }
+    return raw;
+  }
+  function parseTokenNumber(text) {
+    const s = String(text || '').replace(/[^\d,.-]/g, '');
+    if (!s) return NaN;
+    const n = parseFloat(s.replace(/\./g, '').replace(',', '.'));
+    return Number.isFinite(n) ? n : NaN;
+  }
+  function buildTokenBreakdown(container) {
+    if (!container) return;
+    container.innerHTML = '';
+    for (const part of USAGE_PARTS) {
+      const row = document.createElement('div');
+      row.className = 'archive-tv-break';
+      row.dataset.key = part.key;
+      row.innerHTML = '<span class="archive-tv-dot"></span><span class="archive-tv-label"></span><span class="archive-tv-value">—</span><span class="archive-tv-rowpct">—</span>';
+      row.querySelector('.archive-tv-dot').style.background = part.color;
+      row.querySelector('.archive-tv-label').textContent = part.label;
+      container.appendChild(row);
+    }
+  }
+  function applyTokenBreakdown(container, values, total) {
+    if (!container) return;
+    for (const row of container.querySelectorAll('.archive-tv-break')) {
+      const raw = values ? values[row.dataset.key] : NaN;
+      const value = isFiniteTokenNumber(raw) ? Math.max(0, Number(raw)) : 0;
+      row.querySelector('.archive-tv-value').textContent = values ? formatUsageInt(value) : '—';
+      row.querySelector('.archive-tv-rowpct').textContent = values && total > 0 ? formatUsagePct(value / total * 100) : '—';
+    }
+  }
+  function applyTokenBar(bar, values, total) {
+    if (!bar) return;
+    const segs = Array.from(bar.children);
+    USAGE_PARTS.forEach((part, i) => {
+      const seg = segs[i];
+      if (!seg) return;
+      const raw = values ? values[part.key] : NaN;
+      const value = isFiniteTokenNumber(raw) ? Math.max(0, Number(raw)) : 0;
+      const pct = total > 0 ? (value / total) * 100 : 0;
+      seg.style.width = pct.toFixed(2) + '%';
+      seg.style.display = value > 0 ? 'block' : 'none';
+    });
+  }
+
+  function placeTokenPanel(panel, pill) {
+    const rect = pill.getBoundingClientRect();
+    const margin = 8;
+    const gap = 8;
+    const width = Math.min(390, Math.max(260, window.innerWidth - margin * 2));
+    panel.style.width = width + 'px';
+    panel.style.left = Math.max(margin, Math.min(window.innerWidth - width - margin, rect.right - width)) + 'px';
+    panel.style.right = 'auto';
+    const above = Math.max(0, rect.top - gap - margin);
+    const below = Math.max(0, window.innerHeight - rect.bottom - gap - margin);
+    const natural = panel.scrollHeight || 0;
+    const fitsAbove = natural > 0 && natural <= above;
+    const fitsBelow = natural > 0 && natural <= below;
+    const upward = fitsAbove || (!fitsBelow && above >= below);
+    const room = upward ? above : below;
+    panel.style.maxHeight = Math.max(120, Math.min(room, 640)) + 'px';
+    panel.style.overflowY = 'auto';
+    if (upward) {
+      panel.style.top = 'auto';
+      panel.style.bottom = Math.max(margin, window.innerHeight - rect.top + gap) + 'px';
+    } else {
+      panel.style.bottom = 'auto';
+      panel.style.top = Math.max(margin, Math.min(window.innerHeight - 120, rect.bottom + gap)) + 'px';
+    }
+  }
+
+  function wireTokens(root) {
+    const pill = root.querySelector('.archive-token-pill');
+    const panel = root.querySelector('.archive-token-panel');
+    tokenPill = pill;
+    const close = () => {
+      if (!tokenViewer.open) return;
+      tokenViewer.open = false;
+      panel.hidden = true;
+      root.dataset.open = 'false';
+      pill.setAttribute('aria-expanded', 'false');
+    };
+    pill.onclick = () => {
+      const open = !tokenViewer.open;
+      tokenViewer.open = open;
+      panel.hidden = !open;
+      root.dataset.open = String(open);
+      pill.setAttribute('aria-expanded', String(open));
+      if (open) {
+        syncTokenViewer(true);
+        placeTokenPanel(panel, pill);
+      }
+    };
+    const refresh = panel.querySelector('.archive-tv-refresh');
+    if (refresh) refresh.onclick = () => syncTokenViewer(true);
+    document.addEventListener('click', event => {
+      if (!tokenViewer.open) return;
+      if (event.target instanceof Element && event.target.closest('.archive-token-panel, .archive-token-pill')) return;
+      close();
+    }, true);
+    document.addEventListener('keydown', event => { if (event.key === 'Escape') close(); });
+    window.addEventListener('resize', () => { if (tokenViewer.open && tokenPill) placeTokenPanel(panel, tokenPill); });
+  }
+
+  function mountTokens() {
+    if (document.querySelector('.archive-tokens')) {
+      tokenPill = document.querySelector('.archive-token-pill');
+      return;
+    }
+    const root = document.createElement('div');
+    root.className = 'archive-tokens';
+    root.dataset.open = 'false';
+    const segs = USAGE_PARTS.map(part => '<span class="archive-tv-seg" style="background:' + part.color + '"></span>').join('');
+    root.innerHTML = `
+      <div class="archive-token-panel" hidden role="dialog" aria-label="Tokens do chat">
+        <div class="archive-tv-head">
+          <div class="archive-tv-heading">
+            <div class="archive-tv-title">Tokens do chat</div>
+            <div class="archive-tv-subtitle">Janela de contexto, sessão atual e histórico do PC</div>
+          </div>
+          <button type="button" class="archive-tv-refresh" title="Reler agora os tokens da sessão e do histórico do PC">Atualizar</button>
+        </div>
+        <div class="archive-tv-status" role="status"></div>
+        <section class="archive-tv-card archive-tv-ctx" data-state="loading">
+          <div class="archive-tv-card-head"><span class="archive-tv-kicker">Contexto na janela</span><span class="archive-tv-pct">—</span></div>
+          <div class="archive-tv-gauge"><b class="archive-tv-ctx-total">—</b><span> de </span><b class="archive-tv-ctx-limit">—</b><span> tokens</span></div>
+          <div class="archive-tv-bar" aria-hidden="true"><span class="archive-tv-fill"></span></div>
+          <div class="archive-tv-meta">
+            <div><span>Limite da janela</span><b class="archive-tv-v-limit">—</b></div>
+            <div><span>Dispara compactação</span><b class="archive-tv-v-trigger">—</b></div>
+            <div><span>Reserva de saída</span><b class="archive-tv-v-reserve">—</b></div>
+            <div><span>Último passo medido</span><b class="archive-tv-v-measured">—</b></div>
+          </div>
+          <div class="archive-tv-note archive-tv-compaction"></div>
+          <div class="archive-tv-note archive-tv-model"></div>
+        </section>
+        <section class="archive-tv-card archive-tv-step" data-state="empty">
+          <div class="archive-tv-card-head"><span class="archive-tv-kicker">Último passo</span><span class="archive-tv-card-total">—</span></div>
+          <div class="archive-tv-breaks archive-tv-step-rows"></div>
+        </section>
+        <section class="archive-tv-card archive-tv-session" data-state="empty">
+          <div class="archive-tv-card-head"><span class="archive-tv-kicker">Sessão atual</span><span class="archive-tv-card-total">—</span></div>
+          <div class="archive-tv-bar" aria-hidden="true">${segs}</div>
+          <div class="archive-tv-breaks archive-tv-session-rows"></div>
+          <div class="archive-tv-note archive-tv-session-foot"></div>
+        </section>
+        <section class="archive-tv-card archive-tv-pc" data-state="empty">
+          <div class="archive-tv-card-head"><span class="archive-tv-kicker">Histórico do PC</span><span class="archive-tv-card-total archive-tv-pc-total">—</span></div>
+          <div class="archive-tv-note archive-tv-pc-sub">—</div>
+          <div class="archive-tv-breaks archive-tv-pc-rows"></div>
+          <div class="archive-tv-note archive-tv-pc-foot"></div>
+        </section>
+      </div>
+      <button type="button" class="archive-token-pill" aria-expanded="false" aria-haspopup="true" title="Tokens do chat">
+        <span class="archive-tk-ring" aria-hidden="true"><svg viewBox="0 0 14 14" width="14" height="14"><circle class="archive-tk-ring-bg" cx="7" cy="7" r="5.5"></circle><circle class="archive-tk-ring-fg" cx="7" cy="7" r="5.5"></circle></svg></span>
+        <span class="archive-token-label">Tokens</span>
+        <span class="archive-tk-ctx">—</span>
+        <span class="archive-tk-sep" aria-hidden="true">·</span>
+        <span class="archive-tk-pc">PC —</span>
+      </button>`;
+    document.body.append(root);
+    buildTokenBreakdown(root.querySelector('.archive-tv-step-rows'));
+    buildTokenBreakdown(root.querySelector('.archive-tv-session-rows'));
+    buildTokenBreakdown(root.querySelector('.archive-tv-pc-rows'));
+    tokenViewer.renderSig = '';
+    wireTokens(root);
+  }
+
+  function syncTokenViewer(force) {
+    const root = document.querySelector('.archive-tokens');
+    if (!root) return;
+    const now = Date.now();
+    const sid = currentSessionId();
+    if (sid !== tokenViewer.usageSid) {
+      tokenViewer.usageSid = sid;
+      tokenViewer.usageAt = 0;
+      tokenViewer.usage = null;
+      tokenViewer.usageError = '';
+      tokenViewer.usagePending = false;
+    }
+    if (sid && typeof api.contextUsage === 'function' && !tokenViewer.usagePending && (force || now - tokenViewer.usageAt > TOKEN_POLL_MS)) {
+      tokenViewer.usagePending = true;
+      tokenViewer.usageAt = now;
+      api.contextUsage({ sessionId: sid }).then(result => {
+        if (tokenViewer.usageSid !== sid) return;
+        tokenViewer.usage = result;
+        tokenViewer.usageError = '';
+        // Mantém o cartão do painel Contexto em dia sem um segundo request.
+        if (usageSessionCache.id !== sid) {
+          usageSessionCache.id = sid;
+          usageSessionCache.data = null;
+        }
+        usageSessionCache.at = Date.now();
+        usageSessionCache.data = result;
+        usageSessionCache.error = '';
+        usageSessionCache.pending = false;
+        if (document.querySelector('[data-slot="session-usage-content"]')) queueUsageCard();
+      }).catch(error => {
+        if (tokenViewer.usageSid !== sid) return;
+        tokenViewer.usageError = error?.message || String(error);
+      }).finally(() => {
+        tokenViewer.usagePending = false;
+        updateTokenViewerUi();
+      });
+    }
+    if (typeof api.usageHistory === 'function' && !tokenViewer.historyPending && (force || !tokenViewer.history || now - tokenViewer.historyAt > TOKEN_HISTORY_POLL_MS)) {
+      tokenViewer.historyPending = true;
+      tokenViewer.historyAt = now;
+      api.usageHistory().then(result => {
+        tokenViewer.history = result;
+        tokenViewer.historyError = '';
+      }).catch(error => {
+        tokenViewer.historyError = error?.message || String(error);
+      }).finally(() => {
+        tokenViewer.historyPending = false;
+        updateTokenViewerUi();
+      });
+    }
+    if (force || now - tokenViewer.uiAt > 800) {
+      tokenViewer.uiAt = now;
+      updateTokenViewerUi();
+    }
+  }
+
+  function updateTokenViewerUi() {
+    const root = document.querySelector('.archive-tokens');
+    if (!root) return;
+    const sid = currentSessionId();
+    const hasSession = !!sid;
+    const current = hasSession && tokenViewer.usage && tokenViewer.usage.sessionId === sid ? tokenViewer.usage : null;
+    const usage = current && current.usage ? current.usage : null;
+    const session = current && current.session ? current.session : null;
+    const win = usage && usage.window ? usage.window : null;
+    const grid = nativeUsageGrid();
+    let limit = win && isFiniteTokenNumber(win.limit) && Number(win.limit) > 0 ? Number(win.limit) : NaN;
+    if (!Number.isFinite(limit)) {
+      const fromGrid = parseTokenNumber(grid['Limite de contexto'] || grid['Context limit']);
+      if (Number.isFinite(fromGrid) && fromGrid > 0) limit = fromGrid;
+    }
+    const measured = win && isFiniteTokenNumber(win.measured) ? Number(win.measured) : NaN;
+    let ctxTotal = usage && isFiniteTokenNumber(usage.estimatedTotal) && Number(usage.estimatedTotal) > 0 ? Number(usage.estimatedTotal) : NaN;
+    if (!Number.isFinite(ctxTotal) && Number.isFinite(measured)) ctxTotal = measured;
+    if (!Number.isFinite(ctxTotal)) {
+      const fromGrid = parseTokenNumber(grid['Total de tokens']);
+      if (Number.isFinite(fromGrid)) ctxTotal = fromGrid;
+    }
+    const pctRaw = Number.isFinite(ctxTotal) && Number.isFinite(limit) && limit > 0 ? (ctxTotal / limit) * 100 : NaN;
+    const pctClamped = Number.isFinite(pctRaw) ? Math.max(0, Math.min(100, pctRaw)) : 0;
+    const level = Number.isFinite(pctRaw) ? (pctRaw >= 90 ? 'high' : pctRaw >= 70 ? 'warn' : 'ok') : 'ok';
+
+    // Só reescreve o DOM quando o estado muda: escrita de textContent gera mutação
+    // childList e reagenda o mount() do observer.
+    const renderSig = JSON.stringify([
+      sid, tokenViewer.usageError, current ? current.fetchedAt : 0,
+      session ? session.tokens : null, session ? session.cost : null, session ? session.title : '',
+      session ? session.model : null,
+      usage ? [usage.estimatedTotal, usage.compacted, usage.compactionCount, usage.window, usage.cache && usage.cache.last] : null,
+      limit, measured, ctxTotal, grid['Limite de contexto'] || '', grid['Total de tokens'] || '',
+      tokenViewer.history ? [tokenViewer.history.fetchedAt, tokenViewer.history.totals, tokenViewer.history.errors || null] : 0,
+      tokenViewer.historyError, tokenViewer.open ? 1 : 0
+    ]);
+    if (renderSig === tokenViewer.renderSig) return;
+    tokenViewer.renderSig = renderSig;
+
+    // ---- pílula
+    const pill = root.querySelector('.archive-token-pill');
+    if (pill) {
+      const ring = pill.querySelector('.archive-tk-ring-fg');
+      if (ring) {
+        ring.style.strokeDasharray = TOKEN_RING_C.toFixed(2);
+        ring.style.strokeDashoffset = (TOKEN_RING_C * (1 - pctClamped / 100)).toFixed(2);
+      }
+      pill.dataset.state = !hasSession ? 'idle' : current ? (Number.isFinite(ctxTotal) ? 'ready' : 'loading') : (tokenViewer.usageError ? 'error' : 'loading');
+      pill.dataset.level = level;
+      pill.querySelector('.archive-tk-ctx').textContent = Number.isFinite(ctxTotal) && Number.isFinite(limit)
+        ? formatTokenCompact(ctxTotal) + '/' + formatTokenCompact(limit)
+        : Number.isFinite(limit) ? '—/' + formatTokenCompact(limit) : '—';
+      const histTotals = tokenViewer.history && tokenViewer.history.totals ? tokenViewer.history.totals : null;
+      const pcTotal = histTotals && isFiniteTokenNumber(histTotals.total) ? Number(histTotals.total) : NaN;
+      pill.querySelector('.archive-tk-pc').textContent = 'PC ' + (Number.isFinite(pcTotal) ? formatTokenCompact(pcTotal) : '—');
+      const bits = [];
+      if (hasSession && Number.isFinite(ctxTotal) && Number.isFinite(limit)) bits.push('Contexto ' + formatUsageInt(ctxTotal) + ' de ' + formatUsageInt(limit) + ' tokens (' + formatUsagePct(pctRaw) + ')');
+      else if (hasSession) bits.push('Contexto da sessão indisponível');
+      else bits.push('Abra uma sessão para ver o contexto');
+      if (Number.isFinite(pcTotal)) bits.push('Histórico do PC: ' + formatUsageInt(pcTotal) + ' tokens em ' + formatUsageInt(histTotals.sessions) + ' sessões');
+      pill.title = 'Tokens do chat — ' + bits.join(' · ') + '. Clique para abrir o painel.';
+    }
+
+    // ---- status
+    const status = root.querySelector('.archive-tv-status');
+    if (status) {
+      if (!hasSession) status.textContent = 'Sem sessão aberta — o histórico do PC continua disponível.';
+      else if (tokenViewer.usageError && !current) status.textContent = 'Consumo da sessão indisponível: ' + tokenViewer.usageError;
+      else if (tokenViewer.usageError) status.textContent = 'Falha ao atualizar; mostrando os últimos dados: ' + tokenViewer.usageError;
+      else if (!current) status.textContent = 'Lendo o consumo da sessão…';
+      else {
+        const at = Number(current.fetchedAt);
+        const time = Number.isFinite(at) ? new Date(at).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', second: '2-digit' }) : '';
+        status.textContent = 'Sessão ao vivo' + (time ? ' · atualizado às ' + time : '');
+      }
+    }
+
+    // ---- contexto da janela
+    const ctxCard = root.querySelector('.archive-tv-ctx');
+    if (ctxCard) {
+      ctxCard.dataset.state = !hasSession ? 'idle' : current && Number.isFinite(ctxTotal) ? 'ready' : tokenViewer.usageError ? 'error' : 'loading';
+      ctxCard.dataset.level = level;
+      ctxCard.querySelector('.archive-tv-pct').textContent = Number.isFinite(pctRaw) ? formatUsagePct(pctRaw) : '—';
+      ctxCard.querySelector('.archive-tv-ctx-total').textContent = Number.isFinite(ctxTotal) ? formatUsageInt(ctxTotal) : '—';
+      ctxCard.querySelector('.archive-tv-ctx-limit').textContent = Number.isFinite(limit) ? formatUsageInt(limit) : '—';
+      ctxCard.querySelector('.archive-tv-fill').style.width = pctClamped.toFixed(2) + '%';
+      ctxCard.querySelector('.archive-tv-v-limit').textContent = Number.isFinite(limit) ? formatUsageInt(limit) + ' tokens' : '—';
+      ctxCard.querySelector('.archive-tv-v-trigger').textContent = win && isFiniteTokenNumber(win.compactionTrigger) ? formatUsageInt(Number(win.compactionTrigger)) + ' tokens' : '—';
+      ctxCard.querySelector('.archive-tv-v-reserve').textContent = win && isFiniteTokenNumber(win.reserve) ? formatUsageInt(Number(win.reserve)) + ' tokens' : '—';
+      ctxCard.querySelector('.archive-tv-v-measured').textContent = Number.isFinite(measured) ? formatUsageInt(measured) + ' tokens' : '—';
+      const compaction = ctxCard.querySelector('.archive-tv-compaction');
+      if (!hasSession) compaction.textContent = 'Sem sessão aberta.';
+      else if (usage && usage.compacted) {
+        const count = Number(usage.compactionCount) || 0;
+        compaction.textContent = 'Contexto compactado' + (count > 0 ? ' ' + count + '×' : '') + ' — ' + (Number.isFinite(limit) ? 'a janela continua limitada a ' + formatUsageInt(limit) + ' tokens.' : 'limite da janela indisponível.');
+      } else if (usage) compaction.textContent = 'Sem compactação nesta sessão.';
+      else compaction.textContent = '';
+      let model = (win && win.model) || (session && session.model) || null;
+      if (typeof model === 'string') { try { model = JSON.parse(model); } catch { model = null; } }
+      const modelId = model && typeof model === 'object' ? String(model.id || '') : '';
+      const variant = model && typeof model === 'object' ? String(model.variant || '') : '';
+      const provider = model && typeof model === 'object' ? String(model.providerID || '') : '';
+      ctxCard.querySelector('.archive-tv-model').textContent = modelId
+        ? 'Modelo ' + modelId + (variant ? ' · variante ' + variant : '') + (provider ? ' · ' + provider : '')
+        : '';
+    }
+
+    // ---- último passo
+    const stepCard = root.querySelector('.archive-tv-step');
+    if (stepCard) {
+      const cacheLast = usage && usage.cache && usage.cache.last ? usage.cache.last : null;
+      const stepValues = cacheLast ? {
+        cacheRead: Number(cacheLast.cacheRead) || 0,
+        input: Number(cacheLast.input) || 0,
+        reasoning: win && isFiniteTokenNumber(win.lastReasoning) ? Math.max(0, Number(win.lastReasoning)) : 0,
+        output: win && isFiniteTokenNumber(win.lastOutput) ? Math.max(0, Number(win.lastOutput)) : 0,
+        cacheWrite: Number(cacheLast.cacheWrite) || 0
+      } : null;
+      if (stepValues) {
+        const stepTotal = stepValues.cacheRead + stepValues.input + stepValues.reasoning + stepValues.output + stepValues.cacheWrite;
+        stepCard.dataset.state = 'ready';
+        stepCard.querySelector('.archive-tv-card-total').textContent = formatUsageInt(stepTotal) + ' tokens';
+        applyTokenBreakdown(stepCard.querySelector('.archive-tv-step-rows'), stepValues, stepTotal);
+      } else {
+        stepCard.dataset.state = 'empty';
+        stepCard.querySelector('.archive-tv-card-total').textContent = '—';
+        applyTokenBreakdown(stepCard.querySelector('.archive-tv-step-rows'), null, 0);
+      }
+    }
+
+    // ---- sessão atual
+    const sessCard = root.querySelector('.archive-tv-session');
+    if (sessCard) {
+      const tokens = session ? usageTokens(session.tokens) : null;
+      if (tokens) {
+        const vals = { cacheRead: tokens.cacheRead, input: tokens.input, reasoning: tokens.reasoning, output: tokens.output, cacheWrite: tokens.cacheWrite };
+        const total = vals.cacheRead + vals.input + vals.reasoning + vals.output + vals.cacheWrite;
+        sessCard.dataset.state = 'ready';
+        sessCard.querySelector('.archive-tv-card-total').textContent = formatUsageInt(total) + ' tokens';
+        applyTokenBar(sessCard.querySelector('.archive-tv-bar'), vals, total);
+        applyTokenBreakdown(sessCard.querySelector('.archive-tv-session-rows'), vals, total);
+        const foot = [];
+        if (tokens.cacheRead + tokens.input > 0) foot.push('Cache reaproveitado: ' + formatUsagePct(tokens.cacheRead / (tokens.cacheRead + tokens.input) * 100) + ' das leituras');
+        const cost = Number(session.cost) || 0;
+        if (cost > 0) foot.push('Custo US$ ' + cost.toLocaleString('pt-BR', { minimumFractionDigits: 4, maximumFractionDigits: 4 }));
+        const title = String(session.title || '').trim();
+        if (title) foot.push(title.length > 48 ? title.slice(0, 47) + '…' : title);
+        sessCard.querySelector('.archive-tv-session-foot').textContent = foot.join(' · ');
+      } else {
+        sessCard.dataset.state = hasSession ? 'loading' : 'empty';
+        sessCard.querySelector('.archive-tv-card-total').textContent = '—';
+        applyTokenBar(sessCard.querySelector('.archive-tv-bar'), null, 0);
+        applyTokenBreakdown(sessCard.querySelector('.archive-tv-session-rows'), null, 0);
+        sessCard.querySelector('.archive-tv-session-foot').textContent = hasSession
+          ? (tokenViewer.usageError ? 'Consumo da sessão indisponível.' : 'Lendo o acumulado da sessão…')
+          : 'Sem sessão aberta.';
+      }
+    }
+
+    // ---- histórico do PC (todas as sessões gravadas no banco do motor)
+    const pcCard = root.querySelector('.archive-tv-pc');
+    if (pcCard) {
+      const histData = tokenViewer.history;
+      const pcTotals = histData && histData.totals ? histData.totals : null;
+      if (pcTotals) {
+        const vals = {
+          cacheRead: Number(pcTotals.cacheRead) || 0,
+          input: Number(pcTotals.input) || 0,
+          reasoning: Number(pcTotals.reasoning) || 0,
+          output: Number(pcTotals.output) || 0,
+          cacheWrite: Number(pcTotals.cacheWrite) || 0
+        };
+        const total = Number(pcTotals.total) || (vals.cacheRead + vals.input + vals.reasoning + vals.output + vals.cacheWrite);
+        pcCard.dataset.state = 'ready';
+        pcCard.querySelector('.archive-tv-pc-total').textContent = formatUsageInt(total) + ' tokens';
+        const sub = [];
+        const sessionsCount = Number(pcTotals.sessions) || 0;
+        sub.push(formatUsageInt(sessionsCount) + (sessionsCount === 1 ? ' sessão' : ' sessões') + ' neste PC');
+        const first = formatTokenDate(pcTotals.firstAt);
+        const last = formatTokenDate(pcTotals.lastAt);
+        if (first) sub.push('desde ' + first);
+        if (last && last !== first) sub.push('última atividade ' + last);
+        pcCard.querySelector('.archive-tv-pc-sub').textContent = sub.join(' · ');
+        applyTokenBreakdown(pcCard.querySelector('.archive-tv-pc-rows'), vals, total);
+        const foot = [];
+        const cost = Number(pcTotals.cost) || 0;
+        if (cost > 0) foot.push('Custo total US$ ' + cost.toLocaleString('pt-BR', { minimumFractionDigits: 4, maximumFractionDigits: 4 }));
+        const dbs = Array.isArray(histData.databases) ? histData.databases.length : 0;
+        if (dbs > 1) foot.push(dbs + ' bancos somados');
+        const errs = Array.isArray(histData.errors) && histData.errors.length ? histData.errors : [];
+        if (errs.length) foot.push('Aviso: ' + errs[0]);
+        pcCard.querySelector('.archive-tv-pc-foot').textContent = foot.join(' · ');
+      } else {
+        pcCard.dataset.state = tokenViewer.historyError ? 'error' : 'loading';
+        pcCard.querySelector('.archive-tv-pc-total').textContent = '—';
+        pcCard.querySelector('.archive-tv-pc-sub').textContent = tokenViewer.historyError
+          ? 'Histórico do PC indisponível: ' + tokenViewer.historyError
+          : 'Somando as sessões gravadas no PC…';
+        applyTokenBreakdown(pcCard.querySelector('.archive-tv-pc-rows'), null, 0);
+        pcCard.querySelector('.archive-tv-pc-foot').textContent = '';
+      }
+    }
+
+    if (tokenViewer.open && tokenPill) {
+      const panel = root.querySelector('.archive-token-panel');
+      if (panel) placeTokenPanel(panel, tokenPill);
+    }
+  }
+
   // ---------------------------------------------------------------- Ditado por voz (microfone)
   // Botao de microfone ao lado do Enviar: grava PCM mono pelo Web Audio (16 kHz), mostra parciais
   // em streaming (base-q5_1 no hub do main) num balao acima do compositor e, ao parar, envia o
@@ -2241,15 +2718,6 @@
       </div>
       <div data-component="settings-row">
         <div data-slot="settings-row-copy">
-          <div data-slot="settings-row-title">Tema do Archive</div>
-          <div data-slot="settings-row-description">Paleta completa do app: fundo, textos, botões e destaques.</div>
-        </div>
-        <div data-slot="settings-row-control">
-          <select class="archive-native-select archive-theme" aria-label="Tema do Archive"></select>
-        </div>
-      </div>
-      <div data-component="settings-row">
-        <div data-slot="settings-row-copy">
           <div data-slot="settings-row-title">Papel de parede</div>
           <div data-slot="settings-row-description">Imagem de fundo atrás da interface, ou o fundo escuro liso com as estrelas.</div>
         </div>
@@ -2285,19 +2753,6 @@
             <input type="checkbox" data-slot="switch-input" class="archive-fx">
             <span data-slot="switch-control"><span data-slot="switch-thumb"></span></span>
             <span data-slot="switch-label" class="archive-visually-hidden">Efeitos e animações</span>
-          </label>
-        </div>
-      </div>
-      <div data-component="settings-row">
-        <div data-slot="settings-row-copy">
-          <div data-slot="settings-row-title">Sons da interface</div>
-          <div data-slot="settings-row-description">Cliques, abertura de menus e avisos. Atalho: Ctrl+Alt+S.</div>
-        </div>
-        <div data-slot="settings-row-control">
-          <label data-component="switch" class="archive-switch">
-            <input type="checkbox" data-slot="switch-input" class="archive-sound">
-            <span data-slot="switch-control"><span data-slot="switch-thumb"></span></span>
-            <span data-slot="switch-label" class="archive-visually-hidden">Sons da interface</span>
           </label>
         </div>
       </div>
@@ -2407,19 +2862,23 @@
   function wireArchiveSettings(section) {
     wireUpdateSection(section);
 
+    // O seletor de paleta antigo (5 cores) saiu da tela: quem manda no tema agora sao os
+    // 8 temas do Infinity em Aparência e desempenho. O select pode nao existir mais.
     const theme = section.querySelector('.archive-theme');
-    for (const [id, name] of ARCHIVE_THEMES) {
-      const option = document.createElement('option');
-      option.value = id;
-      option.textContent = name;
-      theme.append(option);
+    if (theme) {
+      for (const [id, name] of ARCHIVE_THEMES) {
+        const option = document.createElement('option');
+        option.value = id;
+        option.textContent = name;
+        theme.append(option);
+      }
+      theme.onchange = async () => {
+        theme.disabled = true;
+        try { apply(await api.save({ background: theme.value })); }
+        catch (error) { theme.value = settings?.background || 'tropa'; toast(error.message || String(error)); }
+        finally { theme.disabled = false; }
+      };
     }
-    theme.onchange = async () => {
-      theme.disabled = true;
-      try { apply(await api.save({ background: theme.value })); }
-      catch (error) { theme.value = settings?.background || 'tropa'; toast(error.message || String(error)); }
-      finally { theme.disabled = false; }
-    };
 
     section.querySelector('.archive-wallpaper-open').onclick = () => openWallpaperModal();
 
@@ -2444,7 +2903,7 @@
       if (window.ArchiveMotion) window.ArchiveMotion.setFx(fx.checked);
     };
     const sound = section.querySelector('.archive-sound');
-    sound.onchange = () => {
+    if (sound) sound.onchange = () => {
       syncArchiveSwitch(sound);
       if (window.ArchiveMotion) window.ArchiveMotion.setSounds(sound.checked);
     };
@@ -3202,9 +3661,11 @@
   function mount() {
     mountWordmark();
     mountNet();
+    mountTokens();
     mountMissions();
     ensureFreeLimitUnlock();
     ensureUsagePanel();
+    syncTokenViewer(false);
     refreshToolbarDensity();
     for (const composer of document.querySelectorAll('[data-component="composer"]')) {
       if (composer.querySelector('.archive-tools')) continue;
@@ -3223,6 +3684,7 @@
         <button type="button" class="archive-jailbreak-lib" data-active="false" title="Biblioteca de jailbreaks do projeto e colar texto">Jailbreak</button>
 `;
       composer.prepend(bar);
+      if (tokenPill) bar.append(tokenPill);
       if (netPill) { netPill.hidden = false; bar.append(netPill); }
       observeToolbar(bar);
       wire(bar);
@@ -3284,8 +3746,10 @@
   setInterval(() => { if (document.visibilityState === 'visible') checkAutoWarp(); }, 1000);
   setInterval(refreshMissions, MISSIONS_POLL_MS);
   setInterval(() => { if (document.visibilityState === 'visible' && document.querySelector('[data-slot="session-usage-content"]')) ensureUsagePanel(); }, 4000);
-  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') refreshMissions(); });
+  setInterval(() => { if (document.visibilityState === 'visible') syncTokenViewer(false); }, TOKEN_POLL_MS);
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { refreshMissions(); syncTokenViewer(false); } });
   refreshMissions();
+  syncTokenViewer(false);
 
   window.addEventListener('error', event => { console.error('[Archive] erro na página:', event.message); });
 })();

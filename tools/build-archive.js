@@ -343,7 +343,7 @@ const appPkg = JSON.parse(fs.readFileSync(appPkgPath, 'utf8'));
 // `name` e identidade interna (userData/atalhos do Electron); o nome visivel e productName.
 appPkg.name = 'archive-desktop';
 appPkg.productName = 'Archive Code';
-appPkg.version = '2.17.1';
+appPkg.version = '2.18.0';
 appPkg.desktopName = 'ai.archive.desktop.desktop';
 appPkg.author = { name: 'Archive' };
 delete appPkg.homepage;
@@ -413,7 +413,7 @@ pruneAvDir(path.join(runtimeDst, 'defaults', 'skills'));
 if (avResidue) log('residuos de skills bloqueadas removidos da instalacao:', avResidue, 'entrada(s)');
 fs.writeFileSync(path.join(runtimeDst, 'package.json'), JSON.stringify({
   name: 'archive-runtime',
-  version: '2.17.1',
+  version: '2.18.0',
   private: true,
   type: 'commonjs',
   dependencies: { 'jsonc-parser': '3.3.1' }
@@ -537,8 +537,8 @@ for (const skillName of ['skw-master-orchestrator', 'anti-tamper-patcher', 'auto
 }
 if (!fs.readFileSync(path.join(runtimeDst, 'archive-skills.cjs'), 'utf8').includes('archive-skills')) fail('archive-skills.cjs sem MCP archive-skills');
 const pathsFinal = fs.readFileSync(path.join(runtimeDst, 'paths.cjs'), 'utf8');
-if (!pathsFinal.includes("const VERSION = '2.17.1'") || !pathsFinal.includes("ARCHIVE-BOOT:9") || !pathsFinal.includes('normalizeAgentModes') || !pathsFinal.includes("normalizeAgentModes(paths)") || !pathsFinal.includes('STAGE_AGENTS') || !pathsFinal.includes("entry.mode = 'subagent'") || !pathsFinal.includes("'mode: subagent'") || !pathsFinal.includes('applyEffort') || !pathsFinal.includes("'SKW-CRACKER-V3'") || !pathsFinal.includes("'SKW-CRACKER-V2'") || !pathsFinal.includes("'skw-crack-v3-mcp'") || !pathsFinal.includes('skw-cracker')) {
-  fail('paths.cjs sem VERSION 2.17.1, boot v9, agentes de etapa como subagent (seletor so com master), applyEffort ou limpeza dos MCPs SKW legados');
+if (!pathsFinal.includes("const VERSION = '2.18.0'") || !pathsFinal.includes("ARCHIVE-BOOT:9") || !pathsFinal.includes('normalizeAgentModes') || !pathsFinal.includes("normalizeAgentModes(paths)") || !pathsFinal.includes('STAGE_AGENTS') || !pathsFinal.includes("entry.mode = 'subagent'") || !pathsFinal.includes("'mode: subagent'") || !pathsFinal.includes('applyEffort') || !pathsFinal.includes("'SKW-CRACKER-V3'") || !pathsFinal.includes("'SKW-CRACKER-V2'") || !pathsFinal.includes("'skw-crack-v3-mcp'") || !pathsFinal.includes('skw-cracker')) {
+  fail('paths.cjs sem VERSION 2.18.0, boot v9, agentes de etapa como subagent (seletor so com master), applyEffort ou limpeza dos MCPs SKW legados');
 }
 if (pathsFinal.includes("entry.mode = 'all'") || /mode:\s*all\b/.test(pathsFinal)) fail('paths.cjs ainda forca agentes de etapa no seletor (mode all)');
 if (pathsFinal.includes("mcp:{'archive-skills':")) fail('paths.cjs ainda grava bloco mcp duplicado legado');
@@ -700,7 +700,7 @@ for (const marker of ['[data-component="progress-circle"]', 'div:has(> [data-com
 // tema global por paleta remapeando os tokens nativos.
 // v2.15.0: secao Archive nas Configuracoes nativas (aba Preferencias) com classes/tokens
 // nativos de settings-section/settings-row; sem engrenagem nem modal proprio na barra.
-for (const marker of ['openSkillsModal', 'archive-skills-modal', 'api.skillsList()', 'api.skillsOpen(', 'api.skillsFolder(', 'openWallpaperModal', 'archive-wallpaper-modal', 'api.wallpaperChoose(', 'api.wallpaperGet(', 'applyWallpaper', '--archive-wallpaper-image', 'archive-update-check', 'checkUpdateOnStartup', 'archive-net-pill', 'archive-net-panel', 'mountNet', 'archive-net-detected', 'value="auto"', 'value="warp"', 'api.openExternal', 'modo proxy HTTP', 'mountNativeSettings', 'archive-settings-section', 'data-archive-settings', 'PREFERENCES_TITLE', 'archive-theme', 'archive-opacity', 'archive-blur', 'archive-wallpaper-open', 'archive-skills-open', 'archive-fx', 'archive-sound', 'refreshArchiveSettings', 'wireUpdateSection(section)', 'Tema do Archive', 'class="archive-rotate"', 'class="archive-autowarp"', 'class="archive-system"', 'setClickSound', 'archive-ext-skills', 'archive-ext-folder', 'api.relaunch', 'location.reload', 'composer-editor', 'data:image']) {
+for (const marker of ['openSkillsModal', 'archive-skills-modal', 'api.skillsList()', 'api.skillsOpen(', 'api.skillsFolder(', 'openWallpaperModal', 'archive-wallpaper-modal', 'api.wallpaperChoose(', 'api.wallpaperGet(', 'applyWallpaper', '--archive-wallpaper-image', 'archive-update-check', 'checkUpdateOnStartup', 'archive-net-pill', 'archive-net-panel', 'mountNet', 'archive-net-detected', 'value="auto"', 'value="warp"', 'api.openExternal', 'modo proxy HTTP', 'mountNativeSettings', 'archive-settings-section', 'data-archive-settings', 'PREFERENCES_TITLE', 'archive-theme', 'archive-opacity', 'archive-blur', 'archive-wallpaper-open', 'archive-skills-open', 'archive-fx', 'archive-sound', 'refreshArchiveSettings', 'wireUpdateSection(section)', 'class="archive-rotate"', 'class="archive-autowarp"', 'class="archive-system"', 'setClickSound', 'archive-ext-skills', 'archive-ext-folder', 'api.relaunch', 'location.reload', 'composer-editor', 'data:image']) {
   if (!customRendererFinal.includes(marker)) fail('renderer 2.15.0 sem recurso esperado: ' + marker);
 }
 for (const banned of ['value="local"', 'archive-net-local', 'archive-net-proxy', 'archive-net-saveproxy', 'Proxy local', 'proxy local', 'value="tor"', 'archive-net-tor', 'api.torChoose', 'torproject', 'proxifier']) {
@@ -873,10 +873,31 @@ if (customRendererFinal.includes("last.getAttribute('data-timeline-row') !== 'Er
 for (const marker of ['new Set(AUTO_WARP_DISMISS', 'runAutoWarpCycle(key)']) {
   if (!customRendererFinal.includes(marker)) fail('renderer sem ciclo do Auto WARP: ' + marker);
 }
+// v2.18.0: biblioteca de jailbreaks de volta, temas no app inteiro com Ink OLED puro,
+// Configuracoes clean, fundo animado e visualizador de tokens (contexto/limite + PC).
+if (!customRendererFinal.includes("dialog.querySelector('.archive-jb-list:not(.archive-jb-imports-list)')")) fail('renderer 2.18.0 sem o seletor corrigido da biblioteca de jailbreaks');
+if (customRendererFinal.includes("dialog.querySelector('.archive-jb-list')")) fail('renderer 2.18.0 ainda com o seletor antigo da biblioteca de jailbreaks');
+for (const marker of ['archive-token-pill', 'archive-token-panel', 'syncTokenViewer', 'api.usageHistory', 'Contexto na janela', 'Histórico do PC', 'Contexto compactado']) {
+  if (!customRendererFinal.includes(marker)) fail('renderer 2.18.0 sem visualizador de tokens: ' + marker);
+}
+for (const marker of ["ipcMain.handle('archive:usage-history'", 'readUsageHistory', 'DatabaseSync']) {
+  if (!customMainFinal.includes(marker)) fail('main 2.18.0 sem historico de tokens: ' + marker);
+}
+if (!customPreloadFinal.includes('usageHistory:') || !customPreloadFinal.includes("invoke('archive:usage-history'")) fail('preload 2.18.0 sem usageHistory');
+for (const marker of ['.archive-token-panel', '.archive-token-pill', '.archive-tv-break']) {
+  if (!customCssFinal.includes(marker)) fail('CSS 2.18.0 sem visualizador de tokens: ' + marker);
+}
+for (const marker of ['data-gb-theme="ink"]:root', '--studio-pane: #000000', '.gb-bgfx', 'data-bgfx="aurora"', '[data-gb-row-hidden="1"]', '.archive-token-panel', '.archive-tools .archive-token-pill']) {
+  if (!infinityCssFinal.includes(marker)) fail('archive-infinity.css 2.18.0 sem regra nova: ' + marker);
+}
+for (const marker of ['BG_FX', 'ensureBgFxLayer', 'pruneSettingsRows', 'gbRowHidden']) {
+  if (!infinityJsFinal.includes(marker)) fail('archive-infinity.js 2.18.0 sem recurso novo: ' + marker);
+}
+if (infinityJsFinal.includes('Detalhes de Natal') || customRendererFinal.includes('Tema do Archive')) fail('Configuracoes 2.18.0 ainda com linha removida');
 const finalPkgCheck = JSON.parse(fs.readFileSync(appPkgPath, 'utf8'));
-if (finalPkgCheck.version !== '2.17.1') fail('package.json do app com versao ' + finalPkgCheck.version + ' (esperado 2.17.1)');
+if (finalPkgCheck.version !== '2.18.0') fail('package.json do app com versao ' + finalPkgCheck.version + ' (esperado 2.18.0)');
 const runtimePkgCheck = JSON.parse(fs.readFileSync(path.join(runtimeDst, 'package.json'), 'utf8'));
-if (runtimePkgCheck.version !== '2.17.1') fail('runtime/package.json com versao ' + runtimePkgCheck.version + ' (esperado 2.17.1)');
+if (runtimePkgCheck.version !== '2.18.0') fail('runtime/package.json com versao ' + runtimePkgCheck.version + ' (esperado 2.18.0)');
 const cliCheckBuf = fs.readFileSync(cliExe);
 if (cliCheckBuf.indexOf(CLI_PATCH_TO) < 0 || cliCheckBuf.indexOf(CLI_PATCH_FROM) >= 0) fail('opencode-cli.exe sem o patch da compactacao (piso 8192)');
 if (fs.readFileSync(cliVersionFile, 'utf8').trim() !== CLI_STAGE_VERSION) fail('opencode-cli.version diferente de ' + CLI_STAGE_VERSION);
