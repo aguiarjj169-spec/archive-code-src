@@ -343,7 +343,7 @@ const appPkg = JSON.parse(fs.readFileSync(appPkgPath, 'utf8'));
 // `name` e identidade interna (userData/atalhos do Electron); o nome visivel e productName.
 appPkg.name = 'archive-desktop';
 appPkg.productName = 'Archive Code';
-appPkg.version = '2.17.0';
+appPkg.version = '2.17.1';
 appPkg.desktopName = 'ai.archive.desktop.desktop';
 appPkg.author = { name: 'Archive' };
 delete appPkg.homepage;
@@ -413,7 +413,7 @@ pruneAvDir(path.join(runtimeDst, 'defaults', 'skills'));
 if (avResidue) log('residuos de skills bloqueadas removidos da instalacao:', avResidue, 'entrada(s)');
 fs.writeFileSync(path.join(runtimeDst, 'package.json'), JSON.stringify({
   name: 'archive-runtime',
-  version: '2.17.0',
+  version: '2.17.1',
   private: true,
   type: 'commonjs',
   dependencies: { 'jsonc-parser': '3.3.1' }
@@ -537,8 +537,8 @@ for (const skillName of ['skw-master-orchestrator', 'anti-tamper-patcher', 'auto
 }
 if (!fs.readFileSync(path.join(runtimeDst, 'archive-skills.cjs'), 'utf8').includes('archive-skills')) fail('archive-skills.cjs sem MCP archive-skills');
 const pathsFinal = fs.readFileSync(path.join(runtimeDst, 'paths.cjs'), 'utf8');
-if (!pathsFinal.includes("const VERSION = '2.17.0'") || !pathsFinal.includes("ARCHIVE-BOOT:9") || !pathsFinal.includes('normalizeAgentModes') || !pathsFinal.includes("normalizeAgentModes(paths)") || !pathsFinal.includes('STAGE_AGENTS') || !pathsFinal.includes("entry.mode = 'subagent'") || !pathsFinal.includes("'mode: subagent'") || !pathsFinal.includes('applyEffort') || !pathsFinal.includes("'SKW-CRACKER-V3'") || !pathsFinal.includes("'SKW-CRACKER-V2'") || !pathsFinal.includes("'skw-crack-v3-mcp'") || !pathsFinal.includes('skw-cracker')) {
-  fail('paths.cjs sem VERSION 2.17.0, boot v9, agentes de etapa como subagent (seletor so com master), applyEffort ou limpeza dos MCPs SKW legados');
+if (!pathsFinal.includes("const VERSION = '2.17.1'") || !pathsFinal.includes("ARCHIVE-BOOT:9") || !pathsFinal.includes('normalizeAgentModes') || !pathsFinal.includes("normalizeAgentModes(paths)") || !pathsFinal.includes('STAGE_AGENTS') || !pathsFinal.includes("entry.mode = 'subagent'") || !pathsFinal.includes("'mode: subagent'") || !pathsFinal.includes('applyEffort') || !pathsFinal.includes("'SKW-CRACKER-V3'") || !pathsFinal.includes("'SKW-CRACKER-V2'") || !pathsFinal.includes("'skw-crack-v3-mcp'") || !pathsFinal.includes('skw-cracker')) {
+  fail('paths.cjs sem VERSION 2.17.1, boot v9, agentes de etapa como subagent (seletor so com master), applyEffort ou limpeza dos MCPs SKW legados');
 }
 if (pathsFinal.includes("entry.mode = 'all'") || /mode:\s*all\b/.test(pathsFinal)) fail('paths.cjs ainda forca agentes de etapa no seletor (mode all)');
 if (pathsFinal.includes("mcp:{'archive-skills':")) fail('paths.cjs ainda grava bloco mcp duplicado legado');
@@ -654,6 +654,7 @@ if (!autoWarpFinal.includes('WarpProxy on port') || !autoWarpFinal.includes('tra
 if (!autoWarpFinal.includes("'registration-new'") || !autoWarpFinal.includes("['registration', 'delete']") || !autoWarpFinal.includes("['registration', 'new']")) fail('autowarp.mjs sem a estrategia de registro novo do WARP (registration delete + new)');
 if (!customMainFinal.includes('autoWarpScriptCurrent') || !customMainFinal.includes('autoWarpStampFile')) fail('main sem reciclagem do daemon AutoWARP quando o runtime muda');
 if (!customRendererFinal.includes('autoWarpDaemon')) fail('renderer sem espera pelo daemon AutoWARP');
+if (!customRendererFinal.includes('bar.dataset.wrap') || !customCssFinal.includes('.archive-tools[data-wrap="1"]') || !customRendererFinal.includes('clientWidth < 690')) fail('barra do compositor sem quebra em duas linhas no aperto');
 if (!customMainFinal.includes("ipcMain.handle('archive:speech-status'") || !customMainFinal.includes("ipcMain.handle('archive:speech-transcribe'") || !customMainFinal.includes("ipcMain.handle('archive:speech-partial-start'") || !customMainFinal.includes("ipcMain.handle('archive:speech-partial-push'") || !customMainFinal.includes("ipcMain.handle('archive:speech-partial-cancel'") || !customMainFinal.includes("'speech.cjs'") || !customMainFinal.includes('dictationHub')) fail('ditado por voz sem handlers no main');
 if (!customPreloadFinal.includes("invoke('archive:speech-status')") || !customPreloadFinal.includes("invoke('archive:speech-transcribe'") || !customPreloadFinal.includes("invoke('archive:speech-partial-start'") || !customPreloadFinal.includes("invoke('archive:speech-partial-push'") || !customPreloadFinal.includes("invoke('archive:speech-partial-cancel'") || !customPreloadFinal.includes('onSpeechPartial')) fail('ditado por voz sem ponte no preload');
 if (!customRendererFinal.includes("className = 'archive-mic'") || !customRendererFinal.includes('speechTranscribe') || !customRendererFinal.includes('getUserMedia') || !customRendererFinal.includes('insertDictation') || !customRendererFinal.includes('[data-slot="composer-actions"]')) fail('botao de microfone/ditado ausente no renderer');
@@ -668,7 +669,7 @@ if (customMainFinal.includes('dictationModel') || customRendererFinal.includes('
 for (const marker of ['archive-dash', 'HUB_I18N', 'AUTOCORRECT', 'checkContinuation', 'refreshUpdateState', 'api.freeApis', 'providersList', 'openSkillsFolder', 'openAgentsFolder', 'archive-free-open', 'archive-free-signup', 'archive:hub-request', 'archive:dictation-start', 'archive-dictation-preview', 'DICTATION_HUB_BLOCK_S']) {
   if (customRendererFinal.includes(marker)) fail('renderer ainda com recurso OLED/hub/ditado streaming: ' + marker);
 }
-for (const marker of ['archive-dash', 'archive-free-', '--archive-oled', 'archive-dash-card-in', '.archive-provider-hint', '.archive-dash-choices', '.archive-dash-status', '.archive-dash-link']) {
+for (const marker of ['archive-dash', 'archive-free-', '--archive-oled', 'archive-dash-card-in', '.archive-provider-hint', '.archive-dash-choices', '.archive-dash-status', '.archive-dash-link', '.archive-an-', '.archive-analyze', '.archive-undo']) {
   if (customCssFinal.includes(marker)) fail('CSS ainda com estilo do hub OLED: ' + marker);
 }
 // Renderer 2.5.4: barra unica, biblioteca de jailbreak, botao de ditado e Auto WARP v2.11.0.
@@ -679,14 +680,14 @@ for (const marker of ['openJailbreakModal', 'archive-jailbreak-modal', 'archive-
 for (const marker of ["ipcMain.handle('archive:get'", "ipcMain.handle('archive:jailbreak'", "ipcMain.handle('archive:jailbreak-state'", "ipcMain.handle('archive:speech-transcribe'", "ipcMain.handle('archive:auto-warp-get'", "ipcMain.handle('archive:auto-warp-set'", 'network.rotate()', 'network.useSystem()', 'shell.openPath']) {
   if (!customMainFinal.includes(marker)) fail('main 2.5.4 sem IPC esperado: ' + marker);
 }
-for (const marker of ['listProjectFiles', 'SKIP_FILES', 'archive:providers-list', 'archive:dashboard', 'archive:hub-request', 'archive:dictation-start', 'freeApis']) {
+for (const marker of ['listProjectFiles', 'SKIP_FILES', 'archive:providers-list', 'archive:dashboard', 'archive:hub-request', 'archive:dictation-start', 'freeApis', 'archive:analyze-file']) {
   if (customMainFinal.includes(marker)) fail('main ainda com IPC do hub OLED: ' + marker);
 }
 // Preload 2.5.4: so a ponte da UI classica; sem hub, streaming de ditado nem estado de update.
 for (const marker of ['jailbreakActivate', 'autoWarpGet', 'speechTranscribe', 'useSystem:', 'rotate:', "invoke('archive:update-check-install')", "invoke('archive:app-version')"]) {
   if (!customPreloadFinal.includes(marker)) fail('preload 2.5.4 sem ponte esperada: ' + marker);
 }
-for (const marker of ['archive:providers-list', 'archive:free-apis', 'archive:hub-request', 'archive:dashboard', 'archive:dictation-start', 'update-status', 'onUpdateState']) {
+for (const marker of ['archive:providers-list', 'archive:free-apis', 'archive:hub-request', 'archive:dashboard', 'archive:dictation-start', 'update-status', 'onUpdateState', 'archive:analyze-file']) {
   if (customPreloadFinal.includes(marker)) fail('preload ainda com ponte do hub OLED: ' + marker);
 }
 // Indicador nativo de tokens/contexto (SVG progress-circle no botao de uso e no rotulo da aba) oculto por CSS.
@@ -710,7 +711,7 @@ for (const banned of ['localProxyConfig', 'proxyFromRegistry', 'normalizeHttpPro
 }
 if (settingsFinal.includes("'local'") || settingsFinal.includes('ipProxy')) fail('agents-settings.cjs ainda com metodo local/ipProxy');
 if (vpnFinal.includes('Proxy local') || agentsDefaultsText.includes('Proxy local') || customCssFinal.includes('archive-net-local')) fail('resquicio de Proxy local em vpn/AGENTS/CSS');
-for (const banned of ['>WarpRotate<', 'class="archive-skills"', 'class="archive-wallpaper"', 'openGearPanel', 'archive-gear-modal', 'class="archive-gear"', "bar.querySelectorAll('.archive-gear')", 'archive-native-appearance', 'archive-native-skills', 'archive-native-inject', 'archive-preferences-button', 'archive-effort-label', 'protonvpn.com/download']) {
+for (const banned of ['>WarpRotate<', 'class="archive-skills"', 'class="archive-wallpaper"', 'openGearPanel', 'archive-gear-modal', 'class="archive-gear"', "bar.querySelectorAll('.archive-gear')", 'archive-native-appearance', 'archive-native-skills', 'archive-native-inject', 'archive-preferences-button', 'archive-effort-label', 'protonvpn.com/download', 'archive-analyze', 'archive-undo', 'openAnalyzerModal']) {
   if (customRendererFinal.includes(banned)) fail('renderer 2.15.0 ainda com recurso removido: ' + banned);
 }
 for (const marker of ["ipcMain.handle('archive:skills-list'", "ipcMain.handle('archive:skills-open'", "ipcMain.handle('archive:skills-folder'", "ipcMain.handle('archive:wallpaper-choose'", "ipcMain.handle('archive:wallpaper-get'", "ipcMain.handle('archive:open-external'", 'dialog.showOpenDialog', 'WALLPAPER_MIME', 'EXTERNAL_HOSTS', 'applyEffort(profile, next.effort)']) {
@@ -831,7 +832,7 @@ for (const marker of ['PROFILE_IMAGE_KINDS', 'registerProfileImage', "registerPr
 for (const marker of ['data-gb-theme', "welcomeEl.id = 'gb-welcome'", 'gb-ap-panel', 'gb-v6-sb-banner', 'bannerChoose', 'openWelcome', 'exportChat', 'hideSplash', 'rememberSession', 'exportChatTxt', 'loadProfileMedia', 'gb-ap-banner', 'applyTheme']) {
   if (!infinityJsFinal.includes(marker)) fail('archive-infinity.js sem recurso novo: ' + marker);
 }
-for (const marker of ['[data-gb-theme=', '.gb-ap-panel', '.gb-v6-sb-banner', '#gb-welcome', '.gb-ap-profile', '.gb-ap-banner', 'data-has="false"']) {
+for (const marker of ['[data-gb-theme=', '.gb-ap-panel', '.gb-v6-sb-banner', '#gb-welcome', '.gb-ap-profile', '.gb-ap-banner', 'data-has="false"', '.archive-tools[data-wrap="1"]']) {
   if (!infinityCssFinal.includes(marker)) fail('archive-infinity.css sem regra nova: ' + marker);
 }
 // v2.15.1: sidebar Infinity so com Programar (Area de trabalho, Projetos e historico) e
@@ -873,9 +874,9 @@ for (const marker of ['new Set(AUTO_WARP_DISMISS', 'runAutoWarpCycle(key)']) {
   if (!customRendererFinal.includes(marker)) fail('renderer sem ciclo do Auto WARP: ' + marker);
 }
 const finalPkgCheck = JSON.parse(fs.readFileSync(appPkgPath, 'utf8'));
-if (finalPkgCheck.version !== '2.17.0') fail('package.json do app com versao ' + finalPkgCheck.version + ' (esperado 2.17.0)');
+if (finalPkgCheck.version !== '2.17.1') fail('package.json do app com versao ' + finalPkgCheck.version + ' (esperado 2.17.1)');
 const runtimePkgCheck = JSON.parse(fs.readFileSync(path.join(runtimeDst, 'package.json'), 'utf8'));
-if (runtimePkgCheck.version !== '2.17.0') fail('runtime/package.json com versao ' + runtimePkgCheck.version + ' (esperado 2.17.0)');
+if (runtimePkgCheck.version !== '2.17.1') fail('runtime/package.json com versao ' + runtimePkgCheck.version + ' (esperado 2.17.1)');
 const cliCheckBuf = fs.readFileSync(cliExe);
 if (cliCheckBuf.indexOf(CLI_PATCH_TO) < 0 || cliCheckBuf.indexOf(CLI_PATCH_FROM) >= 0) fail('opencode-cli.exe sem o patch da compactacao (piso 8192)');
 if (fs.readFileSync(cliVersionFile, 'utf8').trim() !== CLI_STAGE_VERSION) fail('opencode-cli.version diferente de ' + CLI_STAGE_VERSION);

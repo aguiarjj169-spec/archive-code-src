@@ -2,6 +2,26 @@
 
 Mudanças notáveis do Archive Code. As versões seguem o padrão `2.x.y` do aplicativo; o histórico completo de commits fica em `git log`.
 
+## 2.17.1 — 2026-12-30
+
+### Barra do compositor
+
+- Saíram da barra os botões **Analisar arquivo** e **Desfazer**: markup, estilos, handlers e IPCs `archive:analyze-file` (main e preload). A análise de arquivos continua disponível para os agentes pela ferramenta MCP `file_analyze` (`runtime/file-analyzer.cjs`, `analyzer-pe.cjs`, `analyzer-rules.cjs`).
+- "Melhorar" passa a só substituir o texto do compositor.
+- Sobra espaço para **Jailbreak** ficar visível. Em janela estreita (< 690 px na skin Infinity, ou no tight da barra padrão) a barra quebra em duas linhas (`data-wrap="1"`) com histerese, em vez de esconder botão atrás do pill Rede.
+
+### Auto-rotação mais rápida
+
+- Daemon AutoWARP 1.0.3: poll de 3 s → 500 ms, cache de mensagens por sessão (chave `time.updated`, TTL 4 s), espera do idle 700 → 150 ms, retry de envio 5 s → 750 ms, espera pós-falha de rotação 15 s → 2 s.
+- Fim do backoff crescente (4/6/8… s) entre limites consecutivos; a pausa longa por streak continua.
+- Só reaproveita o IP recém-trocado quando a troca aconteceu **depois** do erro; limite que volta depois da troca exige rotação nova (antes reutilizava o mesmo IP e o limite repetia na hora).
+- Main: desligar a auto-rotação grava `stop.flag` direto (sem spawnar o CLI, resposta em ~40 ms), subir o daemon checa o pid a cada 40 ms, e a varredura de destravamento do painel de limite roda a cada 400 ms com trava de sobreposição.
+- Renderer: retry 2,5 s → 700 ms, checagem periódica 5 s → 1 s, espera pelo botão Enviar em passos de 50 ms.
+
+### Versão
+
+- `2.17.1` no app, no runtime, no MCP (`archive-skills`) e no instalador (`ArchiveCode-Setup.exe`).
+
 ## 2.17.0 — 2026-12-30
 
 ### Recursos portados

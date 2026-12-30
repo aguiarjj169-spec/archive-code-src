@@ -1,4 +1,4 @@
-// Teste do runtime Archive Code 2.17.0: resolve caminhos, inicializa em diretorios temporarios,
+// Teste do runtime Archive Code 2.17.1: resolve caminhos, inicializa em diretorios temporarios,
 // confere conteudo semeado, sincronizacao .opencode, MCP unico archive-skills (nativo + SKW por proxy),
 // ditado de modelo unico, preferencias, atualizador GitHub, WARP em modo proxy e recursos do overlay.
 const fs = require('node:fs');
@@ -307,7 +307,7 @@ const checks = {
       e.ARCHIVE_PROFILE_ROOT === paths.profile && e.ARCHIVE_CONFIG_ROOT === paths.config && e.ARCHIVE_INSTALL_ROOT === install && !('OPENCODE_CONFIG' in e);
   })(),
   defaultPort: DEFAULT_PORT === 3088 && state.port === undefined,
-  runtimeVersion: RUNTIME_VERSION === '2.17.0' && MCP_NAME === 'archive-skills' && SKW_MCP_NAME === 'SKW-CRACKER-V3' && LEGACY_MCP_NAMES.includes('SKW-CRACKER-V3') && LEGACY_MCP_NAMES.includes('skw-crack-v3-mcp'),
+  runtimeVersion: RUNTIME_VERSION === '2.17.1' && MCP_NAME === 'archive-skills' && SKW_MCP_NAME === 'SKW-CRACKER-V3' && LEGACY_MCP_NAMES.includes('SKW-CRACKER-V3') && LEGACY_MCP_NAMES.includes('skw-crack-v3-mcp'),
   mcpEmbedded: Array.isArray(mcp?.command) && mcp.command[0] === paths.node && mcp.command[1] === paths.mcpServer && mcp.command.includes('--mcp') && mcp.command.includes('all') && mcp.enabled === true,
   mcpSingle: mcpKeys.length === 1 && mcpKeys[0] === MCP_NAME && projectMcpKeys.length === 1 && projectMcpKeys[0] === MCP_NAME,
   mcpLegacyRemoved: LEGACY_MCP_NAMES.every(n => !config.mcp?.[n]) && !projectConfig.mcp?.['SKW-CRACKER-V2'] && !projectConfig.mcp?.[SKW_MCP_NAME] && !cleanConfig.mcp?.[SKW_MCP_NAME] && !cleanConfig.mcp?.['skw-crack-v3-mcp'],
@@ -336,7 +336,7 @@ const checks = {
   syncMcp: Array.isArray(projectMcp?.command) && projectMcp.command.includes(paths.mcpServer) && projectMcp.enabled === true,
   syncSkwMerged: projectConfig.mcp?.[SKW_MCP_NAME] === undefined && projectMcpKeys.length === 1,
   syncManifestMcp: Array.isArray(sync.mcp) && sync.mcp.length === 1 && sync.mcp[0] === MCP_NAME,
-  mcpServerInit: initResult?.serverInfo?.name === 'archive-skills' && initResult?.serverInfo?.version === '2.17.0',
+  mcpServerInit: initResult?.serverInfo?.name === 'archive-skills' && initResult?.serverInfo?.version === '2.17.1',
   mcpTools: Array.isArray(toolsResult?.tools) && toolsResult.tools.some(t => t.name === 'skill_router_suggest') && toolsResult.tools.length >= 51 && ['screen_info', 'screen_capture', 'screen_ocr', 'screen_stream_start', 'screen_stream_stop', 'screen_stream_status', 'screen_look', 'screen_burst', 'screen_watch', 'window_list', 'window_focus', 'window_action', 'mouse_move', 'mouse_click', 'mouse_drag', 'mouse_scroll', 'keyboard_type', 'keyboard_key', 'keyboard_state', 'clipboard', 'ui_find', 'ui_invoke'].every(n => toolsResult.tools.some(t => t.name === n))
     && skwNames.every(n => toolsResult.tools.some(t => t.name === 'skw_' + n && /^\[SKW CRACKER V3\]/.test(t.description || ''))),
   mcpSkwProxy: skwStatusIsError === false && skwStatusText.includes('SKW CRACK V3') && skwStatusText.includes('status_cracker') && skwAmbienteText.trim().length > 0 && byId(7)?.result?.isError !== true,
@@ -648,13 +648,24 @@ checks.usageIndicatorHidden = customCss.includes('[data-component="progress-circ
 checks.providersLegacy = providersJs.includes('Adicionar provedor customizado') && providersJs.includes('archive-provider-dialog') && providersJs.includes('api.detectModels') && providersJs.includes('api.saveProvider') && !providersJs.includes('archive-free-open') && !providersJs.includes('archive-free-signup') && !providersJs.includes('Criar chave') && !providersJs.includes('api.freeApis') && !providersJs.includes('archive-free-dialog') && !providersJs.includes('archive-free-item');
 checks.autoUpdateDisabled = updatesMain.includes('registerArchiveUpdates') && updatesMain.includes('archive:app-version') && updatesMain.includes('archive:update-check') && updatesMain.includes('archive:update-download') && updatesMain.includes('archive:update-install') && updatesMain.includes('newerVersion') && updatesMain.includes('api.github.com') && updatesMain.includes('ArchiveCode-Setup.exe') && updatesMain.includes('sha256') && !updatesMain.includes('pickRelease') && !updatesMain.includes('disabled: true') && customJs.includes('api.updateCheck()') && customJs.includes('api.updateDownload()') && customJs.includes('api.updateInstall()') && customJs.includes('archive-update-check') && preloadIndex.includes('updateCheck:') && preloadIndex.includes('onUpdateProgress:');
 // v2.17.0: recursos do resenha-code 1.0.3 portados para o Archive (so o que faz sentido):
-// analisador de arquivos, missoes da sessao, consumo total, limpar limite gratis,
-// skills inteligente, importar jailbreak de Downloads e atualizador ocioso.
-checks.analyzerUi = customJs.includes('openAnalyzerModal') && customJs.includes('ANALYZER_SEV_KEYS') && customJs.includes('class="archive-analyze"') && customJs.includes('api.analyzeFile') && customJs.includes('archive-an-')
-  && customCss.includes('.archive-analyze') && customCss.includes('.archive-an-');
-checks.analyzerRuntime = fs.existsSync(path.join(runtime, 'file-analyzer.cjs')) && fs.existsSync(path.join(runtime, 'analyzer-pe.cjs')) && fs.existsSync(path.join(runtime, 'analyzer-rules.cjs'))
-  && mainCustom.includes("ipcMain.handle('archive:analyze-file'") && mainCustom.includes("require(path.join(root,'runtime','file-analyzer.cjs'))") && preloadIndex.includes("invoke('archive:analyze-file'")
+// missoes da sessao, consumo total, limpar limite gratis, skills inteligente, importar
+// jailbreak de Downloads e atualizador ocioso. v2.17.1 tirou da barra os botoes
+// "Analisar arquivo" e "Desfazer"; o motor do analisador segue so no MCP (file_analyze).
+checks.analyzerRemoved = !customJs.includes('archive-analyze') && !customJs.includes('openAnalyzerModal') && !customJs.includes('archive-an-') && !customJs.includes('archive-undo')
+  && !customCss.includes('.archive-analyze') && !customCss.includes('.archive-an-') && !customCss.includes('.archive-undo')
+  && !mainCustom.includes('archive:analyze-file') && !mainCustom.includes('file-analyzer')
+  && !preloadIndex.includes('archive:analyze-file')
+  && customJs.includes('class="archive-improve"') && customJs.includes('class="archive-jailbreak-lib"');
+checks.analyzerMcp = fs.existsSync(path.join(runtime, 'file-analyzer.cjs')) && fs.existsSync(path.join(runtime, 'analyzer-pe.cjs')) && fs.existsSync(path.join(runtime, 'analyzer-rules.cjs'))
   && Array.isArray(toolsResult?.tools) && toolsResult.tools.some(t => t.name === 'file_analyze');
+checks.autoWarpFast = (() => {
+  const src = fs.readFileSync(path.join(runtime, 'autowarp.mjs'), 'utf8');
+  return src.includes('pollMs: 500') && src.includes('messageCacheTtlMs: 4000') && src.includes('lastRotation.at > ev.time')
+    && !src.includes('Math.min(90000') && src.includes('interruptibleSleep(750)')
+    && mainCustom.includes('stop.flag') && mainCustom.includes('}, 400).unref') && !mainCustom.includes('runAutoWarpCli')
+    && customJs.includes('AUTO_WARP_RETRY_MS = 700') && customJs.includes('delay = 120');
+})();
+checks.toolbarWrap = customJs.includes('bar.dataset.wrap') && customCss.includes('.archive-tools[data-wrap="1"]') && customJs.includes('clientWidth < 690');
 checks.missionsUi = customJs.includes('mountMissions') && customJs.includes("root.className = 'archive-missions'") && customJs.includes('api.sessionTodos') && customJs.includes('MISSIONS_POLL_MS') && customJs.includes('refreshMissions')
   && mainCustom.includes("ipcMain.handle('archive:session-todos'") && preloadIndex.includes("invoke('archive:session-todos'") && customCss.includes('.archive-missions');
 checks.contextUsageUi = customJs.includes('api.contextUsage') && customJs.includes('archive-usage-session') && customJs.includes('ensureUsagePanel') && customJs.includes('[data-slot="session-usage-content"]')

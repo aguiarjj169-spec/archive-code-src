@@ -1,5 +1,5 @@
 // Roteiro CDP de verificacao do Archive Code: tela inicial, wordmark, barra unica,
-// biblioteca de jailbreaks (listar/ler/salvar/ativar/desativar), melhorar/desfazer,
+// biblioteca de jailbreaks (listar/ler/salvar/ativar/desativar), melhorar,
 // chip Auto WARP (toggle persistido) e criar jailbreak.
 // Uso: node tools/archive-probe.js <porta> <dir-saida>
 const fs = require('node:fs');
@@ -269,7 +269,7 @@ async function main() {
     return { afterSave, afterActivate, blockOn, afterDeactivate, blockOff, previousActive: previous.active, restored, cleanup };
   });
 
-  await step('melhorar-e-desfazer', async () => {
+  await step('melhorar', async () => {
     const before = await evaluate(`(() => {
       const ed = document.querySelector('[data-component="composer-editor"][contenteditable="true"]');
       if (!ed) return null;
@@ -285,14 +285,11 @@ async function main() {
     const deadline = Date.now() + 100000;
     while (Date.now() < deadline) {
       await sleep(800);
-      state = await evaluate(`(() => { const b = document.querySelector('.archive-tools .archive-improve'); const ed = document.querySelector('[data-component="composer-editor"][contenteditable="true"]'); return { disabled: b?.disabled, label: b?.textContent, text: ed?.innerText?.trim() || '', toast: document.querySelector('.archive-toast')?.textContent || '', undoHidden: document.querySelector('.archive-tools .archive-undo')?.hidden }; })()`);
+      state = await evaluate(`(() => { const b = document.querySelector('.archive-tools .archive-improve'); const ed = document.querySelector('[data-component="composer-editor"][contenteditable="true"]'); return { disabled: b?.disabled, label: b?.textContent, text: ed?.innerText?.trim() || '', toast: document.querySelector('.archive-toast')?.textContent || '' }; })()`);
       if (state && state.disabled === false && state.label === '✦ Melhorar') break;
     }
     report.shots.improve = await shot('05-improve.png');
-    await evaluate(`document.querySelector('.archive-tools .archive-undo')?.click()`);
-    await sleep(500);
-    const afterUndo = await evaluate(`(() => { const ed = document.querySelector('[data-component="composer-editor"][contenteditable="true"]'); return { text: ed?.innerText?.trim() || '', undoHidden: document.querySelector('.archive-tools .archive-undo')?.hidden, toast: document.querySelector('.archive-toast')?.textContent || '' }; })()`);
-    return { before, after: state, afterUndo, restored: afterUndo.text === before };
+    return { before, after: state, improved: !!state && state.text !== before };
   });
 
   await step('criar-jailbreak', async () => {

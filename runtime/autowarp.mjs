@@ -14,7 +14,7 @@ import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);
 const freeLimitReset = require('./free-limit-reset.cjs');
 const SCRIPT = fileURLToPath(import.meta.url);
-const VERSION = '1.0.2';
+const VERSION = '1.0.3';
 const HOME = os.homedir();
 const APPDATA = process.env.APPDATA || path.join(HOME, 'AppData', 'Roaming');
 const LOCALAPPDATA = process.env.LOCALAPPDATA || path.join(HOME, 'AppData', 'Local');
@@ -31,16 +31,17 @@ const CONFIG_FILE = process.env.AUTOWARP_CONFIG || path.join(STATE_DIR, 'config.
 const DEFAULTS = {
   // 'auto' varre os locais conhecidos; 'listed' usa só serviceFiles (testes / uso restrito)
   discovery: 'auto',
-  pollMs: 3000,
+  pollMs: 500,
   discoveryTtlMs: 15000,
   recentMinutes: 60,
+  messageCacheTtlMs: 4000,
   startGraceMinutes: 15,
   continuation: 'Continue de onde você parou. Retome exatamente a tarefa anterior do ponto em que foi interrompida e siga até concluir.',
   ipProbeUrl: 'https://www.cloudflare.com/cdn-cgi/trace',
   warpCli: '',
   warpArgs: [],
   maxRotateAttempts: 12,
-  rotateFailWaitMs: 15000,
+  rotateFailWaitMs: 2000,
   rotateCooldownMs: 12000,
   // Depois de N continuações seguidas que voltam ao mesmo limite, pausa em vez de insistir
   // a cada 60 s (o retryAfterMs do provedor define a espera, limitada por min/max).
@@ -141,7 +142,7 @@ function interruptibleSleep(ms) {
     const deadline = Date.now() + ms;
     const timer = setInterval(() => {
       if (Date.now() >= deadline || stopRequested()) { clearInterval(timer); resolve(); }
-    }, 150);
+    }, 50);
   });
 }
 
@@ -536,6 +537,7 @@ function clearProviderLimits(cfg, providerID) {
 
 // ---------- daemon ----------
 const queuedKeys = new Set();
+const messageCache = new Map();
 let lastRotation = null;
 
 async function latestMessages(svc, sessionId, limit) {
@@ -554,7 +556,7 @@ async function waitIdle(svc, sessionId, ms) {
       if (!((t.busy || 0) > (t.idle || 0))) return;
     } catch {}
     if (Date.now() > deadline || stopRequested()) return;
-    await interruptibleSleep(700);
+    await interruptibleSleep(150);
   }
 }
 
@@ -580,11 +582,17 @@ async function scanServices(cfg, services, state, startedAt, queue) {
       const updated = s.time?.updated || s.time?.created || 0;
       if (now - updated > recentMs) continue;
 
+      const key = svc.origin + '|' + s.id;
+      const cached = messageCache.get(key);
       let msgs;
-      try { msgs = await latestMessages(svc, s.id, 8); } catch { continue; }
+      if (cached && cached.updated === updated && now - cached.at < cfg.messageCacheTtlMs) {
+        msgs = cached.msgs;
+      } else {
+        try { msgs = await latestMessages(svc, s.id, 8); } catch { continue; }
+        messageCache.set(key, { updated, msgs, at: now });
+      }
       if (!msgs.length) continue;
 
-      const key = svc.origin + '|' + s.id;
       const lastEv = state.handled[key] || 0;
 
       // sessão voltou a andar depois de uma continuação → zera o backoff e a pausa
@@ -677,20 +685,14 @@ async function handleEvent(cfg, state, ev) {
     clearProviderLimits(cfg, providerID);
     clearFreeLimitState(tag);
 
-    // 4) backoff quando o mesmo limite volta depois das nossas continuações
-    if (streak > 0) {
-      const wait = Math.min(90000, 3000 * 2 ** Math.min(streak, 5));
-      log(`${tag}: limite voltou (${streak} continuação(ões) anteriores); aguardando ${Math.round(wait / 1000)}s`);
-      await interruptibleSleep(wait);
-      if (stopRequested()) return;
-    }
-
-    // 5) IP novo via WARP (ou reaproveita a troca feita há poucos segundos por outra sessão)
+    // 4) IP novo via WARP: reaproveita a troca só quando ela aconteceu depois deste erro
+    // (outra sessão já rotacionou para ele); erro surgido depois da troca exige IP novo.
     let ip = '';
-    if (lastRotation && Date.now() - lastRotation.at < cfg.rotateCooldownMs) {
+    if (lastRotation && lastRotation.at > ev.time && Date.now() - lastRotation.at < cfg.rotateCooldownMs) {
       ip = lastRotation.ip;
       log(`${tag}: usando o IP novo recém-trocado (${ip})`);
     } else {
+      if (streak > 0) log(`${tag}: limite voltou (${streak} continuação(ões) anteriores); rotacionando de novo`);
       for (;;) {
         if (stopRequested()) return;
         try {
@@ -709,7 +711,7 @@ async function handleEvent(cfg, state, ev) {
     }
     if (stopRequested()) return;
 
-    // 6) a sessão continua no erro? (o usuário pode ter mandado algo durante a troca)
+    // 5) a sessão continua no erro? (o usuário pode ter mandado algo durante a troca)
     const after = await latestMessages(ev.svc, ev.sessionId, 8).catch(() => []);
     if (after.some(m => (m.time?.created || 0) > ev.time && m.type === 'user')) {
       log(`${tag}: usuário continuou durante a troca; continuação não enviada`);
@@ -718,7 +720,7 @@ async function handleEvent(cfg, state, ev) {
       return;
     }
 
-    // 7) envia a continuação, insistindo em erro passageiro
+    // 6) envia a continuação, insistindo em erro passageiro
     let loggedFail = 0;
     for (;;) {
       if (stopRequested()) return;
@@ -739,7 +741,7 @@ async function handleEvent(cfg, state, ev) {
       } catch (e) {
         if (Date.now() - loggedFail > 30000) { log(`${tag}: envio falhou (${e.message}); tento de novo`); loggedFail = Date.now(); }
       }
-      await interruptibleSleep(5000);
+      await interruptibleSleep(750);
     }
   } catch (e) {
     log(`${tag}: erro inesperado ao tratar o limite: ${e.message}`);
@@ -793,6 +795,7 @@ async function daemonMain(foreground) {
       const cutoff = Date.now() - 30 * 86400_000;
       for (const [k, v] of Object.entries(state.handled)) if (!(v > cutoff)) delete state.handled[k];
       for (const [k, v] of Object.entries(state.cooldowns || {})) if (!(v?.until > cutoff)) delete state.cooldowns[k];
+      for (const [k, v] of messageCache) if (Date.now() - (v.at || 0) > 3600000) messageCache.delete(k);
       try { writeState(state); } catch (e) { log('aviso: não gravei state.json: ' + e.message); }
       await interruptibleSleep(cfg.pollMs);
     }

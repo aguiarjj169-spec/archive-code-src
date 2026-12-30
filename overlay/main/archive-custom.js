@@ -15,7 +15,6 @@ const { createLibrary }=require(path.join(root,'runtime','jailbreaks.cjs'));
 const projectLib=require(path.join(root,'runtime','project.cjs'));
 const skillsLib=require(path.join(root,'runtime','archive-skills.cjs'));
 const freeLimitReset=require(path.join(root,'runtime','free-limit-reset.cjs'));
-const fileAnalyzer=require(path.join(root,'runtime','file-analyzer.cjs'));
 const speech=require(path.join(root,'runtime','speech.cjs'));
 const paths=globalThis.archivePaths;
 // Sessoes de parciais do ditado (base-q5_1 em streaming); o final continua em transcribePcm.
@@ -71,24 +70,6 @@ function autoWarpRunner() {
   return { command: process.execPath, env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' } };
 }
 
-function runAutoWarpCli(args, timeoutMs = 15000) {
-  if (!fs.existsSync(autoWarpScript)) return Promise.resolve({ ok: false, code: -1, output: 'runtime/autowarp.mjs ausente' });
-  const { command, env } = autoWarpRunner();
-  return new Promise(resolve => {
-    let settled = false;
-    const finish = result => { if (!settled) { settled = true; resolve(result); } };
-    let child;
-    try { child = spawn(command, [autoWarpScript, ...args], { env, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] }); }
-    catch (error) { finish({ ok: false, code: -1, output: error?.message || String(error) }); return; }
-    let output = '';
-    const collect = chunk => { if (output.length < 8000) output += chunk.toString('utf8'); };
-    child.stdout?.on('data', collect);
-    child.stderr?.on('data', collect);
-    const timer = setTimeout(() => { try { child.kill(); } catch {} finish({ ok: false, code: -1, output: (output + '\nTempo esgotado.').trim() }); }, timeoutMs);
-    child.on('error', error => { clearTimeout(timer); finish({ ok: false, code: -1, output: error?.message || String(error) }); });
-    child.on('close', code => { clearTimeout(timer); finish({ ok: code === 0, code, output: output.trim() }); });
-  });
-}
 
 // Carimbo do runtime/autowarp.mjs que subiu o daemon: o daemon é destacado e sobrevive ao
 // update do app; se o script mudar, o daemon antigo continua rodando o código velho (foi o
@@ -147,9 +128,9 @@ async function ensureAutoWarpDaemon() {
   if (autoWarpStarting) return autoWarpStarting;
   autoWarpStarting = (async () => {
     if (!startAutoWarpDaemon()) return false;
-    const deadline = Date.now() + 15000;
+    const deadline = Date.now() + 10000;
     while (Date.now() < deadline) {
-      await new Promise(resolve => setTimeout(resolve, 100));
+      await new Promise(resolve => setTimeout(resolve, 40));
       if (autoWarpDaemonPid()) return true;
     }
     return false;
@@ -158,9 +139,23 @@ async function ensureAutoWarpDaemon() {
 }
 
 async function stopAutoWarpDaemon() {
-  if (!autoWarpDaemonPid()) return true;
-  await runAutoWarpCli(['stop'], 12000);
-  return !autoWarpDaemonPid();
+  const pid = autoWarpDaemonPid();
+  if (!pid) return true;
+  const stopFile = path.join(autoWarpStateDir(), 'stop.flag');
+  try { fs.mkdirSync(autoWarpStateDir(), { recursive: true }); fs.writeFileSync(stopFile, String(Date.now())); } catch {}
+  const deadline = Date.now() + 1500;
+  while (Date.now() < deadline) {
+    await new Promise(resolve => setTimeout(resolve, 40));
+    if (!autoWarpDaemonPid()) return true;
+  }
+  try { process.kill(pid); } catch {}
+  await new Promise(resolve => setTimeout(resolve, 120));
+  if (!autoWarpDaemonPid()) {
+    try { fs.rmSync(path.join(autoWarpStateDir(), 'daemon.pid'), { force: true }); } catch {}
+    try { fs.rmSync(stopFile, { force: true }); } catch {}
+    return true;
+  }
+  return false;
 }
 
 function readAutoWarp() {
@@ -540,35 +535,6 @@ ipcMain.handle('archive:clear-free-limit', async (event, options) => {
   return { ...result, reload };
 });
 
-// Analisador de arquivos (somente leitura, nada e executado): sem caminho abre o seletor
-// nativo; devolve o relatorio estruturado + texto Markdown pronto para copiar/colar no chat.
-ipcMain.handle('archive:analyze-file', async (event, request) => {
-  check(event);
-  try {
-    let target = typeof request?.path === 'string' ? request.path.trim() : '';
-    if (!target) {
-      const win = BrowserWindow.fromWebContents(event.sender);
-      const options = {
-        title: 'Escolher arquivo para analisar',
-        buttonLabel: 'Analisar',
-        properties: ['openFile'],
-        filters: [
-          { name: 'Executáveis, scripts e documentos', extensions: ['exe', 'dll', 'sys', 'scr', 'cpl', 'ocx', 'msi', 'com', 'ps1', 'bat', 'cmd', 'vbs', 'vbe', 'js', 'jse', 'wsf', 'hta', 'py', 'sh', 'reg', 'lnk', 'pdf', 'doc', 'docm', 'docx', 'xls', 'xlsm', 'xlsx', 'zip', 'jar', 'apk'] },
-          { name: 'Todos os arquivos', extensions: ['*'] }
-        ]
-      };
-      const selected = win && !win.isDestroyed() ? await dialog.showOpenDialog(win, options) : await dialog.showOpenDialog(options);
-      if (selected.canceled || !selected.filePaths?.length) return { ok: false, canceled: true };
-      target = selected.filePaths[0];
-    }
-    const report = await fileAnalyzer.analyzeFile(target);
-    const text = fileAnalyzer.formatReportText(report);
-    return { ok: true, report, text };
-  } catch (error) {
-    return { ok: false, error: error?.message || String(error) };
-  }
-});
-
 // O daemon AutoWARP limpa o free-limit no SQLite ao enviar a continuação; o renderer vivo
 // ainda tem o painel em memória. Quando o contador de continuações sobe, recarrega a janela
 // se o painel de limite estiver na tela (o painel substitui o compositor e some no reload).
@@ -580,21 +546,26 @@ function autoWarpContinuations() {
   } catch { return 0; }
 }
 let autoWarpSeenContinuations = autoWarpContinuations();
+let unlockCheckBusy = false;
 async function unlockFreeLimitWindowsAfterContinuation() {
-  const current = autoWarpContinuations();
-  if (current <= autoWarpSeenContinuations) return;
-  autoWarpSeenContinuations = current;
-  for (const win of BrowserWindow.getAllWindows()) {
-    if (!win || win.isDestroyed()) continue;
-    try {
-      const hasPanel = await win.webContents.executeJavaScript(
-        "!!document.querySelector('[data-component=\"session-free-limit\"]')", true
-      ).catch(() => false);
-      if (hasPanel && !win.isDestroyed()) win.webContents.reload();
-    } catch {}
-  }
+  if (unlockCheckBusy) return;
+  unlockCheckBusy = true;
+  try {
+    const current = autoWarpContinuations();
+    if (current <= autoWarpSeenContinuations) return;
+    autoWarpSeenContinuations = current;
+    for (const win of BrowserWindow.getAllWindows()) {
+      if (!win || win.isDestroyed()) continue;
+      try {
+        const hasPanel = await win.webContents.executeJavaScript(
+          "!!document.querySelector('[data-component=\"session-free-limit\"]')", true
+        ).catch(() => false);
+        if (hasPanel && !win.isDestroyed()) win.webContents.reload();
+      } catch {}
+    }
+  } finally { unlockCheckBusy = false; }
 }
-setInterval(() => { unlockFreeLimitWindowsAfterContinuation().catch(() => {}); }, 2500).unref?.();
+setInterval(() => { unlockFreeLimitWindowsAfterContinuation().catch(() => {}); }, 400).unref?.();
 
 // Consumo total da sessão + contexto estimado da janela (painel Contexto do overlay).
 const SESSION_ID_RE = /^[A-Za-z0-9_-]{8,128}$/;

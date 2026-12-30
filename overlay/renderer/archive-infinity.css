@@ -519,6 +519,12 @@ html[data-archive-skin="infinity"] .archive-tools {
   scrollbar-width: none;
 }
 html[data-archive-skin="infinity"] .archive-tools::-webkit-scrollbar { display: none; }
+html[data-archive-skin="infinity"] .archive-tools[data-wrap="1"] {
+  flex-wrap: wrap !important;
+  overflow-x: hidden !important;
+  row-gap: 4px !important;
+}
+html[data-archive-skin="infinity"] .archive-tools[data-wrap="1"] .archive-net-pill { margin-left: auto; }
 html[data-archive-skin="infinity"] .archive-tools button,
 html[data-archive-skin="infinity"] .archive-tools[data-density="medium"] button,
 html[data-archive-skin="infinity"] .archive-tools[data-density="narrow"] button,

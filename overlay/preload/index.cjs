@@ -19,7 +19,6 @@ const archiveApi={
   contextUsage:request=>e.ipcRenderer.invoke('archive:context-usage',request||{}),
   sessionTodos:request=>e.ipcRenderer.invoke('archive:session-todos',request||{}),
   clearFreeLimit:options=>e.ipcRenderer.invoke('archive:clear-free-limit',options||{}),
-  analyzeFile:request=>e.ipcRenderer.invoke('archive:analyze-file',request||{}),
   wallpaperGet:()=>e.ipcRenderer.invoke('archive:wallpaper-get'),
   wallpaperChoose:()=>e.ipcRenderer.invoke('archive:wallpaper-choose'),
   soundGet:()=>e.ipcRenderer.invoke('archive:sound-get'),
