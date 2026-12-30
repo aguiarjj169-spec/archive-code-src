@@ -2,7 +2,6 @@ const net = require('node:net');
 const { initialize, resolvePaths, environment } = require('./paths.cjs');
 const createSettings = require('./agents-settings.cjs');
 const warpLib = require('./warp.cjs');
-const torLib = require('./tor.cjs');
 const vpnLib = require('./vpn.cjs');
 
 const proxyKeys = ['HTTP_PROXY', 'HTTPS_PROXY', 'http_proxy', 'https_proxy', 'ALL_PROXY', 'all_proxy'];
@@ -10,12 +9,10 @@ const LOOPBACK = ['127.0.0.1', 'localhost', '::1'];
 const WARP_PROXY_PORT = 40000;
 const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
 let warpController = null;
-let torController = null;
 let vpnController = null;
 let configDir = '';
-let torState = { ready: false, error: '' };
 let warpProxyState = { ready: false, error: '', port: 0 };
-let ipOptions = { ipMethod: 'warp', ipCommand: '', ipRestore: '', torPath: '', effort: 'auto' };
+let ipOptions = { ipMethod: 'warp', ipCommand: '', ipRestore: '', effort: 'auto' };
 
 // Le a escolha de rede salva pelo overlay (archive-ui.json no config do Archive).
 function readIpOptions() {
@@ -26,7 +23,6 @@ function readIpOptions() {
       ipMethod: saved.ipMethod,
       ipCommand: saved.ipCommand,
       ipRestore: saved.ipRestore,
-      torPath: saved.torPath,
       effort: saved.effort,
       autoUpdate: saved.autoUpdate
     };
@@ -39,34 +35,14 @@ function warp() {
   return warpController;
 }
 
-function tor() {
-  if (!torController) torController = torLib.createTorController({ settings: () => readIpOptions() });
-  return torController;
-}
-
-// Sobe o Tor (ou adota um Tor externo ja em execucao com a mesma senha de controle) e
-// registra a falha para o status/prepare mostrarem a causa em vez de um proxy morto.
-async function startTor() {
-  const controller = tor();
-  try {
-    await controller.start();
-    torState = { ready: true, error: '' };
-  } catch (error) {
-    torState = { ready: false, error: error?.message || String(error) };
-    throw error;
-  }
-  return controller;
-}
-
 function vpn() {
   if (!vpnController) vpnController = vpnLib.createVpnController({ warp: warp(), findWarpExe: () => warpLib.findWarpCli() });
   return vpnController;
 }
 
 // O motor do Archive (Bun) precisa do proxy HTTP em HTTP_PROXY/HTTPS_PROXY/ALL_PROXY;
-// socks5h:// e recusado pelo Bun (UnsupportedProxyProtocol). O Tor expoe HTTP CONNECT
-// em 127.0.0.1:9052 (HTTPTunnelPort) e o WARP em modo proxy expoe HTTP CONNECT em
-// 127.0.0.1:<porta>; os dois metodos usam esse endereco.
+// socks5h:// e recusado pelo Bun (UnsupportedProxyProtocol). O WARP em modo proxy do
+// Infinity expoe HTTP CONNECT em 127.0.0.1:<porta> anunciada pelo proprio warp-cli.
 function setProxyEnv(env, proxy) {
   for (const name of proxyKeys) env[name] = proxy;
   // O servico local (127.0.0.1:3088), o MCP e o sidecar nunca podem sair pelo proxy.
@@ -80,7 +56,6 @@ function setProxyEnv(env, proxy) {
 
 function active(options) {
   const merged = options && typeof options === 'object' ? { ...readIpOptions(), ...options } : readIpOptions();
-  if (merged.ipMethod === 'tor') return tor();
   if (merged.ipMethod === 'auto') return vpn();
   return warp();
 }
@@ -89,9 +64,7 @@ function configure(profile, options = {}) {
   configDir = options.config || configDir;
   if (options.ipOptions) Object.assign(ipOptions, options.ipOptions);
   warpController = warpLib.createController({ profile, ipOptions: () => readIpOptions() });
-  torController = torLib.createTorController({ profile, settings: () => readIpOptions() });
   vpnController = vpnLib.createVpnController({ warp: warpController, findWarpExe: () => warpLib.findWarpCli() });
-  torState = { ready: false, error: '' };
   warpProxyState = { ready: false, error: '', port: 0 };
   return warpController;
 }
@@ -186,17 +159,7 @@ async function prepare(options = {}) {
   configure(paths.profile, { config: paths.config });
   const env = removeLegacyProxy(environment(paths));
   const opts = readIpOptions();
-  if (opts.ipMethod === 'tor') {
-    // HTTP CONNECT local do Tor (HTTPTunnelPort): o fetch do Bun nao aceita socks5h://.
-    // O Tor sobe (ou e adotado) antes de apontar o motor para 127.0.0.1:9052; se falhar,
-    // o motor nasce direto em vez de preso a uma porta que ninguem escuta.
-    try {
-      await startTor();
-      setProxyEnv(env, 'http://127.0.0.1:' + tor().ports.http);
-    } catch (error) {
-      torState = { ready: false, error: error?.message || String(error) };
-    }
-  } else if (opts.ipMethod === 'warp') {
+  if (opts.ipMethod === 'warp') {
     // WARP proxy local: tenta rapido (max 6s) para NAO travar o boot.
     // Se falhar/demorar, sobe sem proxy; a UI conecta depois pelo botao Rede.
     try {
@@ -212,15 +175,12 @@ async function prepare(options = {}) {
       warpProxyState = { ready: false, error: error?.message || String(error), port: 0 };
     }
   }
-  return { paths, env, tor: { ready: torState.ready, error: torState.error }, warpProxy: { ...warpProxyState } };
+  return { paths, env, warpProxy: { ...warpProxyState } };
 }
 
 async function status(overrides) {
   const merged = { ...readIpOptions(), ...(overrides && typeof overrides === 'object' ? overrides : {}) };
   const result = await active(merged).status();
-  if (merged.ipMethod === 'tor' && torState.error && !torState.ready && !result.Connected) {
-    return { ...result, Reason: 'start-failed', Message: torState.error };
-  }
   if (merged.ipMethod === 'warp' && warpProxyState.error && !warpProxyState.ready && !result.Connected) {
     return { ...result, Reason: 'start-failed', Message: warpProxyState.error };
   }
@@ -243,8 +203,6 @@ module.exports = {
   setProxyEnv,
   parseWarpProxyPort,
   ensureWarpProxyMode,
-  tor,
-  startTor,
   status,
   rotate,
   useSystem

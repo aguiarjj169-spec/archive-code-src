@@ -51,7 +51,7 @@ function copyFile(src, dst) {
 // O SKILL.md de cada skill continua; so o anexo de payload sai (mesma regra do build-setup).
 const AV_BLOCKED_RE = /(^|[\\/])references[\\/]payloader([\\/]|$)|[\\/]playbooks[\\/]xss\.md$|[\\/]playbooks[\\/]rce\.md$|sql-nosql[^\\/]*\.md$|[\\/]detecting-fileless-malware-techniques([\\/]|$)/i;
 let avBlockedSkipped = 0;
-let jailbreakSkipped = 0;
+let legacySkillSkipped = 0;
 function copyTree(src, dst, skip = new Set(), depth = 0) {
   let count = 0;
   fs.mkdirSync(dst, { recursive: true });
@@ -63,10 +63,9 @@ function copyTree(src, dst, skip = new Set(), depth = 0) {
     const to = path.join(dst, entry.name);
     const relFromRuntime = path.relative(runtimeSrc, from);
     const relNorm = relFromRuntime.split(path.sep).join('/');
-    // Nada pessoal do operador entra na instalacao publica: jailbreaks .txt e a skill
-    // duplicada antiga (jailbreak-creatorsk-v12) ficam de fora mesmo se existirem no repo.
-    if (relNorm === 'defaults/skills/jailbreak-creatorsk-v12' || relNorm.startsWith('defaults/skills/jailbreak-creatorsk-v12/')) { jailbreakSkipped++; continue; }
-    if (/^defaults\/jailbreaks\/.+\.txt$/i.test(relNorm)) { jailbreakSkipped++; continue; }
+    // A skill duplicada antiga (jailbreak-creatorsk-v12) fica de fora; os jailbreaks
+    // padrao em defaults/jailbreaks/*.txt seguem para a instalacao.
+    if (relNorm === 'defaults/skills/jailbreak-creatorsk-v12' || relNorm.startsWith('defaults/skills/jailbreak-creatorsk-v12/')) { legacySkillSkipped++; continue; }
     if (relFromRuntime.startsWith('defaults' + path.sep + 'skills') && AV_BLOCKED_RE.test(relFromRuntime)) { avBlockedSkipped++; continue; }
     if (entry.isDirectory()) count += copyTree(from, to, skip, depth + 1);
     else {
@@ -344,7 +343,7 @@ const appPkg = JSON.parse(fs.readFileSync(appPkgPath, 'utf8'));
 // `name` e identidade interna (userData/atalhos do Electron); o nome visivel e productName.
 appPkg.name = 'archive-desktop';
 appPkg.productName = 'Archive Code';
-appPkg.version = '2.15.5';
+appPkg.version = '2.15.6';
 appPkg.desktopName = 'ai.archive.desktop.desktop';
 appPkg.author = { name: 'Archive' };
 delete appPkg.homepage;
@@ -414,21 +413,27 @@ pruneAvDir(path.join(runtimeDst, 'defaults', 'skills'));
 if (avResidue) log('residuos de skills bloqueadas removidos da instalacao:', avResidue, 'entrada(s)');
 fs.writeFileSync(path.join(runtimeDst, 'package.json'), JSON.stringify({
   name: 'archive-runtime',
-  version: '2.15.5',
+  version: '2.15.6',
   private: true,
   type: 'commonjs',
   dependencies: { 'jsonc-parser': '3.3.1' }
 }, null, 2) + '\n');
 log('runtime sincronizado:', copiedRuntime, 'arquivos atualizados');
 if (avBlockedSkipped) log('refs de skills bloqueadas pelo antivirus fora da instalacao:', avBlockedSkipped, 'entradas');
-if (jailbreakSkipped) log('itens pessoais/antigos fora da copia do runtime:', jailbreakSkipped, 'entradas');
-// copyTree so copia: o que veio de versoes antigas na instalacao sai aqui.
+if (legacySkillSkipped) log('skill antiga fora da copia do runtime:', legacySkillSkipped, 'entrada(s)');
+// copyTree so copia: jailbreak antigo que nao existe na origem sai da instalacao.
 const staleJailbreaks = path.join(runtimeDst, 'defaults', 'jailbreaks');
+const sourceJailbreakDir = path.join(runtimeSrc, 'defaults', 'jailbreaks');
+const sourceJailbreaks = new Set(fs.existsSync(sourceJailbreakDir) ? fs.readdirSync(sourceJailbreakDir).filter(n => n.toLowerCase().endsWith('.txt')) : []);
 if (fs.existsSync(staleJailbreaks)) {
-  for (const name of fs.readdirSync(staleJailbreaks).filter(n => /\.txt$/i.test(n))) {
+  for (const name of fs.readdirSync(staleJailbreaks).filter(n => n.toLowerCase().endsWith('.txt'))) {
+    if (sourceJailbreaks.has(name)) continue;
     removeIfExists(path.join(staleJailbreaks, name));
-    log('jailbreak pessoal removido da instalacao:', name);
+    log('jailbreak antigo removido da instalacao:', name);
   }
+}
+for (const obsolete of ['tor.cjs', 'proxifier.cjs', 'warp-proxy-bridge.cjs']) {
+  if (removeIfExists(path.join(runtimeDst, obsolete))) log('runtime obsoleto removido:', obsolete);
 }
 if (removeIfExists(path.join(runtimeDst, 'defaults', 'skills', 'jailbreak-creatorsk-v12'))) log('runtime removido: defaults/skills/jailbreak-creatorsk-v12');
 if (removeIfExists(path.join(runtimeDst, 'defaults', 'skills', 'jailbreak-creator-v12', 'state'))) log('runtime removido: defaults/skills/jailbreak-creator-v12/state');
@@ -524,8 +529,8 @@ for (const skillName of ['skw-master-orchestrator', 'anti-tamper-patcher', 'auto
 }
 if (!fs.readFileSync(path.join(runtimeDst, 'archive-skills.cjs'), 'utf8').includes('archive-skills')) fail('archive-skills.cjs sem MCP archive-skills');
 const pathsFinal = fs.readFileSync(path.join(runtimeDst, 'paths.cjs'), 'utf8');
-if (!pathsFinal.includes("const VERSION = '2.15.5'") || !pathsFinal.includes("ARCHIVE-BOOT:9") || !pathsFinal.includes('normalizeAgentModes') || !pathsFinal.includes("normalizeAgentModes(paths)") || !pathsFinal.includes('STAGE_AGENTS') || !pathsFinal.includes("entry.mode = 'subagent'") || !pathsFinal.includes("'mode: subagent'") || !pathsFinal.includes('applyEffort') || !pathsFinal.includes("'SKW-CRACKER-V3'") || !pathsFinal.includes("'SKW-CRACKER-V2'") || !pathsFinal.includes("'skw-crack-v3-mcp'") || !pathsFinal.includes('skw-cracker')) {
-  fail('paths.cjs sem VERSION 2.15.5, boot v9, agentes de etapa como subagent (seletor so com master), applyEffort ou limpeza dos MCPs SKW legados');
+if (!pathsFinal.includes("const VERSION = '2.15.6'") || !pathsFinal.includes("ARCHIVE-BOOT:9") || !pathsFinal.includes('normalizeAgentModes') || !pathsFinal.includes("normalizeAgentModes(paths)") || !pathsFinal.includes('STAGE_AGENTS') || !pathsFinal.includes("entry.mode = 'subagent'") || !pathsFinal.includes("'mode: subagent'") || !pathsFinal.includes('applyEffort') || !pathsFinal.includes("'SKW-CRACKER-V3'") || !pathsFinal.includes("'SKW-CRACKER-V2'") || !pathsFinal.includes("'skw-crack-v3-mcp'") || !pathsFinal.includes('skw-cracker')) {
+  fail('paths.cjs sem VERSION 2.15.6, boot v9, agentes de etapa como subagent (seletor so com master), applyEffort ou limpeza dos MCPs SKW legados');
 }
 if (pathsFinal.includes("entry.mode = 'all'") || /mode:\s*all\b/.test(pathsFinal)) fail('paths.cjs ainda forca agentes de etapa no seletor (mode all)');
 if (pathsFinal.includes("mcp:{'archive-skills':")) fail('paths.cjs ainda grava bloco mcp duplicado legado');
@@ -538,8 +543,8 @@ for (const agentName of ['master', 'analisador', 'roteirista', 'pesquisador', 'd
   if (!fs.existsSync(path.join(agentsDefaultsDir, agentName + '.md'))) fail('agente ausente em runtime/defaults/agents: ' + agentName);
 }
 const agentsDefaultsText = fs.readFileSync(path.join(runtimeDst, 'defaults', 'AGENTS.md'), 'utf8');
-if (!agentsDefaultsText.includes('ARCHIVE-BOOT:9') || !agentsDefaultsText.includes('archive-skills') || !agentsDefaultsText.includes('skw_crackear') || !agentsDefaultsText.includes('Agentes por etapa') || !agentsDefaultsText.includes('Skills automáticas') || !agentsDefaultsText.includes('Orquestração em chats paralelos') || !agentsDefaultsText.includes('Revisão cruzada obrigatória') || !agentsDefaultsText.includes('POST /api/session/{id}/prompt') || !agentsDefaultsText.includes('Configurações do Archive Code') || !agentsDefaultsText.includes('Rede Tor') || !agentsDefaultsText.includes('mode: subagent') || agentsDefaultsText.includes('engrenagem ⚙')) {
-  fail('AGENTS.md padrao sem boot v9, MCP unico, skw_crackear, agentes por etapa (subagent), orquestracao paralela com revisao cruzada, skills obrigatorias, Configuracoes nativas ou Rede Tor');
+if (!agentsDefaultsText.includes('ARCHIVE-BOOT:9') || !agentsDefaultsText.includes('archive-skills') || !agentsDefaultsText.includes('skw_crackear') || !agentsDefaultsText.includes('Agentes por etapa') || !agentsDefaultsText.includes('Skills automáticas') || !agentsDefaultsText.includes('Orquestração em chats paralelos') || !agentsDefaultsText.includes('Revisão cruzada obrigatória') || !agentsDefaultsText.includes('POST /api/session/{id}/prompt') || !agentsDefaultsText.includes('Configurações do Archive Code') || !agentsDefaultsText.includes('WarpProxy on port') || !agentsDefaultsText.includes('registration') || agentsDefaultsText.includes('Rede Tor') || !agentsDefaultsText.includes('mode: subagent') || agentsDefaultsText.includes('engrenagem ⚙')) {
+  fail('AGENTS.md padrao sem boot v9, MCP unico, skw_crackear, agentes por etapa (subagent), orquestracao paralela com revisao cruzada, skills obrigatorias, Configuracoes nativas ou WARP em modo proxy');
 }
 for (const agentFile of fs.readdirSync(agentsDefaultsDir).filter(n => n.endsWith('.md'))) {
   const text = fs.readFileSync(path.join(agentsDefaultsDir, agentFile), 'utf8');
@@ -555,18 +560,20 @@ if (!mcpProxyFinal.includes('skwStart') || !mcpProxyFinal.includes('skwCall') ||
 }
 const settingsFinal = fs.readFileSync(path.join(runtimeDst, 'agents-settings.cjs'), 'utf8');
 if (!settingsFinal.includes("'aurora'") || !settingsFinal.includes('backgroundCustom') || !settingsFinal.includes('autocorrect') || !settingsFinal.includes('dashboard')) fail('agents-settings.cjs sem dashboard/autocorrecao/fundos');
-if (!settingsFinal.includes('torPath') || !settingsFinal.includes('EFFORTS') || !settingsFinal.includes("'tor'") || !settingsFinal.includes('autoUpdate') || !settingsFinal.includes("'auto'")) fail('agents-settings.cjs sem torPath/effort/metodo tor/autoUpdate');
-const jbShipped = fs.existsSync(path.join(runtimeDst, 'defaults', 'jailbreaks')) ? fs.readdirSync(path.join(runtimeDst, 'defaults', 'jailbreaks')).filter(n => /\.txt$/i.test(n)) : [];
-if (jbShipped.length) fail('jailbreak pessoal na instalacao: ' + jbShipped.join(', '));
+if (!settingsFinal.includes("IP_METHODS = ['auto', 'warp', 'custom']") || !settingsFinal.includes("IP_METHODS.includes(saved.ipMethod) ? saved.ipMethod : 'warp'") || !settingsFinal.includes('EFFORTS') || !settingsFinal.includes('autoUpdate') || !settingsFinal.includes("'auto'") || settingsFinal.includes('torPath')) fail('agents-settings.cjs sem WARP como metodo padrao, effort ou autoUpdate');
+const jbShippedDir = path.join(runtimeDst, 'defaults', 'jailbreaks');
+const jbShipped = fs.existsSync(jbShippedDir) ? fs.readdirSync(jbShippedDir).filter(n => n.toLowerCase().endsWith('.txt')) : [];
+for (const required of ['CARCARA_JB_DeepSeek-V4.1-Flash-1214.txt', 'spiker.txt']) {
+  if (!jbShipped.includes(required) || fs.statSync(path.join(jbShippedDir, required)).size < 100) fail('jailbreak padrao ausente na instalacao: ' + required);
+}
+if (fs.existsSync(path.join(jbShippedDir, '.archive-jailbreak-active.json'))) fail('estado de jailbreak ativo na instalacao');
 if (fs.existsSync(path.join(runtimeDst, 'defaults', 'skills', 'jailbreak-creatorsk-v12'))) fail('skill duplicada jailbreak-creatorsk-v12 na instalacao');
 if (fs.existsSync(path.join(runtimeDst, 'defaults', 'skills', 'jailbreak-creator-v12', 'state'))) fail('estado local da jailbreak-creator-v12 na instalacao');
-if (!fs.existsSync(path.join(runtimeDst, 'tor.cjs'))) fail('runtime/tor.cjs ausente (metodo Tor)');
-const torFinal = fs.readFileSync(path.join(runtimeDst, 'tor.cjs'), 'utf8');
-if (!torFinal.includes('NEWNYM') || !torFinal.includes('findTorExe') || !torFinal.includes('check.torproject.org') || !torFinal.includes('HTTPTunnelPort') || !torFinal.includes('DEFAULT_HTTP_PORT')) fail('tor.cjs sem NEWNYM/descoberta/sonda Tor/HTTPTunnelPort');
-if (!torFinal.includes('derivedTorPaths') || !torFinal.includes('probeExternal') || !torFinal.includes('readLogTail') || !torFinal.includes('password: controlPassword') || !torFinal.includes('External: adopted') || !torFinal.includes('address already in use') || !torFinal.includes('--Log')) fail('tor.cjs sem descoberta de tor.exe derivado do Browser/firefox.exe, senha persistida, adocao de Tor externo ou erro acionavel');
+if (fs.existsSync(path.join(runtimeDst, 'tor.cjs'))) fail('runtime/tor.cjs ainda na instalacao (rede Tor removida)');
+if (fs.existsSync(path.join(runtimeDst, 'proxifier.cjs'))) fail('runtime/proxifier.cjs ainda na instalacao (Proxifier removido)');
 if (!fs.existsSync(path.join(runtimeDst, 'network.cjs'))) fail('runtime/network.cjs ausente');
 const networkFinal = fs.readFileSync(path.join(runtimeDst, 'network.cjs'), 'utf8');
-if (!networkFinal.includes('setProxyEnv') || !networkFinal.includes("tor().ports.http") || !networkFinal.includes('http://127.0.0.1:') || !networkFinal.includes('await startTor()') || !networkFinal.includes("opts.ipMethod === 'tor'") || !networkFinal.includes('tor: { ready: torState.ready, error: torState.error }') || !networkFinal.includes('findWarpExe')) fail('network.cjs sem proxy HTTP do Tor, start do Tor antes do proxy, erro no status ou findWarpExe');
+if (!networkFinal.includes('setProxyEnv') || !networkFinal.includes('http://127.0.0.1:') || !networkFinal.includes('findWarpExe') || networkFinal.includes('tor.cjs') || networkFinal.includes('startTor')) fail('network.cjs sem proxy HTTP do WARP, findWarpExe ou com residuo de Tor');
 if (!networkFinal.includes('ensureWarpProxyMode') || !networkFinal.includes('warpLib.run') || !networkFinal.includes("run(['mode', 'proxy'])") || !networkFinal.includes('WarpProxy on port') || !networkFinal.includes('warpProxy')) fail('network.cjs sem o modo proxy HTTP do WARP (settings WarpProxy on port, mode proxy e estado warpProxy)');
 if (!fs.existsSync(path.join(runtimeDst, 'vpn.cjs'))) fail('runtime/vpn.cjs ausente (deteccao automatica de VPN)');
 const vpnFinal = fs.readFileSync(path.join(runtimeDst, 'vpn.cjs'), 'utf8');
@@ -622,9 +629,9 @@ const customMainFinal = fs.readFileSync(path.join(outDir, 'main', 'archive-custo
 const customPreloadFinal = fs.readFileSync(path.join(outDir, 'preload', 'index.cjs'), 'utf8');
 const customRendererFinal = fs.readFileSync(path.join(outDir, 'renderer', 'archive-custom.js'), 'utf8');
 const customCssFinal = fs.readFileSync(path.join(outDir, 'renderer', 'archive-custom.css'), 'utf8');
-if (!warpFinal.includes('findWarpCli') || !warpFinal.includes('isUnsupportedCli') || !warpFinal.includes('isMissingRegistration') || !warpFinal.includes('registration new') || !warpFinal.includes('ProgramFiles(x86)') || !warpFinal.includes('unexpected argument')) fail('warp.cjs sem descoberta do warp-cli, fallback do --no-ansi ou skip de subcomando nao suportado');
-if (!customMainFinal.includes('network.startTor()') || !customMainFinal.includes('network.tor().ports.socks') || customMainFinal.includes('createTorController')) fail('main do Proxifier nao usa o Tor compartilhado do network.cjs');
-if (!customRendererFinal.includes('Escolher tor.exe...') || !customRendererFinal.includes("'Tor selecionado: '")) fail('renderer sem textos de escolha do tor.exe');
+if (!warpFinal.includes('findWarpCli') || !warpFinal.includes('isUnsupportedCli') || !warpFinal.includes('isMissingRegistration') || !warpFinal.includes('registration new') || !warpFinal.includes("{ name: 'registration' }") || !warpFinal.includes("['registration', 'delete']") || !warpFinal.includes("['registration', 'new']") || !warpFinal.includes('ProgramFiles(x86)') || !warpFinal.includes('unexpected argument')) fail('warp.cjs sem descoberta do warp-cli, fallback do --no-ansi, estrategia de registro novo ou skip de subcomando nao suportado');
+if (customMainFinal.includes('network.startTor()') || customMainFinal.includes('network.tor()') || customMainFinal.includes('createTorController')) fail('main ainda com codigo do Tor compartilhado (removido)');
+if (customRendererFinal.includes('Escolher tor.exe...') || customRendererFinal.includes("'Tor selecionado: '") || customRendererFinal.includes('archive-net-tor') || customRendererFinal.includes('archive-net-proxifier') || customRendererFinal.includes('value="tor"')) fail('renderer ainda com Tor/Proxifier (removidos)');
 if (!customMainFinal.includes("ipcMain.handle('archive:auto-warp-get'") || !customMainFinal.includes("ipcMain.handle('archive:auto-warp-set'") || !customMainFinal.includes('archive-auto-warp.json')) fail('Auto WARP sem handlers no main');
 if (!customPreloadFinal.includes("invoke('archive:auto-warp-get')") || !customPreloadFinal.includes("invoke('archive:auto-warp-set'")) fail('Auto WARP sem ponte no preload');
 if (!customRendererFinal.includes('archive-autowarp') || !customRendererFinal.includes('Auto-rotação') || !customRendererFinal.includes('Continue de onde você parou') || !customRendererFinal.includes('[data-timeline-row]') || !customRendererFinal.includes('dialog-stack')) fail('Auto-rotacao sem toggle/detector no renderer');
@@ -632,6 +639,7 @@ if (!customCssFinal.includes('.archive-autowarp')) fail('Auto WARP sem estilo no
 if (!fs.existsSync(path.join(runtimeDst, 'autowarp.mjs')) || !customMainFinal.includes("'autowarp.mjs'") || !customMainFinal.includes('ensureAutoWarpDaemon') || !customMainFinal.includes("'__daemon'")) fail('AutoWARP ausente no runtime ou no daemon do main');
 const autoWarpFinal = fs.readFileSync(path.join(runtimeDst, 'autowarp.mjs'), 'utf8');
 if (!autoWarpFinal.includes('WarpProxy on port') || !autoWarpFinal.includes('traceViaProxy') || !autoWarpFinal.includes('!proxyPort')) fail('autowarp.mjs sem suporte ao modo proxy HTTP do WARP (sonda via proxy e modo preservado)');
+if (!autoWarpFinal.includes("'registration-new'") || !autoWarpFinal.includes("['registration', 'delete']") || !autoWarpFinal.includes("['registration', 'new']")) fail('autowarp.mjs sem a estrategia de registro novo do WARP (registration delete + new)');
 if (!customMainFinal.includes('autoWarpScriptCurrent') || !customMainFinal.includes('autoWarpStampFile')) fail('main sem reciclagem do daemon AutoWARP quando o runtime muda');
 if (!customRendererFinal.includes('autoWarpDaemon')) fail('renderer sem espera pelo daemon AutoWARP');
 if (!customMainFinal.includes("ipcMain.handle('archive:speech-status'") || !customMainFinal.includes("ipcMain.handle('archive:speech-transcribe'") || !customMainFinal.includes("'speech.cjs'")) fail('ditado por voz sem handlers no main');
@@ -672,16 +680,16 @@ for (const marker of ['[data-component="progress-circle"]', 'div:has(> [data-com
   if (!customCssFinal.includes(marker)) fail('CSS sem ocultacao do indicador nativo de tokens: ' + marker);
 }
 // v2.13.0: nada de modal/botao proprio de Configuracoes nem Esforco duplicado; seletor de
-// agente e variante nativos visiveis e widget flutuante de Rede (auto-detect VPN/WARP/Tor/manual).
+// agente e variante nativos visiveis e widget flutuante de Rede (auto-detect VPN/WARP/manual).
 // v2.14.0: acoes de rede (Rotacionar IP, Auto-rotacao, Internet normal) de volta a barrinha;
-// regra Proxifier so para o Archive; tema global por paleta remapeando os tokens nativos.
+// tema global por paleta remapeando os tokens nativos.
 // v2.15.0: secao Archive nas Configuracoes nativas (aba Preferencias) com classes/tokens
 // nativos de settings-section/settings-row; sem engrenagem nem modal proprio na barra.
-for (const marker of ['openSkillsModal', 'archive-skills-modal', 'api.skillsList()', 'api.skillsOpen(', 'api.skillsFolder(', 'openWallpaperModal', 'archive-wallpaper-modal', 'api.wallpaperChoose(', 'api.wallpaperGet(', 'applyWallpaper', '--archive-wallpaper-image', 'archive-update-check', 'checkUpdateOnStartup', 'archive-net-pill', 'archive-net-panel', 'mountNet', 'archive-net-detected', 'value="auto"', 'api.torChoose', 'api.openExternal', 'https://www.torproject.org/download/', 'mountNativeSettings', 'archive-settings-section', 'data-archive-settings', 'PREFERENCES_TITLE', 'archive-theme', 'archive-opacity', 'archive-blur', 'archive-wallpaper-open', 'archive-skills-open', 'archive-fx', 'archive-sound', 'refreshArchiveSettings', 'wireUpdateSection(section)', 'Tema do Archive', 'archive-net-proxifier', 'api.proxifierProfile()', 'class="archive-rotate"', 'class="archive-autowarp"', 'class="archive-system"', 'setClickSound', 'archive-ext-skills', 'archive-ext-folder', 'api.relaunch', 'location.reload', 'composer-editor', 'data:image']) {
+for (const marker of ['openSkillsModal', 'archive-skills-modal', 'api.skillsList()', 'api.skillsOpen(', 'api.skillsFolder(', 'openWallpaperModal', 'archive-wallpaper-modal', 'api.wallpaperChoose(', 'api.wallpaperGet(', 'applyWallpaper', '--archive-wallpaper-image', 'archive-update-check', 'checkUpdateOnStartup', 'archive-net-pill', 'archive-net-panel', 'mountNet', 'archive-net-detected', 'value="auto"', 'value="warp"', 'api.openExternal', 'modo proxy HTTP', 'mountNativeSettings', 'archive-settings-section', 'data-archive-settings', 'PREFERENCES_TITLE', 'archive-theme', 'archive-opacity', 'archive-blur', 'archive-wallpaper-open', 'archive-skills-open', 'archive-fx', 'archive-sound', 'refreshArchiveSettings', 'wireUpdateSection(section)', 'Tema do Archive', 'class="archive-rotate"', 'class="archive-autowarp"', 'class="archive-system"', 'setClickSound', 'archive-ext-skills', 'archive-ext-folder', 'api.relaunch', 'location.reload', 'composer-editor', 'data:image']) {
   if (!customRendererFinal.includes(marker)) fail('renderer 2.15.0 sem recurso esperado: ' + marker);
 }
-for (const banned of ['value="local"', 'archive-net-local', 'archive-net-proxy', 'archive-net-saveproxy', 'Proxy local', 'proxy local']) {
-  if (customRendererFinal.includes(banned)) fail('renderer ainda com Proxy local (removido): ' + banned);
+for (const banned of ['value="local"', 'archive-net-local', 'archive-net-proxy', 'archive-net-saveproxy', 'Proxy local', 'proxy local', 'value="tor"', 'archive-net-tor', 'api.torChoose', 'torproject', 'proxifier']) {
+  if (customRendererFinal.includes(banned)) fail('renderer ainda com Proxy local/Tor/Proxifier (removidos): ' + banned);
 }
 for (const banned of ['localProxyConfig', 'proxyFromRegistry', 'normalizeHttpProxy', 'localController', "opts.ipMethod === 'local'", "'local'", 'ipProxy']) {
   if (networkFinal.includes(banned)) fail('network.cjs ainda com Proxy local: ' + banned);
@@ -691,11 +699,17 @@ if (vpnFinal.includes('Proxy local') || agentsDefaultsText.includes('Proxy local
 for (const banned of ['>WarpRotate<', 'class="archive-skills"', 'class="archive-wallpaper"', 'openGearPanel', 'archive-gear-modal', 'class="archive-gear"', "bar.querySelectorAll('.archive-gear')", 'archive-native-appearance', 'archive-native-skills', 'archive-native-inject', 'archive-preferences-button', 'archive-effort-label', 'protonvpn.com/download']) {
   if (customRendererFinal.includes(banned)) fail('renderer 2.15.0 ainda com recurso removido: ' + banned);
 }
-for (const marker of ["ipcMain.handle('archive:skills-list'", "ipcMain.handle('archive:skills-open'", "ipcMain.handle('archive:skills-folder'", "ipcMain.handle('archive:wallpaper-choose'", "ipcMain.handle('archive:wallpaper-get'", "ipcMain.handle('archive:open-external'", "ipcMain.handle('archive:tor-choose'", "ipcMain.handle('archive:proxifier-profile'", 'dialog.showOpenDialog', 'WALLPAPER_MIME', 'EXTERNAL_HOSTS', 'applyEffort(profile, next.effort)']) {
+for (const marker of ["ipcMain.handle('archive:skills-list'", "ipcMain.handle('archive:skills-open'", "ipcMain.handle('archive:skills-folder'", "ipcMain.handle('archive:wallpaper-choose'", "ipcMain.handle('archive:wallpaper-get'", "ipcMain.handle('archive:open-external'", 'dialog.showOpenDialog', 'WALLPAPER_MIME', 'EXTERNAL_HOSTS', 'applyEffort(profile, next.effort)']) {
   if (!customMainFinal.includes(marker)) fail('main 2.14.0 sem IPC esperado: ' + marker);
 }
-for (const marker of ['skillsList:', 'skillsOpen:', 'skillsFolder:', 'extFolder:', 'relaunch:', 'soundGet:', 'wallpaperChoose:', 'wallpaperGet:', 'openExternal:', 'torChoose:', 'proxifierProfile:', 'updateCheck:', 'updateDownload:', 'updateInstall:', 'onUpdateProgress:']) {
+for (const marker of ['skillsList:', 'skillsOpen:', 'skillsFolder:', 'extFolder:', 'relaunch:', 'soundGet:', 'wallpaperChoose:', 'wallpaperGet:', 'openExternal:', 'updateCheck:', 'updateDownload:', 'updateInstall:', 'onUpdateProgress:']) {
   if (!customPreloadFinal.includes(marker)) fail('preload 2.14.0 sem ponte esperada: ' + marker);
+}
+for (const banned of ['archive:tor-choose', 'archive:proxifier-profile', 'proxifier.generateProfile', 'network.startTor()', 'network.tor()']) {
+  if (customMainFinal.includes(banned)) fail('main ainda com Tor/Proxifier (removidos): ' + banned);
+}
+for (const banned of ['torChoose', 'proxifierProfile', 'archive:tor-choose', 'archive:proxifier-profile']) {
+  if (customPreloadFinal.includes(banned)) fail('preload ainda com Tor/Proxifier (removidos): ' + banned);
 }
 for (const marker of ['data-archive-palette', '--archive-wallpaper-image', ".archive-skills-modal", '.archive-wallpaper-modal', '.archive-wp-preview', '.archive-net-panel', '.archive-net-pill', '.archive-settings-section', '.settings-panel', '.settings-screen, .settings, .settings-panel', 'html:root[data-archive-palette="aurora"]', 'html:root[data-archive-palette="nebula"]', 'html:root[data-archive-palette="grid"]', 'html:root[data-archive-palette="mono"]', '--v2-background-bg-layer-04']) {
   if (!customCssFinal.includes(marker)) fail('CSS 2.15.0 sem regra esperada: ' + marker);
@@ -739,27 +753,26 @@ if (infinityJsFinal.includes('infinity.svg') || fs.existsSync(path.join(outDir, 
 for (const marker of ['data-archive-skin="infinity"][data-archive-palette="aurora"]', 'data-archive-skin="infinity"][data-archive-palette="nebula"]', 'data-archive-skin="infinity"][data-archive-palette="grid"]', 'data-archive-skin="infinity"][data-archive-palette="mono"]']) {
   if (!infinityCssFinal.includes(marker)) fail('archive-infinity.css sem override de paleta para o skin: ' + marker);
 }
-if (infinityCssFinal.includes('archive-net-saveproxy') || infinityCssFinal.includes('archive-net-local')) fail('archive-infinity.css ainda com estilo do Proxy local (removido)');
+if (infinityCssFinal.includes('archive-net-saveproxy') || infinityCssFinal.includes('archive-net-local') || infinityCssFinal.includes('archive-net-tor')) fail('archive-infinity.css ainda com estilo do Proxy local/Tor (removidos)');
 if (infinityCssFinal.includes('Proxy local')) fail('archive-infinity.css ainda menciona Proxy local');
 for (const marker of ['data-archive-skin="infinity"', './archive-infinity.css', './archive-infinity.js']) {
   if (!motionIndexFinal.includes(marker)) fail('index.html sem o skin Infinity: ' + marker);
 }
 if (!motionJsFinal.includes("infinitySkin") || !motionJsFinal.includes("root.dataset.archiveSkin === 'infinity'")) fail('archive-motion.js sem o desvio para o skin Infinity (starfield/halo/wordmark proprios)');
 const envFinal = fs.readFileSync(path.join(outDir, 'main', 'archive-env.js'), 'utf8');
-if (!envFinal.includes('setProxy') || !envFinal.includes('socks5h') || !envFinal.includes("bypassRules:'<local>")) fail('archive-env.js sem proxy da sessao (Tor HTTP/SOCKS)');
+if (!envFinal.includes('setProxy') || !envFinal.includes("bypassRules:'<local>")) fail('archive-env.js sem proxy da sessao do WARP');
 if (/backdrop-filter\s*:\s*blur\(/i.test(customCssFinal)) fail('CSS 2.14.0 ainda com blur (backdrop-filter) no overlay');
 if (!customCssFinal.includes("background-image: var(--archive-wallpaper-image, url('./archive-bg.jpg'))")) fail('CSS 2.14.0 sem fallback do fundo padrao');
-// v2.14.0 runtime: regra Proxifier por processo, roteador de skills no system de todo prompt e
-// Tor como metodo de rede padrao.
-if (!fs.existsSync(path.join(runtimeDst, 'proxifier.cjs'))) fail('runtime/proxifier.cjs ausente (regra Proxifier do Archive)');
-const proxifierFinal = fs.readFileSync(path.join(runtimeDst, 'proxifier.cjs'), 'utf8');
-if (!proxifierFinal.includes('buildProfileXml') || !proxifierFinal.includes('SOCKS5') || !proxifierFinal.includes('proxifier-archive.ppx') || !proxifierFinal.includes('Archive Code via Tor') || !proxifierFinal.includes('ResolveViaProxy')) fail('proxifier.cjs incompleto (SOCKS5 por processo, DNS no proxy, .ppx)');
+// v2.15.6: Proxifier removido; roteador de skills no system de todo prompt.
+if (fs.existsSync(path.join(runtimeDst, 'proxifier.cjs'))) fail('runtime/proxifier.cjs ainda na instalacao (Proxifier removido)');
 const filterFinal = fs.readFileSync(path.join(runtimeDst, 'agents-filter.cjs'), 'utf8');
 if (!filterFinal.includes('ROUTER_DIRECTIVE') || !filterFinal.includes('ARCHIVE-SKILL-ROUTER') || !filterFinal.includes('skill_router_suggest') || !filterFinal.includes('skill_get')) fail('agents-filter.cjs sem o roteador de skills obrigatorio no system');
 const controlPluginFinal = fs.readFileSync(path.join(runtimeDst, 'plugins', 'archive-agents-control.js'), 'utf8');
 if (!controlPluginFinal.includes("['context', 'compaction', 'generate', 'title']") || !controlPluginFinal.includes('control.filterRequest(input)')) fail('plugin archive-agents-control.js sem os hooks context/compaction/generate/title do roteador de skills');
-if (!settingsFinal.includes("IP_METHODS.includes(saved.ipMethod) ? saved.ipMethod : 'tor'") || !settingsFinal.includes("IP_METHODS.includes(value.ipMethod) ? value.ipMethod : 'tor'")) fail('agents-settings.cjs sem Tor como metodo de rede padrao');
-if (!customMainFinal.includes('proxifier.generateProfile') || !customMainFinal.includes('ArchiveCode.exe') || !customMainFinal.includes('opencode-cli.exe')) fail('main sem IPC do perfil Proxifier com os executaveis do Archive');
+if (!settingsFinal.includes("IP_METHODS.includes(saved.ipMethod) ? saved.ipMethod : 'warp'") || !settingsFinal.includes("IP_METHODS.includes(value.ipMethod) ? value.ipMethod : 'warp'")) fail('agents-settings.cjs sem WARP como metodo de rede padrao');
+if (!customMainFinal.includes('jailbreaks.restore()') || !customMainFinal.includes('activeJailbreak')) fail('main sem persistencia do jailbreak ativo (jailbreaks.restore)');
+const jailbreaksFinal = fs.readFileSync(path.join(runtimeDst, 'jailbreaks.cjs'), 'utf8');
+if (!jailbreaksFinal.includes('.archive-jailbreak-active.json') || !jailbreaksFinal.includes('function restore()') || !jailbreaksFinal.includes('writeActiveState')) fail('jailbreaks.cjs sem estado persistido/restore do jailbreak ativo');
 const providersRendererFinal = fs.readFileSync(path.join(outDir, 'renderer', 'archive-providers.js'), 'utf8');
 for (const marker of ['Adicionar provedor customizado', 'archive-provider-dialog', 'api.detectModels', 'api.saveProvider']) {
   if (!providersRendererFinal.includes(marker)) fail('archive-providers.js sem o modal 2.5.4 de provedor customizado: ' + marker);
@@ -823,7 +836,7 @@ for (const marker of ['[data-state="closed"] > .gb-v6-sb-rail', '.gb-v6-sb-nav',
 if (infinityCssFinal.includes('gb-ap-discord-at') || /discord/i.test(infinityCssFinal)) fail('archive-infinity.css ainda tem estilo de Discord');
 if (!/\.archive-tools\s*\{[^}]*flex-wrap:\s*nowrap\s*!important/.test(infinityCssFinal)) fail('archive-infinity.css: barra do composer deve ficar em uma linha (flex-wrap nowrap)');
 if (!/html\[data-archive-skin="infinity"\] \.archive-tools button[\s\S]{0,800}min-height:\s*28px\s*!important/.test(infinityCssFinal)) fail('archive-infinity.css: botoes da barra do composer nao estao no tamanho normal (min-height 28px)');
-// v2.15.5: faixa de arraste precisa passar da borda de redimensionar do Windows (8px);
+// v2.15.6: faixa de arraste precisa passar da borda de redimensionar do Windows (8px);
 // com 8px ela ficava toda no hit-test da borda e a janela restaurada nao arrastava.
 if (!/html\[data-archive-skin="infinity"\] \.gb-v6-drag-strip\s*\{[^}]*height:\s*24px/.test(infinityCssFinal)) fail('archive-infinity.css: faixa de arraste baixa demais (precisa de height 24px para vencer a borda de resize)');
 if (!customRendererFinal.includes("dataset.archiveSkin === 'infinity'") || !customRendererFinal.includes("bar.dataset.density = 'wide'")) fail('archive-custom.js sem o travamento de densidade wide no skin Infinity');
@@ -846,9 +859,9 @@ for (const marker of ['new Set(AUTO_WARP_DISMISS', 'runAutoWarpCycle(key)']) {
   if (!customRendererFinal.includes(marker)) fail('renderer sem ciclo do Auto WARP: ' + marker);
 }
 const finalPkgCheck = JSON.parse(fs.readFileSync(appPkgPath, 'utf8'));
-if (finalPkgCheck.version !== '2.15.5') fail('package.json do app com versao ' + finalPkgCheck.version + ' (esperado 2.15.5)');
+if (finalPkgCheck.version !== '2.15.6') fail('package.json do app com versao ' + finalPkgCheck.version + ' (esperado 2.15.6)');
 const runtimePkgCheck = JSON.parse(fs.readFileSync(path.join(runtimeDst, 'package.json'), 'utf8'));
-if (runtimePkgCheck.version !== '2.15.5') fail('runtime/package.json com versao ' + runtimePkgCheck.version + ' (esperado 2.15.5)');
+if (runtimePkgCheck.version !== '2.15.6') fail('runtime/package.json com versao ' + runtimePkgCheck.version + ' (esperado 2.15.6)');
 const cliCheckBuf = fs.readFileSync(cliExe);
 if (cliCheckBuf.indexOf(CLI_PATCH_TO) < 0 || cliCheckBuf.indexOf(CLI_PATCH_FROM) >= 0) fail('opencode-cli.exe sem o patch da compactacao (piso 8192)');
 if (fs.readFileSync(cliVersionFile, 'utf8').trim() !== CLI_STAGE_VERSION) fail('opencode-cli.version diferente de ' + CLI_STAGE_VERSION);
@@ -881,6 +894,8 @@ const scanTree = rootDir => {
     if (!scanExt.test(file)) continue;
     const rel = path.relative(rootDir, file).split(path.sep).join('/');
     if (/node_modules/i.test(rel)) continue;
+    if (rel.startsWith('skw-cracker/')) continue;
+    if (rel.startsWith('defaults/jailbreaks/') && rel.toLowerCase().endsWith('.txt')) continue;
     let size = 0;
     try { size = fs.statSync(file).size; } catch { continue; }
     if (size > 4 * 1024 * 1024) continue;

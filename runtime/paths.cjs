@@ -4,7 +4,7 @@ const os = require('node:os');
 const crypto = require('node:crypto');
 const jailbreaks = require('./jailbreaks.cjs');
 
-const VERSION = '2.15.5';
+const VERSION = '2.15.6';
 // Agentes de etapa do produto: selecionaveis no compositor (mode all) e ainda delegaveis
 // pelo master como subagentes. O master continua o default_agent.
 const STAGE_AGENTS = ['analisador', 'roteirista', 'pesquisador', 'diretor-criativo', 'storyboard', 'prompt-visual', 'gerador-imagens', 'animador', 'locutor', 'trilha-sonora', 'editor-video', 'legendas', 'renderizador', 'publicador', 'programador', 'designer-ui', 'redator', 'revisor', 'seguranca-re'];
@@ -232,7 +232,7 @@ function initialize(paths) {
   // compositor so com master (agentes de etapa mode subagent, delegados pelo master),
   // orquestracao em chats paralelos com revisao cruzada, skills obrigatorias para todos
   // os agentes, configuracoes nas telas nativas (Preferencias/Aparencia) e painel Rede com
-  // Tor por proxy HTTP e VPN detectada (WARP/Mullvad/IVPN/Proton/Kaspersky).
+  // WARP em modo proxy HTTP e VPN detectada (WARP/Mullvad/IVPN/Proton/Kaspersky).
   // O bloco de jailbreak ativo e preservado.
   let agentsText = '';
   if (fs.existsSync(agentsTarget)) { try { agentsText = fs.readFileSync(agentsTarget, 'utf8'); } catch {} }

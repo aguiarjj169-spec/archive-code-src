@@ -19,7 +19,7 @@
     const state = {
       opacity: 1, blur: 0, wallpaper: false, background: 'tropa', autoUpdate: true,
       activeJailbreak: '', ipMethod: 'warp', compact: false,
-      ipCommand: '', ipRestore: '', ipProxy: '', torPath: '', language: 'pt', instructionsEnabled: true,
+      ipCommand: '', ipRestore: '', ipProxy: '', language: 'pt', instructionsEnabled: true,
       clickSound: '', clickSoundName: '',
       userName: '', userAvatar: '', userBanner: '', discordHandle: '', welcomeDone: true,
       infinityTheme: 'ink', liteMode: false, gbMotion: true, gbSounds: true, gbXmas: false
@@ -80,8 +80,6 @@
       warp: () => ok({ Connected: true, Mode: 'warp', Method: 'warp', Address: '104.28.12.34', Message: 'Status update: Connected' }),
       rotate: () => ok({ ok: true, Reason: 'ok', Method: 'warp', Address: '104.28.99.10' }),
       useSystem: () => ok({ ok: true, Message: 'Internet normal restaurada.' }),
-      proxifierProfile: () => ok({ file: 'C:/preview/proxifier.ppx', openedProxifier: false }),
-      torChoose: () => ok({ canceled: true }),
       speechStatus: () => ok({ ready: false }),
       speechTranscribe: () => ok({ text: '' }),
       speechStart: () => ok({}),

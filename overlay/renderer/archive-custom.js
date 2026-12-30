@@ -645,7 +645,7 @@
     try {
       const state = await api.rotate();
       const ok = state?.Reason === 'ok';
-      const via = state?.Method === 'tor' ? 'Tor' : state?.Method === 'custom' ? 'comando próprio' : state?.Method === 'auto' ? 'VPN detectada' : state?.Method && state.Method !== 'warp' ? String(state.Method).toUpperCase() : 'WARP';
+      const via = state?.Method === 'custom' ? 'comando próprio' : state?.Method === 'auto' ? 'VPN detectada' : state?.Method && state.Method !== 'warp' ? String(state.Method).toUpperCase() : 'WARP';
       if (state?.Reason === 'manual') toast(state.Message || 'Rotação manual neste método.', 12000);
       else toast(ok ? ('IP novo verificado (' + via + (state?.Address ? ': ' + state.Address : '') + ')') : ('Não foi possível trocar o IP: ' + (state?.Message || 'erro desconhecido')), ok ? 6000 : 14000);
       await warpStatus();
@@ -734,7 +734,7 @@
 
   function netMethodLabel(state) {
     const method = state?.Method || settings?.ipMethod || 'warp';
-    const labels = { tor: 'TOR', custom: 'MANUAL', auto: 'AUTO', warp: 'WARP', mullvad: 'MULLVAD', ivpn: 'IVPN', proton: 'PROTON', kaspersky: 'KASPERSKY' };
+    const labels = { custom: 'MANUAL', auto: 'AUTO', warp: 'WARP', mullvad: 'MULLVAD', ivpn: 'IVPN', proton: 'PROTON', kaspersky: 'KASPERSKY' };
     return labels[method] || String(method).toUpperCase();
   }
 
@@ -742,12 +742,11 @@
     try {
       const state = await api.warp();
       const method = state?.Method || '';
-      const tor = method === 'tor';
-      const prefix = method === 'tor' ? 'TOR' : method === 'custom' ? 'MANUAL' : method === 'warp' || !method ? 'WARP' : String(method).toUpperCase();
+      const prefix = method === 'custom' ? 'MANUAL' : method === 'warp' || !method ? 'WARP' : String(method).toUpperCase();
       document.querySelectorAll('.archive-proxy').forEach(el => {
         el.textContent = state.Busy ? (prefix + ' · rotacionando') : state.Connected ? (prefix + ' ON') : state.Mode === 'system' ? 'INTERNET NORMAL' : (prefix + ' OFF');
-        el.title = state.Busy ? (tor ? 'Trocando o circuito de saída do Tor…' : 'Reconectando o túnel Cloudflare WARP…')
-          : state.Connected ? (state.Message || (tor ? 'Rede Tor ativa' : method === 'custom' ? 'Troca por comando próprio' : 'Cloudflare WARP conectado'))
+        el.title = state.Busy ? 'Reconectando o túnel Cloudflare WARP…'
+          : state.Connected ? (state.Message || (method === 'custom' ? 'Troca por comando próprio' : 'Cloudflare WARP conectado'))
           : state.Mode === 'system' ? 'Internet normal do computador'
           : (state.Message || 'Rede indisponível');
         el.dataset.state = state.Connected ? 'on' : state.Mode === 'system' ? 'system' : 'off';
@@ -763,9 +762,6 @@
       document.querySelectorAll('.archive-net-detected').forEach(el => {
         el.textContent = state?.Detected ? ('Detectado agora: ' + state.Detected + ' (' + (state.DetectedMethod || '') + ')') : '';
       });
-      document.querySelectorAll('.archive-net-tor-state').forEach(el => {
-        el.textContent = tor || state?.TorFound ? (state?.TorPath ? ('Tor: ' + state.TorPath) : '') : 'Tor não encontrado neste PC — baixe o Tor Browser ou escolha o tor.exe do Tor Browser.';
-      });
       document.querySelectorAll('.archive-system').forEach(button => button.setAttribute('aria-pressed', String(state.Mode === 'system')));
     } catch {
       document.querySelectorAll('.archive-proxy').forEach(el => { el.textContent = 'REDE OFF'; el.title = 'Troca de IP indisponível'; el.dataset.state = 'off'; });
@@ -774,24 +770,21 @@
   }
 
   // ---------------------------------------------------------------- Rede (botao na barra do compositor)
-  // O botao Rede fica na barrinha do compositor e abre o painel de metodos (WARP, Tor, VPN,
+  // O botao Rede fica na barrinha do compositor e abre o painel de metodos (WARP, VPN,
   // comando proprio). O painel e posicionado acima do botao (posicao fixa, fora do overflow
   // do composer). Rotacionar, Auto-rotacao e Internet normal seguem na mesma barra.
   // Downloads sao paginas oficiais (allowlist no main).
-  const TOR_DOWNLOAD_URL = 'https://www.torproject.org/download/';
   const NET_METHOD_TEXT = {
     auto: 'Detecta a VPN ativa no sistema (WARP, Mullvad, IVPN, Proton, Kaspersky) e rotaciona pelo método dela. Kaspersky e VPNs sem CLI são detectadas, mas a rotação fica no app delas ou no Comando próprio.',
-    warp: 'Cloudflare WARP: cliente oficial, IP novo a cada reconexão. O Archive põe o WARP em modo proxy HTTP (127.0.0.1:<porta>) ao iniciar, como o Infinity: o motor e a sonda saem por esse proxy e a porta vem do próprio cliente. Trocar de método com o app aberto pede reiniciar o Archive Code.',
-    tor: 'Rede Tor: usa o tor.exe do Tor Browser (ou o firefox.exe, binário Tor), sobe SOCKS 127.0.0.1:9050 e proxy HTTP 127.0.0.1:9052 (HTTPTunnelPort), rotaciona o circuito (NEWNYM) e confirma o IP de saída. O motor do Archive sai pelo proxy HTTP do Tor. Trocar de método com o app aberto pede reiniciar o Archive Code.',
+    warp: 'Cloudflare WARP: cliente oficial, IP novo a cada reconexão. O Archive põe o WARP em modo proxy HTTP (WarpProxy on port N, em 127.0.0.1:<porta>) ao iniciar, como o Infinity: o motor e a sonda saem por esse proxy e a porta vem do próprio cliente. Trocar de método com o app aberto pede reiniciar o Archive Code.',
     custom: 'Comando próprio: o comando de troca roda em Rotacionar IP; o de restauração roda em Internet normal. O IP novo é confirmado pela sonda cdn-cgi/trace.'
   };
 
   function syncNetPanel(value) {
-    const method = value?.ipMethod || 'tor';
+    const method = value?.ipMethod || 'warp';
     document.querySelectorAll('input[name="archive-net-method"]').forEach(radio => { radio.checked = radio.value === method; });
     document.querySelectorAll('.archive-net-desc').forEach(el => { el.textContent = NET_METHOD_TEXT[method] || ''; });
     document.querySelectorAll('.archive-net-custom').forEach(el => { el.hidden = method !== 'custom'; });
-    document.querySelectorAll('.archive-net-tor').forEach(el => { el.hidden = method !== 'tor'; });
     const cmd = document.querySelector('.archive-net-cmd');
     const restore = document.querySelector('.archive-net-restore');
     if (cmd && document.activeElement !== cmd) cmd.value = value?.ipCommand || '';
@@ -856,24 +849,13 @@
         try {
           const previous = settings?.ipMethod || '';
           apply(await api.save({ ipMethod: radio.value }));
-          const proxied = method => method === 'tor' || method === 'warp';
+          const proxied = method => method === 'warp';
           const needsRestart = proxied(radio.value) || proxied(previous);
           toast('Método de rede: ' + radio.closest('label').textContent.trim() + '.' + (needsRestart ? ' Reinicie o Archive Code para o motor usar o novo caminho de rede.' : ''));
           await warpStatus();
         } catch (error) { toast(error.message || String(error)); syncNetPanel(settings); }
       };
     });
-    root.querySelector('.archive-net-proxifier').onclick = async event => {
-      const button = event.currentTarget;
-      button.disabled = true;
-      try {
-        const result = await api.proxifierProfile();
-        toast(result.openedProxifier
-          ? 'Regra Proxifier gerada e aberta: só ArchiveCode.exe/opencode-cli.exe via Tor.'
-          : 'Regra Proxifier gerada em ' + result.file + ' (instale o Proxifier e abra o arquivo).', 12000);
-      } catch (error) { toast(error.message || String(error)); }
-      finally { button.disabled = false; }
-    };
     root.querySelector('.archive-net-savecmd').onclick = async event => {
       const button = event.currentTarget;
       button.disabled = true;
@@ -883,15 +865,6 @@
           ipRestore: root.querySelector('.archive-net-restore').value
         }));
         toast('Comando de troca de IP salvo.');
-      } catch (error) { toast(error.message || String(error)); }
-      finally { button.disabled = false; }
-    };
-    root.querySelector('.archive-net-torchoose').onclick = async event => {
-      const button = event.currentTarget;
-      button.disabled = true;
-      try {
-        const result = await api.torChoose();
-        if (!result?.canceled) { apply(result.settings); toast('Tor selecionado: ' + result.path); await warpStatus(); }
       } catch (error) { toast(error.message || String(error)); }
       finally { button.disabled = false; }
     };
@@ -913,27 +886,18 @@
         <div class="archive-net-title">Rede / Trocar IP</div>
         <p class="archive-net-hint">Escolha o método. Os botões Rotacionar IP, Auto-rotação e Internet normal ficam na barrinha do compositor.</p>
         <label><input type="radio" name="archive-net-method" value="warp"> Cloudflare WARP</label>
-        <label><input type="radio" name="archive-net-method" value="tor"> Rede Tor (Tor Browser)</label>
         <label><input type="radio" name="archive-net-method" value="auto"> VPN conectada (detectar automaticamente)</label>
         <label><input type="radio" name="archive-net-method" value="custom"> Comando próprio</label>
         <p class="archive-net-desc"></p>
         <p class="archive-net-detected"></p>
         <p class="archive-net-status" role="status">Verificando rede...</p>
-        <div class="archive-net-tor" hidden>
-          <p class="archive-net-tor-state"></p>
-          <div class="archive-net-downloads">
-            <button type="button" class="archive-net-torchoose">Escolher tor.exe...</button>
-            <button type="button" data-net-url="${TOR_DOWNLOAD_URL}" title="${TOR_DOWNLOAD_URL}">Baixar Tor Browser</button>
-            <button type="button" class="archive-net-proxifier" title="Gera regra do Proxifier para rotear só o Archive Code pelo Tor (não mexe no resto do PC)">Regra Proxifier (só Archive)</button>
-          </div>
-        </div>
         <div class="archive-net-custom" hidden>
           <label>Comando de troca de IP<input class="archive-net-cmd" type="text" spellcheck="false" placeholder="ex.: meu-rotador.exe --next"></label>
           <label>Comando de restauração<input class="archive-net-restore" type="text" spellcheck="false" placeholder="ex.: meu-rotador.exe --restore"></label>
           <div class="archive-net-downloads"><button type="button" class="archive-net-savecmd">Salvar comando</button></div>
         </div>
       </div>
-      <button type="button" class="archive-net-pill" aria-expanded="false" aria-haspopup="true" hidden title="Escolher método de troca de IP (WARP / Tor / VPN / comando)">
+      <button type="button" class="archive-net-pill" aria-expanded="false" aria-haspopup="true" hidden title="Escolher método de troca de IP (WARP / VPN / comando)">
         <span class="archive-net-label">Rede</span><span class="archive-net-state">...</span>
       </button>`;
     document.body.append(root);
@@ -985,7 +949,7 @@
       button.title = autoWarpEnabled
         ? (autoWarpDaemon
           ? 'Auto-rotação ligada (daemon AutoWARP): quando a mensagem de limite grátis aparecer no chat, troca o IP pelo Cloudflare WARP e envia a continuação, insistindo até conseguir'
-          : 'Auto-rotação ligada: quando a mensagem de limite grátis aparecer no chat, troca o IP pelo método escolhido (WARP, Tor ou comando próprio) e envia a continuação, insistindo até conseguir')
+          : 'Auto-rotação ligada: quando a mensagem de limite grátis aparecer no chat, troca o IP pelo método escolhido (WARP ou comando próprio) e envia a continuação, insistindo até conseguir')
         : 'Auto-rotação desligada: clicar liga a troca do IP pelo método escolhido + envio automático da continuação quando a mensagem de limite grátis aparecer no chat';
     });
   }
@@ -2371,10 +2335,10 @@
       bar.setAttribute('role', 'toolbar');
       bar.setAttribute('aria-label', 'Archive Code');
       bar.innerHTML = `
-        <span class="archive-proxy" title="Estado da rede (WARP/Tor)">…</span>
+        <span class="archive-proxy" title="Estado da rede (WARP)">…</span>
         <button type="button" class="archive-rotate" title="Rotacionar o IP pelo método escolhido no botão Rede (na barra)">Rotacionar IP</button>
         <button type="button" class="archive-autowarp" aria-pressed="false" title="Auto-rotação: ao aparecer a mensagem de limite grátis no chat, troca o IP pelo método escolhido e envia a continuação">Auto-rotação</button>
-        <button type="button" class="archive-system" title="Voltar à conexão normal do computador (sem WARP/Tor/VPN)">Internet normal</button>
+        <button type="button" class="archive-system" title="Voltar à conexão normal do computador (sem WARP/VPN)">Internet normal</button>
         <button type="button" class="archive-jailbreak" title="Cria uma conversa nova com a skill jailbreak-creator-v12: entrevista curta com persona, apelido e nível de agressividade personalizados">Criar Jailbreak</button>
         <button type="button" class="archive-improve" title="Reescreve o prompt do compositor: usa o modelo conectado e cai para organização local se a IA falhar">✦ Melhorar</button>
         <button type="button" class="archive-undo" hidden title="Restaurar o texto original">Desfazer</button>

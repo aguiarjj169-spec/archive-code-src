@@ -423,15 +423,18 @@ function cleanImproved(raw) {
 
 ipcMain.handle('archive:get', event => {
   check(event);
-  const value = read();
   const dir = currentProject();
-  const active = jailbreaks.active();
+  let active = null;
+  try { active = jailbreaks.restore(); } catch {}
+  const value = read();
   return { ...value, projectDir: dir, activeJailbreak: active?.name || null };
 });
 
 ipcMain.handle('archive:save', async (event, value) => {
   check(event);
   const next = settings.save(value);
+  // Salvar instrucoes nunca desliga o jailbreak ativo: recoloca o bloco se o texto salvo nao o trouxer.
+  try { jailbreaks.restore(); } catch {}
   // Esforco da barra vira variant do agente master no opencode.json antes do reload.
   if (value && typeof value === 'object' && value.effort !== undefined) {
     try { require(path.join(root,'runtime','paths.cjs')).applyEffort(profile, next.effort); } catch {}
@@ -443,7 +446,6 @@ ipcMain.handle('archive:save', async (event, value) => {
 
 // Downloads oficiais abertos pelo painel Rede: so estes hosts, nada de URL arbitraria do renderer.
 const EXTERNAL_HOSTS = new Set([
-  'www.torproject.org', 'torproject.org',
   'one.one.one.one', 'www.cloudflare.com', 'cloudflare.com', 'developers.cloudflare.com',
   'discord.com', 'www.discord.com', 'discord.gg'
 ]);
@@ -457,50 +459,6 @@ ipcMain.handle('archive:open-external', async (event, request) => {
   }
   await shell.openExternal(parsed.href);
   return { opened: true, url: parsed.href };
-});
-
-// Tor: escolhe o tor.exe do Tor Browser (ou o firefox.exe, binario Tor) e grava em archive-ui.json.
-// Proxifier: gera o perfil .ppx com regra so para ArchiveCode.exe + opencode-cli.exe via
-// SOCKS do Tor (9050) e abre no Proxifier se ele estiver instalado. Usa o MESMO controller
-// de Tor do network.cjs (uma senha de controle, um processo) e garante o Tor no ar.
-ipcMain.handle('archive:proxifier-profile', async (event) => {
-  check(event);
-  const proxifier = require(path.join(root,'runtime','proxifier.cjs'));
-  let torStarted = false;
-  try {
-    await network.startTor();
-    torStarted = true;
-  } catch {}
-  const executables = [
-    path.join(root, 'electron', 'ArchiveCode.exe'),
-    paths.cli || path.join(root, 'electron', 'resources', 'opencode-cli.exe'),
-    path.join(root, 'runtime', 'node.exe')
-  ].filter(file => fs.existsSync(file));
-  const generated = proxifier.generateProfile({ profileDir: paths.profile, executables, socksPort: network.tor().ports.socks });
-  let openedProxifier = false;
-  if (generated.proxifier) {
-    const { spawn } = await import('node:child_process');
-    spawn(generated.proxifier, [generated.file], { detached: true, windowsHide: false, stdio: 'ignore' }).unref();
-    openedProxifier = true;
-  }
-  return { ...generated, openedProxifier, torStarted };
-});
-
-ipcMain.handle('archive:tor-choose', async (event) => {
-  check(event);
-  const options = {
-    title: 'Escolher o tor.exe do Tor Browser',
-    properties: ['openFile'],
-    filters: [{ name: 'tor.exe / firefox.exe', extensions: ['exe'] }]
-  };
-  const parent = BrowserWindow.fromWebContents(event.sender);
-  const picked = await (parent ? dialog.showOpenDialog(parent, options) : dialog.showOpenDialog(options));
-  if (picked.canceled || !picked.filePaths?.length) return { canceled: true };
-  const file = picked.filePaths[0];
-  const base = path.basename(file).toLowerCase();
-  if (base !== 'firefox.exe' && base !== 'tor.exe') throw new Error('Escolha o tor.exe do Tor Browser (Browser\\TorBrowser\\Tor\\tor.exe) ou o firefox.exe (binario Tor).');
-  const next = settings.save({ torPath: file });
-  return { canceled: false, settings: next, path: file };
 });
 
 ipcMain.handle('archive:warp', async event => {
@@ -1352,6 +1310,8 @@ ipcMain.handle('archive:jailbreak', async (event, request) => {
 
 sweepLegacyService();
 setInterval(sweepLegacyService, 10000).unref?.();
+// Jailbreak ativo e persistente: recoloca o bloco no AGENTS.md se algum chat/sync o removeu.
+try { jailbreaks.restore(); } catch {}
 try { currentProject(); } catch (error) { console.error('[Archive] Projeto ativo indisponível no boot:', error.message); }
 // Auto-rotação: sobe o daemon AutoWARP junto do app (padrão ligada no perfil).
 if (readAutoWarp().enabled) ensureAutoWarpDaemon().catch(() => {});

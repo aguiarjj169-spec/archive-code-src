@@ -249,7 +249,7 @@ function createVpnController({
           ? 'VPN detectada: ' + detected.name + '. Rotacao automatica indisponivel para ela; rotacione no app da VPN ou use o metodo Comando proprio.'
           : 'VPN detectada: ' + detected.name + ' (' + detected.method + '). Rotacionar IP usa esse metodo.')
         : info.kasperskyAdapter
-          ? 'Kaspersky VPN encontrado, mas desconectado (' + info.kasperskyAdapter.status + '). Conecte no app para detectar; ou use Tor, WARP ou Comando proprio.'
+          ? 'Kaspersky VPN encontrado, mas desconectado (' + info.kasperskyAdapter.status + '). Conecte no app para detectar; ou use WARP ou Comando proprio.'
           : 'Nenhuma VPN detectada no sistema. Instale o WARP ou uma VPN conhecida (Mullvad, IVPN, Proton, Kaspersky) — ou use o metodo manual.'
     };
   }

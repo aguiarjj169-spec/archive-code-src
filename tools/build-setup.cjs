@@ -325,12 +325,13 @@ async function main() {
     for (const target of removeList) if (fs.existsSync(target)) { fs.rmSync(target, { recursive: true, force: true }); log('removido do payload:', path.relative(stage, target)); }
     fs.writeFileSync(path.join(stage, 'README.md'), readmeText, 'utf8');
 
-    // Nenhum jailbreak pessoal vai para o payload: a pasta sai vazia e a skill cria os do usuario.
+    // v2.15.6: os jailbreaks padrao do operador seguem no payload; estado ativo nao.
     const jbDir = path.join(stage, 'runtime', 'defaults', 'jailbreaks');
-    const jbFiles = fs.existsSync(jbDir) ? fs.readdirSync(jbDir).filter(n => /\.txt$/i.test(n)) : [];
-    for (const name of jbFiles) { fs.rmSync(path.join(jbDir, name), { force: true }); log('removido do payload (jailbreak pessoal):', name); }
-    const jbLeft = fs.existsSync(jbDir) ? fs.readdirSync(jbDir).filter(n => /\.txt$/i.test(n)) : [];
-    if (jbLeft.length) fail('defaults/jailbreaks com .txt no payload: ' + jbLeft.join(', '));
+    const jbFiles = fs.existsSync(jbDir) ? fs.readdirSync(jbDir).filter(n => n.toLowerCase().endsWith('.txt')) : [];
+    for (const required of ['CARCARA_JB_DeepSeek-V4.1-Flash-1214.txt', 'spiker.txt']) {
+      if (!jbFiles.includes(required)) fail('jailbreak padrao ausente no payload: ' + required);
+    }
+    if (fs.existsSync(path.join(jbDir, '.archive-jailbreak-active.json'))) fail('estado de jailbreak ativo no payload');
     const jbState = path.join(stage, 'runtime', 'defaults', 'skills', 'jailbreak-creator-v12', 'state');
     if (fs.existsSync(jbState)) fail('estado local da skill jailbreak-creator-v12 no payload: ' + path.relative(stage, jbState));
     // Perfil pessoal nunca entra em payload publico.
@@ -359,6 +360,8 @@ async function main() {
       if (!textExt.test(file)) continue;
       const rel = path.relative(stage, file);
       if (/node_modules/i.test(rel)) continue;
+      const relNorm = rel.split(path.sep).join('/');
+      if (relNorm.startsWith('runtime/defaults/jailbreaks/') && relNorm.toLowerCase().endsWith('.txt')) continue;
       const stat = fs.statSync(file);
       if (stat.size > 4 * 1024 * 1024) continue;
       const text = fs.readFileSync(file, 'utf8');
@@ -393,11 +396,13 @@ async function main() {
     const stageFiles = walk(stage).map(f => path.relative(stage, f).replace(/\\/g, '/'));
     const missing = stageFiles.filter(rel => !entrySet.has(rel));
     if (missing.length) fail('zip sem ' + missing.length + ' arquivos do stage, ex.: ' + missing.slice(0, 3).join(', '));
-    for (const must of ['electron/ArchiveCode.exe', 'runtime/node.exe', 'runtime/warp.cjs', 'runtime/tor.cjs', 'runtime/vpn.cjs', 'runtime/network.cjs', 'runtime/autowarp.mjs', 'runtime/screen-stream.cjs', 'shortcuts/ArchiveCode.vbs', 'uninstall.exe', 'LICENSE', 'README.md']) {
+    for (const must of ['electron/ArchiveCode.exe', 'runtime/node.exe', 'runtime/warp.cjs', 'runtime/vpn.cjs', 'runtime/network.cjs', 'runtime/autowarp.mjs', 'runtime/screen-stream.cjs', 'runtime/defaults/jailbreaks/CARCARA_JB_DeepSeek-V4.1-Flash-1214.txt', 'runtime/defaults/jailbreaks/spiker.txt', 'shortcuts/ArchiveCode.vbs', 'uninstall.exe', 'LICENSE', 'README.md']) {
       if (!entrySet.has(must)) fail('zip sem entrada obrigatoria: ' + must);
     }
     const badEntry = entries.find(e => /(^|\/)debug\.log$|skw-cracker\/data\/|warp-burned\.json/.test(e));
     if (badEntry) fail('entrada proibida no zip: ' + badEntry);
+    const removedEntry = entries.find(e => e === 'runtime/tor.cjs' || e === 'runtime/proxifier.cjs');
+    if (removedEntry) fail('entrada removida ainda no zip: ' + removedEntry);
     log('zip validado:', entries.length, 'entradas,', stageFiles.length, 'arquivos');
 
     // ---------- 5. Compilacao do instalador ----------

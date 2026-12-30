@@ -62,6 +62,8 @@ function createLibrary({ configDir, defaultAgentsFile, defaultJailbreaksDir }) {
   const agentsFile = path.join(configDir, 'AGENTS.md');
   // AGENTS.md anterior ao jailbreak ativo: devolvido tal como estava ao desativar.
   const baseBackup = path.join(configDir, '.archive-jailbreak-base');
+  // Bloco ativo persistido: sobrevive a qualquer reescrita do AGENTS.md ate o operador desativar.
+  const activeStateFile = path.join(configDir, '.archive-jailbreak-active.json');
   // Boots antigos (marcas anteriores): o boot v3 atual usa ARCHIVE-BOOT:3 e nao entra aqui.
   const legacyName = encoded => Buffer.from(encoded, 'base64').toString();
   const LEGACY_BOOT_RE = new RegExp('(?:' + [legacyName('U1BJS0VSQ09ERQ=='), legacyName('U3Bpa2Vy'), legacyName('YXJ0aXZl')].join('|') + ')-BOOT:', 'i');
@@ -103,6 +105,46 @@ function createLibrary({ configDir, defaultAgentsFile, defaultJailbreaksDir }) {
 
   function active() {
     return parseActive(readAgents());
+  }
+
+  function readActiveState() {
+    try {
+      const raw = JSON.parse(fs.readFileSync(activeStateFile, 'utf8'));
+      if (!raw || typeof raw !== 'object') return null;
+      const text = String(raw.text || '');
+      if (!text.trim()) return null;
+      return { name: String(raw.name || 'jailbreak.txt'), text };
+    } catch { return null; }
+  }
+
+  function writeActiveState(active) {
+    try {
+      fs.mkdirSync(configDir, { recursive: true });
+      if (!active) { fs.rmSync(activeStateFile, { force: true }); return; }
+      const tmp = activeStateFile + '.tmp';
+      fs.writeFileSync(tmp, JSON.stringify({ name: active.name, text: active.text, at: new Date().toISOString() }), 'utf8');
+      fs.renameSync(tmp, activeStateFile);
+    } catch {}
+  }
+
+  // O jailbreak ativo so sai quando o operador desativa. Se o AGENTS.md for reescrito sem o
+  // bloco (editor de instrucoes, sync do projeto, chat novo), recoloca a partir do estado salvo.
+  function restore() {
+    const current = active();
+    if (current) {
+      const saved = readActiveState();
+      if (!saved || saved.name !== current.name || saved.text !== current.text) writeActiveState(current);
+      return current;
+    }
+    const saved = readActiveState();
+    if (!saved) return null;
+    const fallback = trimEnd(fallbackAgents());
+    let base = trimEnd(stripBlock(readAgents()));
+    if (!base.trim()) base = fallback;
+    else if (fallback && !/ARCHIVE-BOOT:[3-9]/.test(base)) base = fallback + (base.trim() ? '\n\n' + base.replace(/^\s+/, '') : '');
+    if (!readBackup() && base) writeBackup(base);
+    writeAgents(buildAgents(base, saved));
+    return { name: saved.name, text: saved.text };
   }
 
   function seedFolder(folder) {
@@ -190,6 +232,7 @@ function createLibrary({ configDir, defaultAgentsFile, defaultJailbreaksDir }) {
     }
     const saved = save(projectDir, { name: payload?.name, text });
     writeAgents(buildAgents(base, { name: saved.name, text }));
+    writeActiveState({ name: saved.name, text });
     return { ...state(projectDir), activated: saved.name };
   }
 
@@ -209,10 +252,11 @@ function createLibrary({ configDir, defaultAgentsFile, defaultJailbreaksDir }) {
       next = buildAgents(before, null);
     }
     if (next !== before) writeAgents(next);
+    writeActiveState(null);
     return { ...state(projectDir), deactivated: true };
   }
 
-  return { agentsFile, active, readAgents, writeAgents, ensureFolder, list, read, save, state, activate, deactivate, normalizeFileName, formatBytes };
+  return { agentsFile, active, restore, readAgents, writeAgents, ensureFolder, list, read, save, state, activate, deactivate, normalizeFileName, formatBytes };
 }
 
 module.exports = { createLibrary, parseActive, buildAgents, stripBlock, normalizeFileName, formatBytes, MAX_TEXT, START_PREFIX, END_MARK };

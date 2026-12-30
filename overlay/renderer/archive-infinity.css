@@ -1220,7 +1220,6 @@ html[data-archive-skin="infinity"] .archive-net-desc,
 html[data-archive-skin="infinity"] .archive-net-detected,
 html[data-archive-skin="infinity"] .archive-net-hint,
 html[data-archive-skin="infinity"] .archive-net-status,
-html[data-archive-skin="infinity"] .archive-net-tor-state { font-family: Inter, ui-sans-serif, system-ui, sans-serif; }
 html[data-archive-skin="infinity"] .archive-net-desc { color: rgba(245, 245, 247, .58); }
 html[data-archive-skin="infinity"] .archive-net-detected { color: rgba(245, 245, 247, .78); }
 html[data-archive-skin="infinity"] .archive-net-status[data-state="on"] { color: #7ee2a8; }

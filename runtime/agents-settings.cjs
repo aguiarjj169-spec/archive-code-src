@@ -3,7 +3,7 @@ const path = require('node:path');
 const crypto = require('node:crypto');
 
 const DEFAULT_OPACITY = 0.72;
-const IP_METHODS = ['auto', 'warp', 'tor', 'custom'];
+const IP_METHODS = ['auto', 'warp', 'custom'];
 const EFFORTS = ['auto', 'low', 'medium', 'high', 'max'];
 const BACKGROUNDS = ['tropa', 'aurora', 'nebula', 'grid', 'mono', 'custom'];
 const LANGUAGES = ['pt', 'en', 'es'];
@@ -42,13 +42,12 @@ module.exports = function createSettings(profile) {
       instructions: text,
       instructionsRevision: hash(text),
       instructionsPath: instructionsFile,
-      // Troca de IP: 'warp' usa o Cloudflare WARP; 'tor' usa o proxy HTTP do Tor;
-      // 'custom' executa um comando do operador. Metodo local aposentado cai em 'tor'.
-      ipMethod: IP_METHODS.includes(saved.ipMethod) ? saved.ipMethod : 'tor',
+      // Troca de IP: 'auto' detecta a VPN ativa; 'warp' usa o proxy local do Cloudflare WARP;
+      // 'custom' executa um comando do operador. Metodo aposentado (local/tor) cai em 'warp'.
+      ipMethod: IP_METHODS.includes(saved.ipMethod) ? saved.ipMethod : 'warp',
       autoUpdate: saved.autoUpdate !== false,
       ipCommand: command(saved.ipCommand),
       ipRestore: command(saved.ipRestore),
-      torPath: typeof saved.torPath === 'string' ? saved.torPath.trim().slice(0, 1000) : '',
       effort: EFFORTS.includes(saved.effort) ? saved.effort : 'auto',
       // Interface: dashboard OLED inicial, autocorreção ao digitar e plano de fundo.
       dashboard: saved.dashboard !== false,
@@ -101,11 +100,10 @@ module.exports = function createSettings(profile) {
       wallpaper: value.wallpaper === undefined ? current.wallpaper : !!value.wallpaper,
       compact: value.compact === undefined ? current.compact : !!value.compact,
       instructionsEnabled: value.instructionsEnabled === undefined ? current.instructionsEnabled : !!value.instructionsEnabled,
-      ipMethod: value.ipMethod === undefined ? current.ipMethod : (IP_METHODS.includes(value.ipMethod) ? value.ipMethod : 'tor'),
+      ipMethod: value.ipMethod === undefined ? current.ipMethod : (IP_METHODS.includes(value.ipMethod) ? value.ipMethod : 'warp'),
       autoUpdate: value.autoUpdate === undefined ? current.autoUpdate : !!value.autoUpdate,
       ipCommand: value.ipCommand === undefined ? current.ipCommand : command(value.ipCommand),
       ipRestore: value.ipRestore === undefined ? current.ipRestore : command(value.ipRestore),
-      torPath: value.torPath === undefined ? current.torPath : (typeof value.torPath === 'string' ? value.torPath.trim().slice(0, 1000) : ''),
       effort: value.effort === undefined ? current.effort : (EFFORTS.includes(value.effort) ? value.effort : 'auto'),
       dashboard: value.dashboard === undefined ? current.dashboard : value.dashboard !== false,
       autocorrect: value.autocorrect === undefined ? current.autocorrect : value.autocorrect !== false,

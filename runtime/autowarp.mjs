@@ -373,11 +373,29 @@ async function traceEgress(cfg, timeoutMs = 8000) {
   throw directError || new Error('verificação de IP sem resposta');
 }
 
-// Reconecta o túnel até o IP de saída mudar de verdade. Nunca desconecta para valer sem reconectar.
+// Reconecta o túnel até o IP de saída mudar de verdade. Nunca desconecta para valer sem
+// reconectar. Estratégias em ciclos: reconnect -> rotate-keys -> registro novo
+// (registration delete + new, que troca o prefixo IPv6 atribuído pela Cloudflare e é o que
+// fura o IP queimado que o reconnect sozinho devolve).
 async function rotateWarp(cfg) {
   let base = '';
   let before = null;
   try { before = await traceEgress(cfg); base = before.ip; } catch (e) { log('aviso: não li o IP atual antes da troca (' + e.message + ')'); }
+
+  const readEgress = async () => {
+    for (let i = 0; i < 5; i++) {
+      if (stopRequested()) throw new Error('parado');
+      try { const e = await traceEgress(cfg); if (e.warp) return e; } catch {}
+      await interruptibleSleep(700);
+    }
+    return null;
+  };
+  const reconnect = async () => {
+    await warpRun(cfg, ['disconnect']);
+    await waitWarp(cfg, false, 15000);
+    await warpRun(cfg, ['connect']);
+    await waitWarp(cfg, true, 45000);
+  };
 
   let connected = await warpConnected(cfg);
   const proxyPort = await warpProxyPort(cfg);
@@ -396,34 +414,47 @@ async function rotateWarp(cfg) {
   }
   if (!connected) { await warpRun(cfg, ['connect']); await waitWarp(cfg, true, 45000); }
 
-  let cur = null;
-  for (let i = 0; i < 5; i++) {
-    if (stopRequested()) throw new Error('parado');
-    try { const e = await traceEgress(cfg); if (e.warp) { cur = e; break; } } catch {}
-    await interruptibleSleep(800);
-  }
+  const cur = await readEgress();
   if (!cur) throw new Error('o tráfego não está saindo pelo WARP depois de conectar');
-  if (!base || cur.ip !== base) return { ip: cur.ip, attempts: 0 };
+  if (!base || cur.ip !== base) return { ip: cur.ip, attempts: 0, strategy: 'none' };
 
   let last = cur.ip;
-  for (let attempt = 1; attempt <= cfg.maxRotateAttempts; attempt++) {
-    if (stopRequested()) throw new Error('parado');
-    await warpRun(cfg, ['disconnect']);
-    await waitWarp(cfg, false, 15000);
-    await warpRun(cfg, ['connect']);
-    await waitWarp(cfg, true, 45000);
-
-    let egress = null, lastErr = null;
-    for (let i = 0; i < 5; i++) {
-      try { const e = await traceEgress(cfg); if (e.warp) { egress = e; break; } lastErr = new Error('tráfego ainda fora do WARP'); } catch (e) { lastErr = e; }
-      await interruptibleSleep(800);
+  const skipped = new Set();
+  const strategies = ['reconnect', 'rotate-keys', 'registration-new'];
+  let attempt = 0;
+  for (let round = 0; round < 2; round++) {
+    for (const strategy of strategies) {
+      if (stopRequested()) throw new Error('parado');
+      if (skipped.has(strategy)) continue;
+      if (attempt >= cfg.maxRotateAttempts) {
+        throw new Error(`o WARP reconectou ${attempt} vezes e voltou sempre o mesmo IP (${last})`);
+      }
+      attempt++;
+      try {
+        if (strategy === 'reconnect') {
+          await reconnect();
+        } else if (strategy === 'rotate-keys') {
+          await warpRun(cfg, ['tunnel', 'rotate-keys']);
+          await reconnect();
+        } else {
+          try { await warpRun(cfg, ['registration', 'delete']); } catch (e) { log('WARP: registration delete avisou: ' + e.message); }
+          await warpRun(cfg, ['registration', 'new'], 60000);
+          if (!(await warpConnected(cfg))) { await warpRun(cfg, ['connect']); await waitWarp(cfg, true, 45000); }
+        }
+      } catch (e) {
+        if (/unrecognized|unknown|invalid subcommand|no such subcommand/i.test(e.message)) { skipped.add(strategy); continue; }
+        log(`WARP: estratégia ${strategy} falhou na tentativa ${attempt}: ${e.message}`);
+        await interruptibleSleep(1500);
+        continue;
+      }
+      const egress = await readEgress();
+      if (!egress) { log(`WARP: verificação sem resposta na tentativa ${attempt} (${strategy})`); await interruptibleSleep(1500); continue; }
+      if (egress.ip !== base) return { ip: egress.ip, attempts: attempt, strategy };
+      last = egress.ip;
+      await interruptibleSleep(800 + attempt * 150);
     }
-    if (!egress) { log(`WARP: verificação sem resposta na tentativa ${attempt} (${lastErr?.message || 'sem detalhe'})`); await interruptibleSleep(1500); continue; }
-    if (egress.ip !== base) return { ip: egress.ip, attempts: attempt };
-    last = egress.ip;
-    await interruptibleSleep(1000 + attempt * 200);
   }
-  throw new Error(`o WARP reconectou ${cfg.maxRotateAttempts} vezes e voltou sempre o mesmo IP (${last})`);
+  throw new Error(`o WARP reconectou ${attempt} vezes e voltou sempre o mesmo IP (${last})`);
 }
 
 // ---------- travas de limite de provedor (SpikerCode/forks) ----------
@@ -590,7 +621,7 @@ async function handleEvent(cfg, state, ev) {
           ip = r.ip;
           lastRotation = { at: Date.now(), ip };
           state.stats.rotations = (state.stats.rotations || 0) + 1;
-          log(`${tag}: WARP reconectado com IP novo ${ip} (${r.attempts} reconexão(ões) até mudar)`);
+          log(`${tag}: WARP reconectado com IP novo ${ip} (${r.attempts} tentativa(s), estratégia ${r.strategy || '?'})`);
           break;
         } catch (e) {
           state.stats.failures = (state.stats.failures || 0) + 1;

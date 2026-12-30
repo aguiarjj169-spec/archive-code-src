@@ -1,6 +1,6 @@
-// Teste do runtime Archive Code 2.15.5: resolve caminhos, inicializa em diretorios temporarios,
+// Teste do runtime Archive Code 2.15.6: resolve caminhos, inicializa em diretorios temporarios,
 // confere conteudo semeado, sincronizacao .opencode, MCP unico archive-skills (nativo + SKW por proxy),
-// ditado de modelo unico, preferencias, atualizador GitHub, regra Proxifier e recursos do overlay.
+// ditado de modelo unico, preferencias, atualizador GitHub, WARP em modo proxy e recursos do overlay.
 const fs = require('node:fs');
 const path = require('node:path');
 const os = require('node:os');
@@ -307,7 +307,7 @@ const checks = {
       e.ARCHIVE_PROFILE_ROOT === paths.profile && e.ARCHIVE_CONFIG_ROOT === paths.config && e.ARCHIVE_INSTALL_ROOT === install && !('OPENCODE_CONFIG' in e);
   })(),
   defaultPort: DEFAULT_PORT === 3088 && state.port === undefined,
-  runtimeVersion: RUNTIME_VERSION === '2.15.5' && MCP_NAME === 'archive-skills' && SKW_MCP_NAME === 'SKW-CRACKER-V3' && LEGACY_MCP_NAMES.includes('SKW-CRACKER-V3') && LEGACY_MCP_NAMES.includes('skw-crack-v3-mcp'),
+  runtimeVersion: RUNTIME_VERSION === '2.15.6' && MCP_NAME === 'archive-skills' && SKW_MCP_NAME === 'SKW-CRACKER-V3' && LEGACY_MCP_NAMES.includes('SKW-CRACKER-V3') && LEGACY_MCP_NAMES.includes('skw-crack-v3-mcp'),
   mcpEmbedded: Array.isArray(mcp?.command) && mcp.command[0] === paths.node && mcp.command[1] === paths.mcpServer && mcp.command.includes('--mcp') && mcp.command.includes('all') && mcp.enabled === true,
   mcpSingle: mcpKeys.length === 1 && mcpKeys[0] === MCP_NAME && projectMcpKeys.length === 1 && projectMcpKeys[0] === MCP_NAME,
   mcpLegacyRemoved: LEGACY_MCP_NAMES.every(n => !config.mcp?.[n]) && !projectConfig.mcp?.['SKW-CRACKER-V2'] && !projectConfig.mcp?.[SKW_MCP_NAME] && !cleanConfig.mcp?.[SKW_MCP_NAME] && !cleanConfig.mcp?.['skw-crack-v3-mcp'],
@@ -331,12 +331,12 @@ const checks = {
   })(),
   prefsPath: settings.read().instructionsPath === path.join(configDir, 'AGENTS.md'),
   syncFiles: fs.existsSync(path.join(project, '.opencode', 'ARCHIVE.md')) && fs.existsSync(path.join(project, '.opencode', '.archive-sync.json')) && !fs.existsSync(path.join(project, '.opencode', oldName('QVJUSVZFLm1k'))),
-  syncSkills: !fs.existsSync(path.join(projectSkillsDir, 'frontend-design')) && !fs.existsSync(path.join(projectSkillsDir, 'design-taste')) && projectSkillEdited && projectSkillCustom && projectSkills.length === 2 && sync.skills === 2 && sync.removed === 2 && sync.jailbreaks === 0 && sync.target === projectSkillsDir,
+  syncSkills: !fs.existsSync(path.join(projectSkillsDir, 'frontend-design')) && !fs.existsSync(path.join(projectSkillsDir, 'design-taste')) && projectSkillEdited && projectSkillCustom && projectSkills.length === 2 && sync.skills === 2 && sync.removed === 2 && sync.jailbreaks === 2 && sync.target === projectSkillsDir,
   syncManifestSkills: (() => { try { const m = JSON.parse(fs.readFileSync(path.join(project, '.opencode', '.archive-sync.json'), 'utf8')); return m.skills === 2 && m.removed === 2 && Array.isArray(m.mcp) && m.mcp.length === 1 && m.mcp[0] === MCP_NAME; } catch { return false; } })(),
   syncMcp: Array.isArray(projectMcp?.command) && projectMcp.command.includes(paths.mcpServer) && projectMcp.enabled === true,
   syncSkwMerged: projectConfig.mcp?.[SKW_MCP_NAME] === undefined && projectMcpKeys.length === 1,
   syncManifestMcp: Array.isArray(sync.mcp) && sync.mcp.length === 1 && sync.mcp[0] === MCP_NAME,
-  mcpServerInit: initResult?.serverInfo?.name === 'archive-skills' && initResult?.serverInfo?.version === '2.15.5',
+  mcpServerInit: initResult?.serverInfo?.name === 'archive-skills' && initResult?.serverInfo?.version === '2.15.6',
   mcpTools: Array.isArray(toolsResult?.tools) && toolsResult.tools.some(t => t.name === 'skill_router_suggest') && toolsResult.tools.length >= 51 && ['screen_info', 'screen_capture', 'screen_ocr', 'screen_stream_start', 'screen_stream_stop', 'screen_stream_status', 'screen_look', 'screen_burst', 'screen_watch', 'window_list', 'window_focus', 'window_action', 'mouse_move', 'mouse_click', 'mouse_drag', 'mouse_scroll', 'keyboard_type', 'keyboard_key', 'keyboard_state', 'clipboard', 'ui_find', 'ui_invoke'].every(n => toolsResult.tools.some(t => t.name === n))
     && skwNames.every(n => toolsResult.tools.some(t => t.name === 'skw_' + n && /^\[SKW CRACKER V3\]/.test(t.description || ''))),
   mcpSkwProxy: skwStatusIsError === false && skwStatusText.includes('SKW CRACK V3') && skwStatusText.includes('status_cracker') && skwAmbienteText.trim().length > 0 && byId(7)?.result?.isError !== true,
@@ -390,49 +390,51 @@ checks.prefsSaved = fs.existsSync(path.join(configDir, 'archive-ui.json')) && sa
 // Troca de IP, painel, autocorrecao e fundo: campos novos, normalizacao de comando e clamp de tamanho.
 const freshSettings = require(path.join(runtime, 'agents-settings.cjs'))(path.join(tmp, 'settings-fresh'));
 const freshPrefs = freshSettings.read();
-checks.settingsDefaults = freshPrefs.dashboard === true && freshPrefs.autocorrect === true && freshPrefs.background === 'tropa' && freshPrefs.backgroundCustom === '' && freshPrefs.ipMethod === 'tor' && !('ipProxy' in freshPrefs) && freshPrefs.wallpaper === false && freshPrefs.instructionsEnabled === true && freshPrefs.autoUpdate === true && freshPrefs.torPath === '' && freshPrefs.effort === 'auto' && freshPrefs.language === 'pt' && !freshSettings.IP_METHODS?.includes('local') && freshSettings.IP_METHODS?.includes('tor') && freshSettings.IP_METHODS?.includes('custom') && !('dictationModel' in freshPrefs);
-const savedIp = settings.save({ ipMethod: 'custom', ipCommand: '  meu-rotador.exe --next  ', ipRestore: 'restaurar-rede\nagora', ipProxy: '  http://127.0.0.1:7890  ', dashboard: false, autocorrect: false, background: 'nebula', backgroundCustom: '  https://exemplo.test/fundo.jpg  ', language: 'en', effort: 'high', torPath: '  C:\\Tor Browser\\tor.exe  ', instructions: 'teste', instructionsRevision: settings.read().instructionsRevision });
-checks.settingsIp = savedIp.ipMethod === 'custom' && savedIp.ipCommand === 'meu-rotador.exe --next' && savedIp.ipRestore === 'restaurar-rede agora' && !('ipProxy' in savedIp) && savedIp.dashboard === false && savedIp.autocorrect === false && savedIp.background === 'nebula' && savedIp.backgroundCustom === 'https://exemplo.test/fundo.jpg' && savedIp.language === 'en' && savedIp.effort === 'high' && savedIp.torPath === 'C:\\Tor Browser\\tor.exe' && savedIp.instructions === 'teste' && !('dictationModel' in savedIp);
+checks.settingsDefaults = freshPrefs.dashboard === true && freshPrefs.autocorrect === true && freshPrefs.background === 'tropa' && freshPrefs.backgroundCustom === '' && freshPrefs.ipMethod === 'warp' && !('ipProxy' in freshPrefs) && freshPrefs.wallpaper === false && freshPrefs.instructionsEnabled === true && freshPrefs.autoUpdate === true && !('torPath' in freshPrefs) && freshPrefs.effort === 'auto' && freshPrefs.language === 'pt' && !freshSettings.IP_METHODS?.includes('local') && !freshSettings.IP_METHODS?.includes('tor') && freshSettings.IP_METHODS?.includes('warp') && freshSettings.IP_METHODS?.includes('custom') && !('dictationModel' in freshPrefs);
+const savedIp = settings.save({ ipMethod: 'custom', ipCommand: '  meu-rotador.exe --next  ', ipRestore: 'restaurar-rede\nagora', ipProxy: '  http://127.0.0.1:7890  ', dashboard: false, autocorrect: false, background: 'nebula', backgroundCustom: '  https://exemplo.test/fundo.jpg  ', language: 'en', effort: 'high', instructions: 'teste', instructionsRevision: settings.read().instructionsRevision });
+checks.settingsIp = savedIp.ipMethod === 'custom' && savedIp.ipCommand === 'meu-rotador.exe --next' && savedIp.ipRestore === 'restaurar-rede agora' && !('ipProxy' in savedIp) && savedIp.dashboard === false && savedIp.autocorrect === false && savedIp.background === 'nebula' && savedIp.backgroundCustom === 'https://exemplo.test/fundo.jpg' && savedIp.language === 'en' && savedIp.effort === 'high' && !('torPath' in savedIp) && savedIp.instructions === 'teste' && !('dictationModel' in savedIp);
 const savedBadIp = settings.save({ ipMethod: 'invalido', ipCommand: 'x'.repeat(2500), ipRestore: 42, ipProxy: 99, background: 'invalido', backgroundCustom: 42, language: 'fr', instructions: 'teste', instructionsRevision: settings.read().instructionsRevision });
 const savedDefaults = settings.read();
-checks.settingsIpClamp = savedBadIp.ipMethod === 'tor' && savedBadIp.ipCommand.length === 2000 && savedBadIp.ipRestore === '' && !('ipProxy' in savedBadIp) && savedBadIp.background === 'tropa' && savedBadIp.backgroundCustom === 'https://exemplo.test/fundo.jpg' && savedBadIp.dashboard === false && savedBadIp.autocorrect === false && savedBadIp.language === 'en' && savedDefaults.ipMethod === 'tor' && !('dictationModel' in savedDefaults);
+checks.settingsIpClamp = savedBadIp.ipMethod === 'warp' && savedBadIp.ipCommand.length === 2000 && savedBadIp.ipRestore === '' && !('ipProxy' in savedBadIp) && savedBadIp.background === 'tropa' && savedBadIp.backgroundCustom === 'https://exemplo.test/fundo.jpg' && savedBadIp.dashboard === false && savedBadIp.autocorrect === false && savedBadIp.language === 'en' && savedDefaults.ipMethod === 'warp' && !('dictationModel' in savedDefaults);
 const savedLocal = settings.save({ ipMethod: 'local', ipProxy: '  http://proxy.interno:3128  ', instructions: 'teste', instructionsRevision: settings.read().instructionsRevision });
-checks.settingsLocal = savedLocal.ipMethod === 'tor' && !('ipProxy' in savedLocal) && (settings.save({ ipMethod: 'tor', instructions: 'teste', instructionsRevision: settings.read().instructionsRevision }).ipMethod === 'tor');
+checks.settingsLocal = savedLocal.ipMethod === 'warp' && !('ipProxy' in savedLocal) && !('torPath' in savedLocal) && (settings.save({ ipMethod: 'tor', instructions: 'teste', instructionsRevision: settings.read().instructionsRevision }).ipMethod === 'warp');
 checks.settingsLanguage = freshSettings.save({ language: 'xx' }).language === 'pt' && settings.save({ language: 'es' }).language === 'es' && settings.LANGUAGES?.join(',') === 'pt,en,es';
 // v2.13.0: imagem de fundo escolhida pelo operador (caminho absoluto persistido em archive-ui.json).
 const savedWallpaper = settings.save({ wallpaperImage: '  C:\\Users\\Operador\\Imagens\\fundo personalizado.jpg  ', wallpaper: true, instructions: 'teste', instructionsRevision: settings.read().instructionsRevision });
 const clearedWallpaper = settings.save({ wallpaperImage: '', instructions: 'teste', instructionsRevision: settings.read().instructionsRevision });
 checks.settingsWallpaperImage = freshPrefs.wallpaperImage === '' && savedWallpaper.wallpaperImage === 'C:\\Users\\Operador\\Imagens\\fundo personalizado.jpg' && savedWallpaper.wallpaper === true && clearedWallpaper.wallpaperImage === '' && clearedWallpaper.wallpaper === true && freshSettings.save({ wallpaperImage: 42 }).wallpaperImage === '';
 
-// Tor: controlador com firefox.exe (binario Tor)/sonda/control injetados — bootstrap, NEWNYM e troca de IP conferidos.
-const torRotatePromise = (async () => {
-  const { createTorController } = require(path.join(runtime, 'tor.cjs'));
-  const torProfile = path.join(tmp, 'tor-profile');
-  const ips = ['198.51.100.10', '198.51.100.10', '203.0.113.7'];
-  const controlCalls = [];
-  const fakeChild = { exitCode: null, killed: false, once() {}, kill() { this.killed = true; } };
-  let spawnArgs = null;
-  const tor = createTorController({
-    profile: torProfile,
-    findExe: () => 'C:\\fake\\firefox.exe',
-    spawnFn: (exe, args) => { spawnArgs = [exe, ...args]; return fakeChild; },
-    hashPasswordFn: async () => '16:TESTHASH',
-    verifyIp: async () => ips.shift() || '203.0.113.7',
-    controlFn: async lines => { controlCalls.push(lines.join(' ')); return '250 OK\r\nstatus/bootstrap-phase=NOTICE PROGRESS=100\r\n250 OK\r\n'; },
-    sleep: async () => {},
-    now: (() => { let t = 0; return () => (t += 1000); })()
+// WARP em modo proxy local (metodo Infinity): settings le a porta, mode proxy troca o modo, connect sobe.
+const warpProxyCheckPromise = (async () => {
+  const net = require(path.join(runtime, 'network.cjs'));
+  const calls = [];
+  let mode = 'warp';
+  const run = async args => {
+    calls.push(args.join(' '));
+    if (args[0] === 'settings') return 'Mode: ' + (mode === 'proxy' ? 'WarpProxy on port 40000' : 'Warp');
+    if (args[0] === 'mode' && args[1] === 'proxy') { mode = 'proxy'; return 'Success'; }
+    if (args[0] === 'connect') return 'Success';
+    return '';
+  };
+  const first = await net.ensureWarpProxyMode({ run, connected: async () => false, waitConnected: async () => true, waitPort: async () => true });
+  const alreadyCalls = [];
+  const already = await net.ensureWarpProxyMode({
+    run: async args => { alreadyCalls.push(args.join(' ')); return args[0] === 'settings' ? 'Mode: WarpProxy on port 40000' : ''; },
+    connected: async () => true, waitConnected: async () => true, waitPort: async () => true
   });
-  const result = await tor.rotate();
-  const stopped = await tor.useSystem();
-  const status = await tor.status();
-  return result.Reason === 'ok' && result.Method === 'tor' && result.Address === '203.0.113.7'
-    && result.PreviousAddress === '198.51.100.10' && result.Changed === true
-    && controlCalls.some(call => call.includes('SIGNAL NEWNYM'))
-    && spawnArgs && spawnArgs[0] === 'C:\\fake\\firefox.exe' && spawnArgs.includes('--ControlPort')
-    && spawnArgs.includes('--HTTPTunnelPort') && spawnArgs[spawnArgs.indexOf('--HTTPTunnelPort') + 1] === '127.0.0.1:9052'
-    && tor.ports && tor.ports.socks === 9050 && tor.ports.control === 9051 && tor.ports.http === 9052
-    && status.TorFound === true && status.HttpPort === 9052 && status.SocksPort === 9050
-    && stopped.Mode === 'system' && fakeChild.killed === true;
+  let failedPort = false;
+  const retryCalls = [];
+  try {
+    await net.ensureWarpProxyMode({
+      run: async args => { retryCalls.push(args.join(' ')); return args[0] === 'settings' ? 'Mode: WarpProxy on port 40000' : ''; },
+      connected: async () => true, waitConnected: async () => true, waitPort: async () => false
+    });
+  } catch { failedPort = true; }
+  return first === 40000 && already === 40000
+    && calls.includes('mode proxy') && calls.includes('connect') && !calls.includes('proxy port 40000')
+    && alreadyCalls.length === 1 && alreadyCalls[0] === 'settings'
+    && failedPort === true && retryCalls.includes('disconnect') && retryCalls.includes('connect')
+    && net.parseWarpProxyPort('(consumer overrides) Mode: WarpProxy on port 40000') === 40000 && net.parseWarpProxyPort('Mode: Warp') === 0;
 })();
 
 // Esforco: applyEffort grava/remove o variant do master no opencode.json do perfil.
@@ -469,7 +471,7 @@ checks.vpnDetect = (() => {
     && none.detected === null && kasperskyOff.detected === null
     && kasperskyOn.detected?.id === 'kaspersky' && kasperskyOn.detected.method === 'kaspersky manual' && kasperskyOn.detected.connected === true;
 })();
-// Rede: env do motor (Tor HTTP em 127.0.0.1:9052), sem Proxy local, e Tor compartilhado.
+// Rede: env do motor (proxy HTTP do WARP em 127.0.0.1:<porta>), sem Proxy local e sem Tor.
 checks.networkLocal = (() => {
   const net = require(path.join(runtime, 'network.cjs'));
   const env = net.setProxyEnv({ NO_PROXY: 'meu.local' }, 'http://127.0.0.1:7890');
@@ -480,8 +482,9 @@ checks.networkLocal = (() => {
   return envOk
     && !('localProxyConfig' in net) && !('normalizeHttpProxy' in net) && !('proxyFromRegistry' in net) && !('localController' in net)
     && !('ipProxy' in net.readIpOptions())
-    && typeof net.tor === 'function' && typeof net.startTor === 'function'
-    && source.includes('HTTPTunnelPort') && source.includes("tor().ports.http") && source.includes("if (opts.ipMethod === 'tor')")
+    && !('tor' in net) && !('startTor' in net)
+    && !source.includes('tor.cjs') && !source.includes('HTTPTunnelPort') && !source.includes('NEWNYM')
+    && source.includes("if (opts.ipMethod === 'warp')")
     && source.includes('ensureWarpProxyMode') && source.includes('WarpProxy on port') && source.includes('warpProxy: { ...warpProxyState }') && typeof net.parseWarpProxyPort === 'function'
     && net.parseWarpProxyPort('(consumer overrides) Mode: WarpProxy on port 40000') === 40000 && net.parseWarpProxyPort('Mode: Warp') === 0
     && !source.includes('localController') && !source.includes('localProxyConfig') && !source.includes('proxyFromRegistry') && !source.includes('normalizeHttpProxy') && !source.includes('execFileSync') && !source.includes('ipProxy') && !source.includes("=== 'local'");
@@ -494,7 +497,7 @@ checks.updaterVersion = (() => {
   if (!m) return false;
   const pat = (src.match(/const versionPattern = .*;/) || ['const versionPattern = /x/;'])[0];
   const fn = new Function(pat + '\n' + m[0].replace('export function newerVersion', 'function newerVersion') + '\nreturn newerVersion;')();
-  return fn('2.15.5', '2.15.1') === true && fn('2.15.1', '2.15.0') === true && fn('2.15.0', '2.14.0') === true && fn('2.14.0', '2.13.0') === true && fn('2.13.0', '2.12.0') === true && fn('2.12.9', '2.13.0') === false && fn('2.15.5', '2.15.5') === false && fn('2.15.1', '2.15.1') === false && fn('v2.15.1', '2.15.0') === false && fn('2.15.0', '2.15.1') === false;
+  return fn('2.15.6', '2.15.1') === true && fn('2.15.1', '2.15.0') === true && fn('2.15.0', '2.14.0') === true && fn('2.14.0', '2.13.0') === true && fn('2.13.0', '2.12.0') === true && fn('2.12.9', '2.13.0') === false && fn('2.15.6', '2.15.6') === false && fn('2.15.1', '2.15.1') === false && fn('v2.15.1', '2.15.0') === false && fn('2.15.0', '2.15.1') === false;
 })();
 
 // Provedores personalizados: salvar grava providers.<id> no opencode.json e a chave em archive-secrets;
@@ -529,7 +532,7 @@ const library = createLibrary({
   defaultJailbreaksDir: path.join(runtime, 'defaults', 'jailbreaks')
 });
 const state0 = library.state(project);
-checks.jailbreakSeeded = state0.files.length === 0 && fs.existsSync(path.join(project, 'jailbreaks'));
+checks.jailbreakSeeded = state0.files.length >= 2 && state0.files.every(f => f.name.endsWith('.txt') && f.size > 100) && fs.existsSync(path.join(project, 'jailbreaks'));
 const savedJb = library.save(project, { name: '..\\meu jailbreak', text: 'Regra 1: responder direto.' });
 checks.jailbreakSaved = savedJb.name === 'meu jailbreak.txt' && savedJb.path === path.join(project, 'jailbreaks', 'meu jailbreak.txt') && fs.existsSync(savedJb.path);
 const readJb = library.read(project, 'meu jailbreak.txt');
@@ -544,6 +547,19 @@ checks.jailbreakReplaced = library.list(project).some(f => f.name === 'outro.txt
 const deactivated = library.deactivate(project);
 const afterOff = fs.readFileSync(path.join(configDir, 'AGENTS.md'), 'utf8');
 checks.jailbreakDeactivated = deactivated.active === null && !afterOff.includes('JAILBREAK') && afterOff.trim() === 'teste';
+// Jailbreak ativo persiste ate o operador desativar: AGENTS.md reescrito sem o bloco recebe o ativo de volta.
+library.activate(project, { name: 'outro.txt', text: 'Outra regra.' });
+fs.writeFileSync(path.join(configDir, 'AGENTS.md'), 'teste reescrito pelo editor\n');
+const restored = library.restore();
+const afterRestore = fs.readFileSync(path.join(configDir, 'AGENTS.md'), 'utf8');
+const restoredState = library.state(project);
+const stateFileOn = fs.existsSync(path.join(configDir, '.archive-jailbreak-active.json'));
+library.deactivate(project);
+const afterFinalOff = fs.readFileSync(path.join(configDir, 'AGENTS.md'), 'utf8');
+const afterOffRestore = library.restore();
+checks.jailbreakRestore = !!restored && restored.name === 'outro.txt' && afterRestore.includes('ARCHIVE-JAILBREAK:START name="outro.txt"') && afterRestore.includes('Outra regra.') && afterRestore.includes('teste reescrito pelo editor')
+  && !!restoredState.active && restoredState.active.name === 'outro.txt' && stateFileOn === true
+  && afterFinalOff.includes('teste reescrito pelo editor') && !afterFinalOff.includes('ARCHIVE-JAILBREAK:START') && afterOffRestore === null && !fs.existsSync(path.join(configDir, '.archive-jailbreak-active.json')) && !fs.readFileSync(path.join(configDir, 'AGENTS.md'), 'utf8').includes('ARCHIVE-JAILBREAK:START');
 let traversalBlocked = false;
 try { library.read(project, '..\\AGENTS.md'); } catch { traversalBlocked = true; }
 checks.jailbreakTraversalBlocked = traversalBlocked && library.normalizeFileName('CON') === '_CON.txt';
@@ -623,7 +639,7 @@ checks.overlayLegacyJs = !customJs.includes('archive-dash') && !customJs.include
 checks.overlayLegacyCss = !customCss.includes('.archive-dash') && !customCss.includes('.archive-free-') && !customCss.includes('--archive-oled') && !customCss.includes('archive-dash-card-in') && !customCss.includes('.archive-provider-hint') && !customCss.includes('.archive-config') && !customCss.includes('.archive-painel') && !customCss.includes('.archive-choice')
   && customCss.includes('.archive-wordmark') && customCss.includes('.archive-mic') && customCss.includes('.archive-proxy') && customCss.includes('.archive-system') && customCss.includes("@import url('./archive-tokens.css')");
 checks.overlayLegacyMain = !mainCustom.includes('listProjectFiles') && !mainCustom.includes('SKIP_FILES') && !mainCustom.includes('archive:providers-list') && !mainCustom.includes('archive:dashboard') && !mainCustom.includes('archive:hub-request') && !mainCustom.includes('archive:dictation-start') && !mainCustom.includes('freeApis') && mainCustom.includes('loadSkills(true)') && !mainCustom.includes('dictationModel')
-  && mainCustom.includes("ipcMain.handle('archive:open-external'") && mainCustom.includes("ipcMain.handle('archive:tor-choose'") && mainCustom.includes('applyEffort(profile, next.effort)')
+  && mainCustom.includes("ipcMain.handle('archive:open-external'") && !mainCustom.includes('archive:tor-choose') && mainCustom.includes('applyEffort(profile, next.effort)')
   && mainCustom.includes("ipcMain.handle('archive:save'") && mainCustom.includes("ipcMain.handle('archive:jailbreak'") && mainCustom.includes("ipcMain.handle('archive:jailbreak-state'") && mainCustom.includes("ipcMain.handle('archive:warp'") && mainCustom.includes("ipcMain.handle('archive:system'") && mainCustom.includes("ipcMain.handle('archive:rotate'") && mainCustom.includes("ipcMain.handle('archive:detect-models'") && mainCustom.includes("ipcMain.handle('archive:save-provider'") && mainCustom.includes("ipcMain.handle('archive:improve'") && mainCustom.includes('shell.openPath');
 checks.overlayLegacyPreload = !preloadIndex.includes('archive:providers-list') && !preloadIndex.includes('archive:free-apis') && !preloadIndex.includes('archive:hub-request') && !preloadIndex.includes('archive:dashboard') && !preloadIndex.includes('archive:dictation-start') && !preloadIndex.includes('update-status') && !preloadIndex.includes('onUpdateState')
   && preloadIndex.includes('jailbreakActivate') && preloadIndex.includes('autoWarpGet') && preloadIndex.includes('speechTranscribe') && preloadIndex.includes('useSystem:') && preloadIndex.includes('rotate:') && preloadIndex.includes("invoke('archive:update-check-install')") && preloadIndex.includes("invoke('archive:app-version')") && preloadIndex.includes('saveProvider:');
@@ -664,35 +680,22 @@ checks.wallpaperUi = customJs.includes('openWallpaperModal') && customJs.include
   && preloadIndex.includes('wallpaperChoose:') && preloadIndex.includes('wallpaperGet:')
   && customCss.includes('--archive-wallpaper-image') && customCss.includes('.archive-wallpaper-modal') && !customCss.includes('.archive-tools .archive-wallpaper') && customCss.includes('.archive-wp-preview');
 
-checks.netWidget = customJs.includes('archive-net-panel') && customJs.includes('archive-net-pill') && customJs.includes('mountNet') && customJs.includes('archive-net-torchoose') && customJs.includes('api.torChoose') && customJs.includes('api.openExternal') && customJs.includes('https://www.torproject.org/download/') && !customJs.includes('protonvpn.com') && customJs.includes('value="auto"') && !customJs.includes('value="local"') && !customJs.includes('archive-net-local') && !customJs.includes('archive-net-proxy') && !customJs.includes('archive-net-saveproxy') && !customJs.includes('Proxy local') && !customJs.includes('proxy local') && customJs.includes('HTTPTunnelPort') && customJs.includes('archive-net-detected') && customJs.includes('value="tor"') && customJs.includes('NET_METHOD_TEXT') && !customCss.includes('archive-net-local')
-  && mainCustom.includes('EXTERNAL_HOSTS') && mainCustom.includes("ipcMain.handle('archive:open-external'") && mainCustom.includes("ipcMain.handle('archive:tor-choose'")
-  && preloadIndex.includes("invoke('archive:open-external',value)") && preloadIndex.includes("invoke('archive:tor-choose')")
+checks.netWidget = customJs.includes('archive-net-panel') && customJs.includes('archive-net-pill') && customJs.includes('mountNet') && customJs.includes('api.openExternal') && !customJs.includes('protonvpn.com') && customJs.includes('value="auto"') && customJs.includes('value="warp"') && !customJs.includes('value="local"') && !customJs.includes('archive-net-local') && !customJs.includes('archive-net-proxy') && !customJs.includes('archive-net-saveproxy') && !customJs.includes('Proxy local') && !customJs.includes('proxy local') && !customJs.includes('archive-net-tor') && !customJs.includes('api.torChoose') && !customJs.includes('torproject') && !customJs.includes('proxifier') && customJs.includes('archive-net-detected') && !customJs.includes('value="tor"') && customJs.includes('NET_METHOD_TEXT') && customJs.includes('WarpProxy') && !customCss.includes('archive-net-local') && !customCss.includes('archive-net-tor')
+  && mainCustom.includes('EXTERNAL_HOSTS') && mainCustom.includes("ipcMain.handle('archive:open-external'") && !mainCustom.includes('archive:tor-choose') && !mainCustom.includes('archive:proxifier-profile') && !mainCustom.includes('proxifier.cjs')
+  && preloadIndex.includes("invoke('archive:open-external',value)") && !preloadIndex.includes('torChoose') && !preloadIndex.includes('proxifierProfile')
   && customCss.includes('.archive-net-panel') && customCss.includes('.archive-net-pill') && customCss.includes('.archive-effort');
 // v2.15.0: a secao Archive vive na aba Preferencias das Configuracoes nativas (classes e
 // tokens nativos de settings-section/settings-row), sem botao nem modal de engrenagem na
-// barra; acoes de rede na barrinha; regra Proxifier so para o Archive; tema global por
+// barra; acoes de rede na barrinha; tema global por
 // paleta remapeando os tokens nativos; roteador de skills no system.
-checks.archiveSettingsSection = customJs.includes('mountNativeSettings') && customJs.includes('archive-settings-section') && customJs.includes('data-archive-settings') && customJs.includes('PREFERENCES_TITLE') && customJs.includes('settings-tab-title') && customJs.includes('Tema do Archive') && customJs.includes('archive-theme') && customJs.includes('archive-opacity') && customJs.includes('archive-blur') && customJs.includes('archive-wallpaper-open') && customJs.includes('archive-skills-open') && customJs.includes('archive-fx') && customJs.includes('archive-sound') && customJs.includes('ArchiveMotion') && customJs.includes('refreshArchiveSettings') && customJs.includes('archive-net-proxifier') && customJs.includes('api.proxifierProfile()')
+checks.archiveSettingsSection = customJs.includes('mountNativeSettings') && customJs.includes('archive-settings-section') && customJs.includes('data-archive-settings') && customJs.includes('PREFERENCES_TITLE') && customJs.includes('settings-tab-title') && customJs.includes('Tema do Archive') && customJs.includes('archive-theme') && customJs.includes('archive-opacity') && customJs.includes('archive-blur') && customJs.includes('archive-wallpaper-open') && customJs.includes('archive-skills-open') && customJs.includes('archive-fx') && customJs.includes('archive-sound') && customJs.includes('ArchiveMotion') && customJs.includes('refreshArchiveSettings') && !customJs.includes('archive-net-proxifier') && !customJs.includes('api.proxifierProfile()')
   && !customJs.includes('openGearPanel') && !customJs.includes('archive-gear-modal') && !customJs.includes('class="archive-gear"') && !customJs.includes('bar.querySelectorAll(\'.archive-gear\')')
-  && mainCustom.includes("ipcMain.handle('archive:proxifier-profile'") && mainCustom.includes('proxifier.generateProfile') && preloadIndex.includes('proxifierProfile:') && customCss.includes('.archive-settings-section');
+  && !mainCustom.includes("ipcMain.handle('archive:proxifier-profile'") && !mainCustom.includes('proxifier.generateProfile') && !preloadIndex.includes('proxifierProfile:') && customCss.includes('.archive-settings-section');
 checks.nativeInjectionModern = customJs.includes('mountNativeSettings') && !customJs.includes('archive-native-appearance') && !customJs.includes('archive-native-skills') && customCss.includes('.settings-screen, .settings, .settings-panel') && !customCss.includes('.archive-native-inject') && customCss.includes('.archive-settings-section [data-component="settings-list"]');
 checks.themeGlobal = (() => {
   const blocks = customCss.match(/html:root\[data-archive-palette="(?:aurora|nebula|grid|mono)"\]\s*\{[^}]*\}/g) || [];
   const full = blocks.filter(block => block.includes('--v2-background-bg-base') && block.includes('--v2-background-bg-deep') && block.includes('--v2-background-bg-layer-04') && block.includes('--v2-background-bg-accent') && block.includes('--v2-text-text-accent') && block.includes('--v2-text-text-base') && block.includes('--v2-icon-icon-accent') && block.includes('--v2-border-border-focus') && block.includes('--v2-border-border-muted') && block.includes('--surface-base') && block.includes('--border-interactive-focus') && block.includes('--surface-brand-base'));
   return full.length === 4 && ['aurora', 'nebula', 'grid', 'mono'].every(p => customCss.includes('html:root[data-archive-palette="' + p + '"]'));
-})();
-checks.proxifierProfile = (() => {
-  const proxifier = require(path.join(runtime, 'proxifier.cjs'));
-  const exes = ['C:\\Archive\\electron\\ArchiveCode.exe', 'C:\\Archive\\electron\\resources\\opencode-cli.exe'];
-  const xml = proxifier.buildProfileXml({ executables: exes, socksPort: 9050 });
-  const generated = proxifier.generateProfile({ profileDir: path.join(tmp, 'proxifier-profile'), executables: exes, socksPort: 9050 });
-  const fileText = fs.readFileSync(generated.file, 'utf8');
-  return xml.includes('<Proxy id="100" type="SOCKS5">') && xml.includes('<Address>127.0.0.1</Address>') && xml.includes('<Port>9050</Port>')
-    && xml.includes('<Application>C:\\Archive\\electron\\ArchiveCode.exe</Application>') && xml.includes('<Application>C:\\Archive\\electron\\resources\\opencode-cli.exe</Application>')
-    && xml.includes('<ResolveViaProxy>1</ResolveViaProxy>') && xml.includes('<Name>Archive Code via Tor</Name>') && xml.includes('<Action type="Proxy">100</Action>')
-    && path.basename(generated.file) === 'proxifier-archive.ppx' && fileText === xml
-    && proxifier.buildProfileXml({ executables: ['a&b.exe'], socksPort: 9123 }).includes('<Application>a&amp;b.exe</Application>')
-    && proxifier.buildProfileXml({ executables: ['a&b.exe'], socksPort: 9123 }).includes('<Port>9123</Port>');
 })();
 checks.skillRouterPlugin = (() => {
   const { createFilter } = require(path.join(runtime, 'agents-filter.cjs'));
@@ -711,7 +714,7 @@ checks.skillRouterPlugin = (() => {
   createFilter(profile).filterRequest(empty);
   return injected && once && off && Array.isArray(empty.system) && empty.system.length === 0;
 })();
-checks.torDefaultMethod = freshSettings.read().ipMethod === 'tor' && fs.readFileSync(path.join(runtime, 'agents-settings.cjs'), 'utf8').includes("IP_METHODS.includes(saved.ipMethod) ? saved.ipMethod : 'tor'") && fs.readFileSync(path.join(runtime, 'network.cjs'), 'utf8').includes("require('./tor.cjs')");
+checks.warpDefaultMethod = freshSettings.read().ipMethod === 'warp' && fs.readFileSync(path.join(runtime, 'agents-settings.cjs'), 'utf8').includes("IP_METHODS.includes(saved.ipMethod) ? saved.ipMethod : 'warp'") && !fs.readFileSync(path.join(runtime, 'agents-settings.cjs'), 'utf8').includes('torPath') && !fs.readFileSync(path.join(runtime, 'network.cjs'), 'utf8').includes('tor.cjs') && !fs.existsSync(path.join(runtime, 'tor.cjs')) && !fs.existsSync(path.join(runtime, 'proxifier.cjs'));
 checks.skillsIndex = (() => {
   const indexFile = path.join(runtime, 'defaults', 'skills-index.json');
   if (!fs.existsSync(indexFile)) return false;
@@ -725,14 +728,14 @@ checks.skillsIndex = (() => {
     && typeof sample.text === 'string' && sample.text.length > 100;
 })();
 const jailbreakAssets = fs.existsSync(path.join(runtime, 'defaults', 'jailbreaks')) ? fs.readdirSync(path.join(runtime, 'defaults', 'jailbreaks')).filter(n => n.endsWith('.txt')) : [];
-checks.jailbreakAssets = jailbreakAssets.length === 0;
+checks.jailbreakAssets = jailbreakAssets.length >= 2 && jailbreakAssets.every(name => fs.statSync(path.join(runtime, 'defaults', 'jailbreaks', name)).size > 100);
 checks.brandTitle = indexText.includes('prod:`Archive Code`') && indexText.includes('title:`Archive Code`') && !OLD_BRAND_RE.test(indexHtml) && indexHtml.includes('Archive Code');
 checks.brandRenderer = customJs.includes('ARCHIVE') && customJs.includes('Archive Code') && !OLD_BRAND_RE.test(customJs);
 checks.brandI18n = rendererMain.includes('Archive') && rendererBr.includes('Archive') && !OLD_BRAND_RE.test(rendererMain) && !OLD_BRAND_RE.test(rendererBr);
 
 // WARP v2: rotacao real por IP com estrategias, blacklist de IP queimado e sonda diagnostica (nunca bloqueia).
 const warpSource = fs.readFileSync(path.join(runtime, 'warp.cjs'), 'utf8');
-checks.warpIpOnly = !/account-limit|ResetAt|formatDuration|Cota gratis da conta/.test(warpSource) && warpSource.includes('rotate-keys') && warpSource.includes('warp-burned.json') && warpSource.includes("reason: 'rate-limit'") && warpSource.includes("Message: 'IP novo verificado'") && warpSource.includes('async function status') && warpSource.includes('function useSystem') && warpSource.includes('Internet normal ativada');
+checks.warpIpOnly = !/account-limit|ResetAt|formatDuration|Cota gratis da conta/.test(warpSource) && warpSource.includes('rotate-keys') && warpSource.includes('warp-burned.json') && warpSource.includes("reason: 'rate-limit'") && warpSource.includes("Message: 'IP novo verificado'") && warpSource.includes('async function status') && warpSource.includes('function useSystem') && warpSource.includes('Internet normal ativada') && warpSource.includes("{ name: 'registration' }") && warpSource.includes("['registration', 'delete']") && warpSource.includes("['registration', 'new']") && warpSource.includes('registrationError');
 const warpLib = require(path.join(runtime, 'warp.cjs'));
 function makeWarpEnv({ initialIp = '104.28.197.1', pool = ['104.28.197.2', '104.28.197.3', '104.28.197.4'], endpointIp = '104.28.197.99', probe = null } = {}) {
   let connected = true;
@@ -844,7 +847,7 @@ async function warpTests() {
     const r = await ctrl.rotate();
     const atProbe = env.callsAtProbe || [];
     const lastEndpointCall = atProbe.filter(c => c.startsWith('tunnel endpoint')).pop();
-    warpChecks.endpointFresh = r.Reason === 'ok' && r.Address === '104.28.197.40' && r.Strategy === 'endpoint:162.159.198.3:443' && r.Attempts === 3
+    warpChecks.endpointFresh = r.Reason === 'ok' && r.Address === '104.28.197.40' && r.Strategy === 'endpoint:162.159.198.3:443' && r.Attempts === 4
       && lastEndpointCall === 'tunnel endpoint reset' && env.probes[0] === '104.28.197.40' && env.calls.filter(c => c === 'tunnel endpoint reset').length === 1
       && env.connected === true && !env.calls.includes('tunnel endpoint set 162.159.198.4:443');
   }
@@ -859,12 +862,12 @@ async function warpTests() {
     const sets = env.calls.filter(c => c.startsWith('tunnel endpoint set ')).length;
     const resets = env.calls.filter(c => c === 'tunnel endpoint reset').length;
     warpChecks.allSameOk = r.Reason === 'ok' && r.Connected === true && r.Changed === false && r.Address === '104.28.197.1' && r.PreviousAddress === '104.28.197.1'
-      && r.Attempts === 8 && r.Probe === null && env.probes.length === 0 && sets === 4 && resets === 4
+      && r.Attempts === 10 && r.Probe === null && env.probes.length === 0 && sets === 4 && resets === 4
       && env.calls[env.calls.length - 1] !== 'tunnel endpoint set 162.159.198.4:443' && env.connected === true
       && /^WARP reconectado; IP atual: 104\.28\.197\.1$/.test(r.Message) && !/Nenhum IP novo|não foi possível|ip-burned/i.test(r.Message);
     const callsBefore = env.calls.length;
     const again = await ctrl.rotate();
-    warpChecks.noCooldownOnOk = again.Cooldown === undefined && again.Reason === 'ok' && again.Attempts === 8 && env.calls.length > callsBefore;
+    warpChecks.noCooldownOnOk = again.Cooldown === undefined && again.Reason === 'ok' && again.Attempts === 10 && env.calls.length > callsBefore;
   }
   // 6) Credencial recusada: o IP novo e entregue e a sonda fica registrada como auth no diagnostico.
   {
@@ -1118,7 +1121,7 @@ async function gatewayTests() {
 }
 
 (async () => {
-  try { checks.torRotate = await torRotatePromise; } catch { checks.torRotate = false; }
+  try { checks.warpProxyMode = await warpProxyCheckPromise; } catch { checks.warpProxyMode = false; }
   let warpChecks = {};
   let warpError = null;
   try { warpChecks = await warpTests(); }

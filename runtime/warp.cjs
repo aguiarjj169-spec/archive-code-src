@@ -1,7 +1,9 @@
 // Troca de IP do Archive Code: Cloudflare WARP (metodo padrao) ou comando proprio.
-// - warp: Cloudflare WARP instalado. Estrategias em ordem: reconectar, rotate-keys e endpoints
-//   MASQUE alternativos. Cada estrategia faz UMA reconexao (disconnect/connect), tem espera curta
-//   e o IP novo e confirmado pela sonda cdn-cgi/trace. IP diferente do atual e sempre troca
+// - warp: Cloudflare WARP instalado, em modo proxy local (WarpProxy on port N) como no Free do
+//   Infinity. Estrategias em ordem: reconectar, rotate-keys, registration delete+new e endpoints
+//   MASQUE alternativos. O registro novo troca o prefixo IPv6 atribuido pela Cloudflare (o que
+//   fura o IP queimado que o reconnect sozinho devolve). Cada estrategia faz UMA reconexao
+//   (disconnect/connect), tem espera curta e o IP novo e confirmado pela sonda cdn-cgi/trace. IP diferente do atual e sempre troca
 //   valida; IP igual ao anterior so avanca para a proxima estrategia (sem bloquear por IP ja
 //   visto). Se nenhuma estrategia mudar o IP, a rodada repete dentro do orcamento e o retorno
 //   segue conectado, sem mensagem falsa de falha.
@@ -472,9 +474,13 @@ function createController({
     state.seen = state.seen.filter(entry => (Date.parse(entry.at) || 0) >= recentCutoff);
     state.burned = state.burned.filter(entry => (Date.parse(entry.at) || 0) >= burnCutoff);
 
+    // Ordem: reconnect -> rotate-keys -> registration new -> endpoints MASQUE. O registro novo
+    // (delete + new) e a unica estrategia observada mudando o prefixo IPv6 inteiro (2026-12-29);
+    // vem antes dos endpoints porque `tunnel endpoint set` pode derrubar a conexao.
     const strategies = [
       { name: 'reconnect' },
       { name: 'rotate-keys' },
+      { name: 'registration' },
       ...endpoints.map(endpoint => ({ name: 'endpoint', endpoint }))
     ];
 
@@ -505,7 +511,7 @@ function createController({
       for (let round = 0; round < 2 && now() - started <= ROTATE_BUDGET_MS; round++) {
         for (const strategy of strategies) {
           if (now() - started > ROTATE_BUDGET_MS) break;
-          if ((strategy.name === 'rotate-keys' && unsupported.has('rotate-keys')) || (strategy.name === 'endpoint' && unsupported.has('endpoint'))) continue;
+          if ((strategy.name === 'rotate-keys' && unsupported.has('rotate-keys')) || (strategy.name === 'registration' && unsupported.has('registration')) || (strategy.name === 'endpoint' && unsupported.has('endpoint'))) continue;
           attempts++;
           let probedIp = '';
           try {
@@ -515,6 +521,14 @@ function createController({
             } else if (strategy.name === 'rotate-keys') {
               await command(['tunnel', 'rotate-keys']);
               if (!(await reconnectOnce())) throw Error('O WARP não reconectou depois de rotate-keys.');
+              probedIp = await traceRetry();
+            } else if (strategy.name === 'registration') {
+              // `registration new` recusa registro existente: apaga o atual e cria outro.
+              try { await command(['registration', 'delete']); } catch (error) {
+                if (!isMissingRegistration(error) && !isUnsupportedCli(error)) throw error;
+              }
+              await command(['registration', 'new']);
+              if (!(await reconnectOnce())) throw Error('O WARP não reconectou depois de criar registro novo.');
               probedIp = await traceRetry();
             } else {
               await command(['tunnel', 'endpoint', 'set', strategy.endpoint]);
@@ -527,6 +541,7 @@ function createController({
             if (isUnsupportedCli(error)) {
               // WARP antigo sem rotate-keys/tunnel endpoint: pula a estrategia sem contar falha.
               if (strategy.name === 'rotate-keys') unsupported.add('rotate-keys');
+              if (strategy.name === 'registration') unsupported.add('registration');
               if (strategy.name === 'endpoint') unsupported.add('endpoint');
               await resetEndpoint();
               continue;
