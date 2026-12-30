@@ -1786,7 +1786,7 @@
     const width = Math.min(390, Math.max(260, window.innerWidth - margin * 2));
     // Pílula no rodapé da lateral: o painel abre à direita da lateral, alinhado embaixo
     // com a pílula, e sobe se não couber acima.
-    if (pill.closest && pill.closest('[data-slot="vertical-tabs-footer"]')) {
+    if (pill.closest && pill.closest('[data-slot="vertical-tabs-footer"], .gb-v6-sb-footer')) {
       const rightLimit = window.innerWidth - margin - width;
       let left = rect.right + gap;
       if (left > rightLimit) left = Math.max(margin, Math.min(rect.left - gap - width, rightLimit));
@@ -1855,28 +1855,38 @@
     window.addEventListener('resize', () => { if (tokenViewer.open && tokenPill) placeTokenPanel(panel, tokenPill); });
   }
 
-  // A pílula vive no rodapé da lateral (slot vertical-tabs-footer), acima de Configurações.
-  // Sem o slot (janela de Configurações, layout sem lateral), cai num chip fixo no canto.
+  // A pílula vive no rodapé da lateral, acima de Configurações: primeiro no rodapé do skin
+  // Infinity (.gb-v6-sb-footer), depois no slot nativo (vertical-tabs-footer). Sem rodapé
+  // (janela de Configurações, layout sem lateral), cai num chip fixo no canto.
+  // O estado vai no root e na própria pílula: ela sai do .archive-tokens quando encosta na lateral.
   function dockTokenPill() {
     const root = document.querySelector('.archive-tokens');
     const pill = document.querySelector('.archive-token-pill');
     if (!root || !pill) return;
-    const footer = document.querySelector('[data-slot="vertical-tabs-footer"]');
+    const footer = document.querySelector('[data-slot="vertical-tabs-mount"] .gb-v6-sb-footer')
+      || document.querySelector('[data-slot="vertical-tabs-footer"]');
     if (footer) {
       if (root.dataset.dock !== 'sidebar') root.dataset.dock = 'sidebar';
+      if (pill.dataset.dock !== 'sidebar') pill.dataset.dock = 'sidebar';
       if (footer.firstElementChild !== pill) footer.prepend(pill);
     } else {
       if (root.dataset.dock !== 'floating') root.dataset.dock = 'floating';
+      if (pill.dataset.dock !== 'floating') pill.dataset.dock = 'floating';
       if (pill.parentElement !== root) root.append(pill);
     }
   }
 
   function mountTokens() {
-    if (document.querySelector('.archive-tokens')) {
-      tokenPill = document.querySelector('.archive-token-pill');
+    const existing = document.querySelector('.archive-tokens');
+    const existingPill = document.querySelector('.archive-token-pill');
+    if (existing && existingPill) {
+      tokenPill = existingPill;
       dockTokenPill();
       return;
     }
+    // Lateral recriada pelo app leva a pilula junto; sem ela o root antigo e refeito inteiro.
+    if (existing) existing.remove();
+    document.querySelectorAll('.archive-token-pill').forEach(el => el.remove());
     const root = document.createElement('div');
     root.className = 'archive-tokens';
     root.dataset.open = 'false';
@@ -2778,41 +2788,6 @@
           </label>
         </div>
       </div>
-      <div data-component="settings-row">
-        <div data-slot="settings-row-copy">
-          <div data-slot="settings-row-title">Efeitos e animações</div>
-          <div data-slot="settings-row-description">Campo de estrelas, halo de matriz sob o compositor, aura do logo e respiração da borda. Atalho: Ctrl+Alt+X.</div>
-        </div>
-        <div data-slot="settings-row-control">
-          <label data-component="switch" class="archive-switch">
-            <input type="checkbox" data-slot="switch-input" class="archive-fx">
-            <span data-slot="switch-control"><span data-slot="switch-thumb"></span></span>
-            <span data-slot="switch-label" class="archive-visually-hidden">Efeitos e animações</span>
-          </label>
-        </div>
-      </div>
-      <div data-component="settings-row" data-align="start">
-        <div data-slot="settings-row-copy">
-          <div data-slot="settings-row-title">Som do clique</div>
-          <div data-slot="settings-row-description">Escolhe um áudio do PC para cliques, abertura de menus e avisos (MP3, WAV, OGG, M4A, AAC, FLAC, OPUS ou WEBM, até 8 MB). Hover e latido continuam os do Archive.</div>
-          <div class="archive-sound-status"><span class="archive-sound-name">Padrão do Archive</span></div>
-        </div>
-        <div data-slot="settings-row-control">
-          <div class="archive-sound-actions">
-            <button type="button" class="archive-sound-choose">Escolher som…</button>
-            <button type="button" class="archive-sound-clear" hidden>Usar padrão</button>
-          </div>
-        </div>
-      </div>
-      <div data-component="settings-row">
-        <div data-slot="settings-row-copy">
-          <div data-slot="settings-row-title">Habilidades</div>
-          <div data-slot="settings-row-description">Biblioteca completa de skills da instalação e do usuário.</div>
-        </div>
-        <div data-slot="settings-row-control">
-          <button type="button" class="archive-skills-open">Abrir biblioteca</button>
-        </div>
-      </div>
     </div>`;
 
   function syncArchiveSwitch(input) {
@@ -2863,6 +2838,57 @@
     setTimeout(waitForMotion, 40);
   }
 
+  // Ponte do som do clique para o painel "Aparência e desempenho" (archive-infinity.js):
+  // o botao fica la; a escolha, o persistido e o label vivem aqui.
+  let clickSoundBusy = false;
+  function clickSoundLabel() {
+    const hasClickSound = !!(settings && settings.clickSound);
+    return hasClickSound ? (settings.clickSoundName || 'Som personalizado') : 'Padrão do Archive';
+  }
+  async function chooseClickSound() {
+    if (clickSoundBusy) return false;
+    if (typeof api.soundChoose !== 'function') { toast('Escolha de som indisponível neste build.'); return false; }
+    clickSoundBusy = true;
+    try {
+      const result = await api.soundChoose();
+      if (!result || result.canceled) return false;
+      clickSoundToken++;
+      clickSoundBooted = true;
+      if (result.settings) apply(result.settings);
+      pushClickSound({ src: result.dataUrl || '', name: result.name || '' });
+      refreshArchiveSettings();
+      toast(result.name ? 'Som do clique: ' + result.name : 'Som do clique definido.');
+      return true;
+    } catch (error) {
+      toast('Não foi possível usar esse som: ' + (error?.message || String(error)));
+      return false;
+    } finally { clickSoundBusy = false; }
+  }
+  async function clearClickSound() {
+    if (clickSoundBusy) return false;
+    if (typeof api.soundClear !== 'function') { toast('Remoção de som indisponível neste build.'); return false; }
+    clickSoundBusy = true;
+    try {
+      const result = await api.soundClear();
+      clickSoundToken++;
+      clickSoundBooted = true;
+      if (result?.settings) apply(result.settings);
+      pushClickSound({ src: '', name: '' });
+      refreshArchiveSettings();
+      toast('Som do clique voltou ao padrão.');
+      return true;
+    } catch (error) {
+      toast('Não foi possível restaurar o som: ' + (error?.message || String(error)));
+      return false;
+    } finally { clickSoundBusy = false; }
+  }
+  window.ArchiveSound = {
+    choose: chooseClickSound,
+    clear: clearClickSound,
+    label: clickSoundLabel,
+    refresh: refreshArchiveSettings
+  };
+
   function refreshArchiveSettings() {
     document.querySelectorAll('[data-archive-settings]').forEach(section => {
       const theme = section.querySelector('.archive-theme');
@@ -2871,19 +2897,8 @@
       }
       const auto = section.querySelector('.archive-autoupdate');
       if (auto) { auto.checked = settings?.autoUpdate !== false; syncArchiveSwitch(auto); }
-      const fx = section.querySelector('.archive-fx');
-      if (fx) { fx.checked = window.ArchiveMotion ? !!window.ArchiveMotion.fx : true; syncArchiveSwitch(fx); }
-      const sound = section.querySelector('.archive-sound');
-      if (sound) { sound.checked = window.ArchiveMotion ? !!window.ArchiveMotion.sounds : true; syncArchiveSwitch(sound); }
-      const soundName = section.querySelector('.archive-sound-name');
-      const soundClear = section.querySelector('.archive-sound-clear');
-      const hasClickSound = !!(settings && settings.clickSound);
-      if (soundName) {
-        const label = hasClickSound ? (settings.clickSoundName || 'Som personalizado') : 'Padrão do Archive';
-        if (soundName.textContent !== label) soundName.textContent = label;
-      }
-      if (soundClear && soundClear.hidden === hasClickSound) soundClear.hidden = !hasClickSound;
     });
+    window.ArchiveInfinity?.syncPerformance?.();
   }
 
   function wireArchiveSettings(section) {
@@ -2907,51 +2922,8 @@
       };
     }
 
-    const fx = section.querySelector('.archive-fx');
-    fx.onchange = () => {
-      syncArchiveSwitch(fx);
-      if (window.ArchiveMotion) window.ArchiveMotion.setFx(fx.checked);
-    };
-    const sound = section.querySelector('.archive-sound');
-    if (sound) sound.onchange = () => {
-      syncArchiveSwitch(sound);
-      if (window.ArchiveMotion) window.ArchiveMotion.setSounds(sound.checked);
-    };
-    const soundChoose = section.querySelector('.archive-sound-choose');
-    const soundClear = section.querySelector('.archive-sound-clear');
-    soundChoose.onclick = async () => {
-      soundChoose.disabled = true;
-      try {
-        const result = await api.soundChoose();
-        if (!result || result.canceled) return;
-        clickSoundToken++;
-        clickSoundBooted = true;
-        if (result.settings) apply(result.settings);
-        pushClickSound({ src: result.dataUrl || '', name: result.name || '' });
-        refreshArchiveSettings();
-        toast(result.name ? 'Som do clique: ' + result.name : 'Som do clique definido.');
-      } catch (error) {
-        toast('Não foi possível usar esse som: ' + (error?.message || String(error)));
-      } finally { soundChoose.disabled = false; }
-    };
-    soundClear.onclick = async () => {
-      soundClear.disabled = true;
-      try {
-        const result = await api.soundClear();
-        clickSoundToken++;
-        clickSoundBooted = true;
-        if (result?.settings) apply(result.settings);
-        pushClickSound({ src: '', name: '' });
-        refreshArchiveSettings();
-        toast('Som do clique voltou ao padrão.');
-      } catch (error) {
-        toast('Não foi possível restaurar o som: ' + (error?.message || String(error)));
-      } finally { soundClear.disabled = false; }
-    };
     const auto = section.querySelector('.archive-autoupdate');
-    auto.addEventListener('change', () => syncArchiveSwitch(auto));
-
-    section.querySelector('.archive-skills-open').onclick = () => openSkillsModal();
+    if (auto) auto.addEventListener('change', () => syncArchiveSwitch(auto));
 
     refreshArchiveSettings();
   }

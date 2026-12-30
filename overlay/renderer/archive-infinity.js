@@ -30,6 +30,7 @@
   ];
   const LS_THEME = 'archive-infinity-theme';
   const LS_SESSION = 'archive-last-session';
+  const LS_LAST_VISIT = 'archive-last-visit';
   const THEME_MAP = new Map(INFINITY_THEMES.map(t => [t.id, t]));
   // Fundo animado: matrix = canvas de chuva (padrao); os outros sao camadas CSS.
   const BG_FX = [
@@ -47,6 +48,14 @@
   try {
     const savedTheme = localStorage.getItem(LS_THEME);
     if (savedTheme && THEME_MAP.has(savedTheme)) root.dataset.gbTheme = savedTheme;
+  } catch {}
+
+  // "Último acesso" e a visita anterior: le a data guardada no boot passado e grava a de
+  // agora na sequencia, antes que qualquer reload sobrescreva o valor lido.
+  let previousVisit = '';
+  try {
+    previousVisit = localStorage.getItem(LS_LAST_VISIT) || '';
+    localStorage.setItem(LS_LAST_VISIT, new Date().toISOString());
   } catch {}
 
   let appSettings = null;
@@ -818,10 +827,16 @@
   }
 
   function formatLastLogin() {
+    let date = null;
+    if (previousVisit) {
+      const parsed = new Date(previousVisit);
+      if (!Number.isNaN(parsed.getTime())) date = parsed;
+    }
+    if (!date) date = new Date();
     try {
-      return new Intl.DateTimeFormat('pt-BR', { day: 'numeric', month: 'short', year: 'numeric' }).format(new Date());
+      return new Intl.DateTimeFormat('pt-BR', { day: 'numeric', month: 'short', year: 'numeric' }).format(date);
     } catch {
-      return new Date().toLocaleDateString('pt-BR');
+      return date.toLocaleDateString('pt-BR');
     }
   }
 
@@ -907,6 +922,9 @@
       const avatar = card.querySelector('.gb-v6-sb-avatar');
       const src = avatarSrc(name);
       if (avatar && avatar.getAttribute('src') !== src) avatar.src = src;
+      const lastLogin = card.querySelector('.gb-v6-sb-last-login span');
+      const lastLoginText = 'Último acesso · ' + formatLastLogin();
+      if (lastLogin && lastLogin.textContent !== lastLoginText) lastLogin.textContent = lastLoginText;
     }
     syncRailAvatar();
     syncBanner();
@@ -961,6 +979,7 @@
   }
 
   window.addEventListener('archive:settings', event => { onSettings(event.detail, false); });
+  window.addEventListener('archive:fx', () => syncFxForce());
 
   // --------------------------------------------------------------- temas
   let themeSaveTimer = 0;
@@ -1020,6 +1039,22 @@
   }
 
   // ---------------------------------------------------------- desempenho
+  // O Windows pode estar com "animações" desligado (prefers-reduced-motion: reduce), o que
+  // apagaria o fundo animado e o halo mesmo com os efeitos do app ligados. Com efeitos +
+  // movimento ligados e fora do Lite Mode, data-am="force" libera os canvases do skin;
+  // Lite Mode, movimento reduzido ou efeitos desligados devolvem o controle ao CSS/motion.
+  function syncFxForce() {
+    const motion = window.ArchiveMotion;
+    const fxOn = !motion || motion.fx !== false;
+    const want = fxOn && root.dataset.gbLite !== 'on' && root.dataset.motion !== 'reduce';
+    if (want) {
+      if (root.dataset.am !== 'force') root.dataset.am = 'force';
+    } else if (root.dataset.am === 'force') {
+      if (fxOn) delete root.dataset.am;
+      else root.dataset.am = 'off';
+    }
+  }
+
   function applyPerformance(settings) {
     if (!settings || typeof settings !== 'object') return;
     root.dataset.gbLite = settings.liteMode === true ? 'on' : 'off';
@@ -1030,6 +1065,7 @@
     if (typeof settings.gbSounds === 'boolean' && window.ArchiveMotion && typeof window.ArchiveMotion.setSounds === 'function') {
       if (window.ArchiveMotion.sounds !== settings.gbSounds) window.ArchiveMotion.setSounds(settings.gbSounds);
     }
+    syncFxForce();
     syncBgFxCards();
   }
 
@@ -1040,6 +1076,15 @@
     set('motion', s.gbMotion !== false);
     set('sounds', s.gbSounds !== false);
     set('xmas', s.gbXmas === true);
+    set('fx', window.ArchiveMotion ? !!window.ArchiveMotion.fx : true);
+    const soundName = document.querySelector('[data-gb-ap-sound-name]');
+    const soundClear = document.querySelector('[data-gb-ap="sound-clear"]');
+    const hasClickSound = !!s.clickSound;
+    const soundLabel = window.ArchiveSound && typeof window.ArchiveSound.label === 'function'
+      ? window.ArchiveSound.label()
+      : (hasClickSound ? (s.clickSoundName || 'Som personalizado') : 'Padrão do Archive');
+    if (soundName && soundName.textContent !== soundLabel) soundName.textContent = soundLabel;
+    if (soundClear && soundClear.hidden !== !hasClickSound) soundClear.hidden = !hasClickSound;
     const name = readName();
     const profile = name + (avatarData.dataUrl ? ' · foto de perfil' : ' · avatar pixel');
     document.querySelectorAll('[data-gb-ap-profile]').forEach(el => { el.textContent = profile; });
@@ -1132,7 +1177,7 @@
       '</section>',
       '<section class="gb-ap-section">',
       '<div class="gb-ap-section-head"><h3 class="gb-ap-section-title">Fundo animado</h3><span class="gb-ap-current" data-gb-ap-bgfx>Matrix</span></div>',
-      '<p class="gb-ap-section-sub">Movimento por trás da interface. Usa o acento do tema ativo e some no Lite Mode ou com movimento reduzido.</p>',
+      '<p class="gb-ap-section-sub">Movimento por trás da interface, no acento do tema ativo. Roda mesmo com as animações do Windows desligadas; some no Lite Mode, com movimento reduzido ou com os efeitos desligados.</p>',
       '<div class="gb-ap-bg-grid" role="radiogroup" aria-label="Fundo animado">' + BG_FX.map(([id, name, desc]) => [
         '<button type="button" class="gb-ap-bg-card" role="radio" aria-checked="false" data-active="false" data-gb-bgfx-pick="' + id + '" title="' + desc + '">',
         '<span class="gb-ap-bg-preview" data-bgfx="' + id + '" aria-hidden="true"><i></i><i></i><i></i></span>',
@@ -1175,6 +1220,11 @@
       apRow('lite', 'Lite Mode', 'Desliga animações, campos em movimento e efeitos para gastar menos CPU e bateria.'),
       apRow('motion', 'Movimento da interface', 'Scramble do título, flutuação da marca e transições do skin.'),
       apRow('sounds', 'Sons da interface', 'Cliques, abertura de painéis e sons do compositor.'),
+      apRow('fx', 'Efeitos e animações', 'Campo de estrelas, halo de matriz sob o compositor, aura do logo e respiração da borda. Atalho: Ctrl+Alt+X.'),
+      '<div class="gb-ap-row">',
+      '<div class="gb-ap-row-copy"><div class="gb-ap-row-title">Som do clique</div><div class="gb-ap-row-desc">Escolhe um áudio do PC para cliques, abertura de menus e avisos (MP3, WAV, OGG, M4A, AAC, FLAC, OPUS ou WEBM, até 8 MB). Hover e latido continuam os do Archive.</div><div class="gb-ap-sound-state" data-gb-ap-sound-name>Padrão do Archive</div></div>',
+      '<div class="gb-ap-row-actions"><button type="button" class="gb-ap-btn" data-gb-ap="sound-choose">Escolher som…</button><button type="button" class="gb-ap-btn" data-gb-ap="sound-clear" hidden>Usar padrão</button></div>',
+      '</div>',
       '</div>',
       '</section>',
       '<section class="gb-ap-section">',
@@ -1233,11 +1283,16 @@
       } else if (action === 'reset') {
         applyTheme('ink', true);
         applyBgFx('matrix', false);
+        if (window.ArchiveMotion && window.ArchiveMotion.fx === false) window.ArchiveMotion.setFx(true);
         saveSettings({ liteMode: false, gbMotion: true, gbSounds: true, gbXmas: false, infinityTheme: 'ink', bgFx: 'matrix' }).then(next => {
           applyPerformance(next);
           syncPerformanceUI();
           toast('Aparência restaurada ao padrão (Infinity Matrix).');
         });
+      } else if (action === 'sound-choose') {
+        window.ArchiveSound?.choose?.();
+      } else if (action === 'sound-clear') {
+        window.ArchiveSound?.clear?.();
       } else if (action === 'welcome') {
         openWelcome();
       } else if (action === 'music') {
@@ -1277,6 +1332,12 @@
       if (key === 'wallpaper-opacity') { await window.ArchiveWallpaper?.save?.({ opacity: Number(input.value) }); return; }
       if (key === 'wallpaper-blur') { await window.ArchiveWallpaper?.save?.({ blur: Number(input.value) }); return; }
       if (key === 'profile-name') { saveProfileName(input.value); return; }
+      if (key === 'fx') {
+        if (window.ArchiveMotion) window.ArchiveMotion.setFx(input.checked);
+        syncFxForce();
+        syncPerformanceUI();
+        return;
+      }
       const on = input.checked;
       const patch = key === 'lite' ? { liteMode: on }
         : key === 'motion' ? { gbMotion: on }
@@ -1332,6 +1393,46 @@
       }
     }
     if (root.dataset.gbApOnSettings !== undefined) syncThemeCards();
+  }
+
+  // ------------------------------------------------- Sobre (marca Archive Code)
+  // A aba Sobre nativa traz o wordmark e os textos do motor original; o painel abaixo
+  // substitui o conteudo por marca, versao e credito do Archive Code.
+  function aboutPanelHtml() {
+    return [
+      '<div class="gb-about-card">',
+      '<img class="gb-about-logo" src="' + LOGO_SRC + '" alt="">',
+      '<h2 class="gb-about-name">Archive Code</h2>',
+      '<span class="gb-about-version" data-gb-about-version>Versão —</span>',
+      '<p class="gb-about-tagline">Agente de código completo para o seu PC.</p>',
+      '<p class="gb-about-desc">Programa, escreve, explica e opera arquivos direto no projeto, com biblioteca de habilidades, ditado por voz e atualização automática.</p>',
+      '<div class="gb-about-meta">',
+      '<span>Archive Code · licença MIT</span>',
+      '<span>Feito para rodar localmente neste computador</span>',
+      '</div>',
+      '</div>'
+    ].join('');
+  }
+
+  async function fillAboutVersion() {
+    const api = bridge();
+    if (!api || typeof api.appVersion !== 'function') return;
+    let version = '';
+    try { version = String((await api.appVersion()) || '').trim(); } catch {}
+    if (!version) return;
+    const label = 'Versão ' + version.replace(/^v/i, '');
+    document.querySelectorAll('[data-gb-about-version]').forEach(el => { if (el.textContent !== label) el.textContent = label; });
+  }
+
+  function ensureAboutPanel() {
+    for (const panel of document.querySelectorAll('.settings-screen .settings-panel.settings-about')) {
+      if (panel.querySelector(':scope > .gb-about-panel')) continue;
+      const el = document.createElement('div');
+      el.className = 'gb-about-panel';
+      el.innerHTML = aboutPanelHtml();
+      panel.append(el);
+      fillAboutVersion();
+    }
   }
 
   // ------------------------------------------------ perfil (nome, avatar, banner)
@@ -1519,7 +1620,7 @@
       '<p class="gb-welcome-lead">Seu perfil está salvo. Boa sessão.</p>',
       '<div class="gb-welcome-update" data-gb-welcome-update data-state="idle">',
       '<img src="' + LOGO_SRC + '" alt="">',
-      '<span class="gb-welcome-update-copy"><span class="gb-welcome-update-title">Archive Code <span data-gb-welcome-version>v2.18.1</span></span><span class="gb-welcome-update-sub" data-gb-welcome-update-msg>Procurando atualizações…</span></span>',
+      '<span class="gb-welcome-update-copy"><span class="gb-welcome-update-title">Archive Code <span data-gb-welcome-version>v2.18.2</span></span><span class="gb-welcome-update-sub" data-gb-welcome-update-msg>Procurando atualizações…</span></span>',
       '<span class="gb-welcome-update-dot" aria-hidden="true"></span>',
       '</div>',
       '<div class="gb-welcome-summary" data-gb-welcome-summary></div>',
@@ -2079,7 +2180,10 @@
     'settings-keep-service-running', 'settings-smooth-scrolling', 'settings-mobile-titlebar-bottom',
     'settings-workspace-destination', 'settings-shell', 'settings-background-activity',
     'settings-mcp-apps', 'settings-show-custom-agents', 'settings-shared-side-panel',
-    'settings-auto-accept-permissions', 'settings-question-submit-key'
+    'settings-auto-accept-permissions', 'settings-question-submit-key',
+    // bloco nativo de atualizacoes em Preferencias: o Archive cuida disso acima
+    'settings-release-notes', 'settings-auto-check', 'settings-install-on-quit',
+    'settings-check-updates', 'settings-reload-from-server'
   ]);
 
   function pruneSettingsRows() {
@@ -2101,6 +2205,7 @@
     syncSidebar();
     syncSettingsFooter();
     ensureApPanel();
+    ensureAboutPanel();
     syncSettingsSidebar();
     pruneSettingsRows();
     syncBgFxCards();
@@ -2130,6 +2235,8 @@
       PHRASES.splice(0, PHRASES.length, ...list.map(String));
     },
     refresh: syncAll,
+    syncPerformance: syncPerformanceUI,
+    syncFxForce,
     applyTheme,
     openWelcome,
     exportChat: exportChatTxt,

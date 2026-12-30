@@ -504,6 +504,8 @@
     applyFxFlag();
     starfield?.sync();
     halo?.sync();
+    // O skin Infinity liga/desliga data-am="force" ao ouvir este evento (prefers-reduced-motion).
+    try { window.dispatchEvent(new CustomEvent('archive:fx', { detail: { fx: fxOn } })); } catch {}
     toast('Efeitos: ' + (fxOn ? 'ligados' : 'desligados'));
     return fxOn;
   }

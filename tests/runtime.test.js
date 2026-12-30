@@ -1,4 +1,4 @@
-// Teste do runtime Archive Code 2.18.1: resolve caminhos, inicializa em diretorios temporarios,
+// Teste do runtime Archive Code 2.18.2: resolve caminhos, inicializa em diretorios temporarios,
 // confere conteudo semeado, sincronizacao .opencode, MCP unico archive-skills (nativo + SKW por proxy),
 // ditado de modelo unico, preferencias, atualizador GitHub, WARP em modo proxy e recursos do overlay.
 const fs = require('node:fs');
@@ -307,7 +307,7 @@ const checks = {
       e.ARCHIVE_PROFILE_ROOT === paths.profile && e.ARCHIVE_CONFIG_ROOT === paths.config && e.ARCHIVE_INSTALL_ROOT === install && !('OPENCODE_CONFIG' in e);
   })(),
   defaultPort: DEFAULT_PORT === 3088 && state.port === undefined,
-  runtimeVersion: RUNTIME_VERSION === '2.18.1' && MCP_NAME === 'archive-skills' && SKW_MCP_NAME === 'SKW-CRACKER-V3' && LEGACY_MCP_NAMES.includes('SKW-CRACKER-V3') && LEGACY_MCP_NAMES.includes('skw-crack-v3-mcp'),
+  runtimeVersion: RUNTIME_VERSION === '2.18.2' && MCP_NAME === 'archive-skills' && SKW_MCP_NAME === 'SKW-CRACKER-V3' && LEGACY_MCP_NAMES.includes('SKW-CRACKER-V3') && LEGACY_MCP_NAMES.includes('skw-crack-v3-mcp'),
   mcpEmbedded: Array.isArray(mcp?.command) && mcp.command[0] === paths.node && mcp.command[1] === paths.mcpServer && mcp.command.includes('--mcp') && mcp.command.includes('all') && mcp.enabled === true,
   mcpSingle: mcpKeys.length === 1 && mcpKeys[0] === MCP_NAME && projectMcpKeys.length === 1 && projectMcpKeys[0] === MCP_NAME,
   mcpLegacyRemoved: LEGACY_MCP_NAMES.every(n => !config.mcp?.[n]) && !projectConfig.mcp?.['SKW-CRACKER-V2'] && !projectConfig.mcp?.[SKW_MCP_NAME] && !cleanConfig.mcp?.[SKW_MCP_NAME] && !cleanConfig.mcp?.['skw-crack-v3-mcp'],
@@ -336,7 +336,7 @@ const checks = {
   syncMcp: Array.isArray(projectMcp?.command) && projectMcp.command.includes(paths.mcpServer) && projectMcp.enabled === true,
   syncSkwMerged: projectConfig.mcp?.[SKW_MCP_NAME] === undefined && projectMcpKeys.length === 1,
   syncManifestMcp: Array.isArray(sync.mcp) && sync.mcp.length === 1 && sync.mcp[0] === MCP_NAME,
-  mcpServerInit: initResult?.serverInfo?.name === 'archive-skills' && initResult?.serverInfo?.version === '2.18.1',
+  mcpServerInit: initResult?.serverInfo?.name === 'archive-skills' && initResult?.serverInfo?.version === '2.18.2',
   mcpTools: Array.isArray(toolsResult?.tools) && toolsResult.tools.some(t => t.name === 'skill_router_suggest') && toolsResult.tools.length >= 51 && ['screen_info', 'screen_capture', 'screen_ocr', 'screen_stream_start', 'screen_stream_stop', 'screen_stream_status', 'screen_look', 'screen_burst', 'screen_watch', 'window_list', 'window_focus', 'window_action', 'mouse_move', 'mouse_click', 'mouse_drag', 'mouse_scroll', 'keyboard_type', 'keyboard_key', 'keyboard_state', 'clipboard', 'ui_find', 'ui_invoke'].every(n => toolsResult.tools.some(t => t.name === n))
     && skwNames.every(n => toolsResult.tools.some(t => t.name === 'skw_' + n && /^\[SKW CRACKER V3\]/.test(t.description || ''))),
   mcpSkwProxy: skwStatusIsError === false && skwStatusText.includes('SKW CRACK V3') && skwStatusText.includes('status_cracker') && skwAmbienteText.trim().length > 0 && byId(7)?.result?.isError !== true,
@@ -684,6 +684,7 @@ checks.indexHtmlLegacy = indexHtml.includes('content="#07090d"') && !indexHtml.i
 // Skin Infinity (tema Ink): index com data-archive-skin, CSS/JS proprios, logo pixel e fontes Inter/Silkscreen.
 const infinityCss = fs.existsSync(path.join(appOut, 'renderer', 'archive-infinity.css')) ? fs.readFileSync(path.join(appOut, 'renderer', 'archive-infinity.css'), 'utf8') : '';
 const infinityJs = fs.existsSync(path.join(appOut, 'renderer', 'archive-infinity.js')) ? fs.readFileSync(path.join(appOut, 'renderer', 'archive-infinity.js'), 'utf8') : '';
+const motionJs = fs.existsSync(path.join(appOut, 'renderer', 'archive-motion.js')) ? fs.readFileSync(path.join(appOut, 'renderer', 'archive-motion.js'), 'utf8') : '';
 checks.infinitySkin = indexHtml.includes('data-archive-skin="infinity"') && indexHtml.includes('./archive-infinity.css') && indexHtml.includes('./archive-infinity.js')
   && infinityCss.includes('html[data-archive-skin="infinity"]') && infinityCss.includes('@font-face') && infinityCss.includes('Silkscreen') && infinityCss.includes("url('./fonts/Inter.ttf')")
   && infinityJs.includes('window.ArchiveInfinity') && infinityJs.includes("root.dataset.archiveSkin = 'infinity'") && infinityJs.includes('archive-wordmark.svg') && infinityJs.includes('Archive Code')
@@ -705,7 +706,7 @@ checks.agentSelectorHidden = (() => {
   const marker = '[data-slot="composer-controls"] > div > [data-component="tooltip-v2-trigger"]:has(> button[aria-haspopup="true"]:not([data-action]))';
   return !customCss.includes(marker) && !customJs.includes('archive-effort-label') && customJs.includes('mountNativeSettings') && !customJs.includes('openGearPanel') && !customJs.includes('class="archive-gear"');
 })();
-checks.skillsUi = customJs.includes('openSkillsModal') && customJs.includes('archive-skills-modal') && customJs.includes('api.skillsList()') && customJs.includes('api.skillsOpen(') && customJs.includes('api.skillsFolder(') && customJs.includes('SKILLS_RENDER_CAP = 200') && customJs.includes('Habilidades') && customJs.includes('archive-skills-open') && customJs.includes('mountNativeSettings') && !customJs.includes('class="archive-skills"')
+checks.skillsUi = customJs.includes('openSkillsModal') && customJs.includes('archive-skills-modal') && customJs.includes('api.skillsList()') && customJs.includes('api.skillsOpen(') && customJs.includes('api.skillsFolder(') && customJs.includes('SKILLS_RENDER_CAP = 200') && customJs.includes('Habilidades') && !customJs.includes('archive-skills-open') && customJs.includes('mountNativeSettings') && !customJs.includes('class="archive-skills"')
   && mainCustom.includes("ipcMain.handle('archive:skills-list'") && mainCustom.includes("ipcMain.handle('archive:skills-open'") && mainCustom.includes("ipcMain.handle('archive:skills-folder'") && mainCustom.includes('skillsLib.loadSkills(true).map(')
   && preloadIndex.includes('skillsList:') && preloadIndex.includes('skillsOpen:') && preloadIndex.includes('skillsFolder:')
   && customCss.includes('.archive-skills-modal') && customCss.includes('.archive-sk-list') && customCss.includes('.archive-sk-item');
@@ -722,7 +723,7 @@ checks.netWidget = customJs.includes('archive-net-panel') && customJs.includes('
 // tokens nativos de settings-section/settings-row), sem botao nem modal de engrenagem na
 // barra; acoes de rede na barrinha; tema global por
 // paleta remapeando os tokens nativos; roteador de skills no system.
-checks.archiveSettingsSection = customJs.includes('mountNativeSettings') && customJs.includes('archive-settings-section') && customJs.includes('data-archive-settings') && customJs.includes('PREFERENCES_TITLE') && customJs.includes('settings-tab-title') && !customJs.includes('Tema do Archive') && customJs.includes('archive-theme') && !customJs.includes('archive-opacity') && !customJs.includes('archive-blur') && infinityJs.includes('wallpaper-open') && infinityJs.includes('wallpaper-opacity') && infinityJs.includes('wallpaper-blur') && infinityJs.includes('gb-ap-range') && customJs.includes('archive-skills-open') && customJs.includes('archive-fx') && customJs.includes('archive-sound') && customJs.includes('ArchiveMotion') && customJs.includes('refreshArchiveSettings') && !customJs.includes('archive-net-proxifier') && !customJs.includes('api.proxifierProfile()')
+checks.archiveSettingsSection = customJs.includes('mountNativeSettings') && customJs.includes('archive-settings-section') && customJs.includes('data-archive-settings') && customJs.includes('PREFERENCES_TITLE') && customJs.includes('settings-tab-title') && !customJs.includes('Tema do Archive') && customJs.includes('archive-theme') && !customJs.includes('archive-opacity') && !customJs.includes('archive-blur') && infinityJs.includes('wallpaper-open') && infinityJs.includes('wallpaper-opacity') && infinityJs.includes('wallpaper-blur') && infinityJs.includes('gb-ap-range') && !customJs.includes('archive-skills-open') && !customJs.includes('class="archive-fx"') && !customJs.includes('class="archive-sound-choose"') && customJs.includes('window.ArchiveSound') && customJs.includes('ArchiveMotion') && customJs.includes('refreshArchiveSettings') && !customJs.includes('archive-net-proxifier') && !customJs.includes('api.proxifierProfile()')
   && !customJs.includes('openGearPanel') && !customJs.includes('archive-gear-modal') && !customJs.includes('class="archive-gear"') && !customJs.includes('bar.querySelectorAll(\'.archive-gear\')')
   && !mainCustom.includes("ipcMain.handle('archive:proxifier-profile'") && !mainCustom.includes('proxifier.generateProfile') && !preloadIndex.includes('proxifierProfile:') && customCss.includes('.archive-settings-section');
 checks.nativeInjectionModern = customJs.includes('mountNativeSettings') && !customJs.includes('archive-native-appearance') && !customJs.includes('archive-native-skills') && customCss.includes('.settings-screen, .settings, .settings-panel') && !customCss.includes('.archive-native-inject') && customCss.includes('.archive-settings-section [data-component="settings-list"]');
@@ -765,8 +766,22 @@ checks.tokenViewer = customJs.includes('archive-token-pill') && customJs.include
   && mainCustom.includes("ipcMain.handle('archive:usage-history'") && mainCustom.includes('readUsageHistory') && mainCustom.includes('DatabaseSync') && mainCustom.includes("ipcMain.handle('archive:context-usage'")
   && preloadIndex.includes('usageHistory:') && preloadIndex.includes("invoke('archive:usage-history'")
   && customCss.includes('.archive-token-panel') && customCss.includes('.archive-token-pill') && customCss.includes('.archive-tv-break')
-  && infinityCss.includes('.archive-token-panel') && infinityCss.includes('.archive-tokens[data-dock="sidebar"] .archive-token-pill')
-  && !customJs.includes('bar.append(tokenPill)') && customJs.includes('vertical-tabs-footer') && customJs.includes('dockTokenPill()') && customCss.includes('.archive-tokens[data-dock="sidebar"] .archive-token-pill') && customCss.includes('.archive-tokens[data-dock="floating"] .archive-token-pill');
+  && infinityCss.includes('.archive-token-panel') && infinityCss.includes('.gb-v6-sb-footer > .archive-token-pill') && infinityCss.includes('.archive-token-pill[data-dock="sidebar"]')
+  && !customJs.includes('bar.append(tokenPill)') && customJs.includes('vertical-tabs-footer') && customJs.includes('gb-v6-sb-footer') && customJs.includes('dockTokenPill()') && customJs.includes("pill.dataset.dock") && customCss.includes('.archive-token-pill[data-dock="sidebar"]') && customCss.includes('.archive-token-pill[data-dock="floating"]');
+// v2.18.2: pilula acima de Configuracoes, efeitos/som em Aparencia, Sobre com marca
+// Archive, ultimo acesso da visita anterior, force do fundo animado, update nativo podado
+// e bolha do usuario preta pura no tema Ink.
+checks.octoberPolish = customJs.includes("querySelector('[data-slot=\"vertical-tabs-mount\"] .gb-v6-sb-footer')")
+  && infinityJs.includes('apRow(\'fx\',') && infinityJs.includes('data-gb-ap="sound-choose"') && infinityJs.includes('data-gb-ap-sound-name') && infinityJs.includes("key === 'fx'")
+  && infinityJs.includes('window.ArchiveSound') && infinityJs.includes('ensureAboutPanel') && infinityJs.includes('gb-about-panel') && infinityJs.includes('appVersion')
+  && !infinityJs.slice(infinityJs.indexOf('function aboutPanelHtml'), infinityJs.indexOf('async function fillAboutVersion')).toLowerCase().includes('opencode')
+  && infinityJs.includes('LS_LAST_VISIT') && infinityJs.includes('previousVisit') && infinityJs.includes('formatLastLogin')
+  && infinityJs.includes('syncFxForce') && infinityJs.includes('data-am') && infinityJs.includes("root.dataset.am = 'force'") && infinityJs.includes("addEventListener('archive:fx'")
+  && infinityJs.includes("'settings-release-notes'") && infinityJs.includes("'settings-auto-check'") && infinityJs.includes("'settings-install-on-quit'") && infinityJs.includes("'settings-check-updates'") && infinityJs.includes("'settings-reload-from-server'")
+  && /html\[data-archive-skin="infinity"\]\[data-gb-theme="ink"\] \[data-component="user-message"\] \[data-slot="user-message-text"\]\s*\{\s*background:\s*#000000\s*!important/.test(infinityCss)
+  && infinityCss.includes('.settings-about-content') && infinityCss.includes('.gb-about-panel') && infinityCss.includes('.gb-about-logo')
+  && customJs.includes('syncFxForce') === false && infinityJs.includes('window.addEventListener(\'archive:fx\'');
+checks.octoberPolish = checks.octoberPolish && motionJs.includes("CustomEvent('archive:fx'");
 checks.skillRouterPlugin = (() => {
   const { createFilter } = require(path.join(runtime, 'agents-filter.cjs'));
   const profile = path.join(tmp, 'router-profile');

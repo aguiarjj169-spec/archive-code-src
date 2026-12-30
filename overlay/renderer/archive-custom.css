@@ -1486,16 +1486,16 @@ html[data-archive-bg="tropa"]{
 }
 .archive-token-pill:hover { background: var(--archive-glass-btn-hover); border-color: var(--archive-line-strong); }
 .archive-token-pill:focus-visible { outline: 2px solid rgba(230, 238, 248, .65); outline-offset: 2px; }
-.archive-tokens[data-dock="floating"] .archive-token-pill { position: fixed; left: 14px; bottom: 14px; z-index: 2147481990; }
-.archive-tokens[data-dock="sidebar"] .archive-token-pill {
+.archive-token-pill[data-dock="floating"] { position: fixed; left: 14px; bottom: 14px; z-index: 2147481990; }
+.archive-token-pill[data-dock="sidebar"] {
   display: flex; width: 100%; gap: 7px; box-sizing: border-box;
   margin: 0 0 6px; padding: 7px 10px; min-width: 0;
   background: rgba(255, 255, 255, .035);
   border-color: rgba(255, 255, 255, .08);
   border-radius: 10px; text-align: left;
 }
-.archive-tokens[data-dock="sidebar"] .archive-token-pill:hover { background: rgba(255, 255, 255, .08); border-color: rgba(255, 255, 255, .16); }
-.archive-tokens[data-dock="sidebar"] .archive-token-pill .archive-tk-ctx { margin-left: auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.archive-token-pill[data-dock="sidebar"]:hover { background: rgba(255, 255, 255, .08); border-color: rgba(255, 255, 255, .16); }
+.archive-token-pill[data-dock="sidebar"] .archive-tk-ctx { margin-left: auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .archive-token-pill .archive-tk-ring { display: inline-flex; width: 14px; height: 14px; flex: none; }
 .archive-tk-ring svg { display: block; transform: rotate(-90deg); }
 .archive-tk-ring-bg { fill: none; stroke: rgba(255, 255, 255, .18); stroke-width: 1.6; }

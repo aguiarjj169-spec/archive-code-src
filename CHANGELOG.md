@@ -2,6 +2,38 @@
 
 Mudanças notáveis do Archive Code. As versões seguem o padrão `2.x.y` do aplicativo; o histórico completo de commits fica em `git log`.
 
+## 2.18.2 — 2026-12-30
+
+### Pílula de tokens acima de Configurações
+
+- A pílula `Tokens · …` encosta no rodapé do skin Infinity (`[data-slot="vertical-tabs-mount"] .gb-v6-sb-footer`) e é inserida **antes** da linha Configurações, em vez de flutuar sobre ela. O estado `data-dock="sidebar"` vai no root e na própria pílula; o painel abre à direita da lateral.
+- Sem rodapé (janela de Configurações, layout sem lateral), cai no chip fixo do canto (`data-dock="floating"`). Se a lateral é recriada, a pílula é reanexada ou o root é refeito.
+
+### Aparência e desempenho
+
+- **Efeitos e animações** e **Som do clique** saíram de Preferências e viraram linhas de **Aparência e desempenho**: `data-gb-ap="fx"`, `data-gb-ap-sound-name`, botões `sound-choose` / `sound-clear`. Ponte `window.ArchiveSound` (`choose`, `clear`, `label`, `refresh`) em `archive-custom.js`; `ArchiveInfinity.syncPerformance` sincroniza o painel a cada mudança.
+- **Fundo animado e Lite Mode**: com efeitos + movimento ligados e Lite Mode desligado, o skin liga `data-am="force"`, então o canvas de matriz e o halo rodam mesmo com as animações do Windows desligadas (`prefers-reduced-motion: reduce`). Lite Mode, movimento reduzido ou efeitos desligados devolvem o controle ao CSS/motion; `archive-motion.js` dispara `archive:fx` ao alternar.
+- O bloco nativo de atualizações em Preferências (Notas da versão, Verificar atualizações automaticamente, Instalar ao sair, Verificar atualizações, Recarregar do servidor) é podado; a seção **Archive Code** no topo continua.
+- A linha duplicada **Habilidades · Abrir biblioteca** saiu de Preferências (a biblioteca segue em Extensões → Habilidades).
+
+### Sobre
+
+- A aba Sobre troca o conteúdo nativo por um painel **Archive Code** (logo, nome, versão real do app, descrição e crédito MIT), sem nenhum texto do motor original.
+
+### Último acesso
+
+- `archive-last-visit` guarda a última visita: o boot lê a data anterior e grava a atual em seguida. O card da lateral mostra a visita anterior, não o dia de hoje.
+
+### Bolha do usuário no tema Ink
+
+- No tema Ink a bolha do usuário fica preta pura (`#000000`) com fio interno de 1 px; o tint de 14% do acento continua nos outros temas.
+
+### Versão
+
+- `2.18.2` no app, no runtime, no MCP (`archive-skills`) e no instalador (`ArchiveCode-Setup.exe`).
+
+---
+
 ## 2.18.1 — 2026-12-30
 
 ### Temas na lateral e nos balões
