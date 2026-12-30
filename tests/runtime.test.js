@@ -1,4 +1,4 @@
-// Teste do runtime Archive Code 2.19.0: resolve caminhos, inicializa em diretorios temporarios,
+// Teste do runtime Archive Code 2.19.1: resolve caminhos, inicializa em diretorios temporarios,
 // confere conteudo semeado, sincronizacao .opencode, MCP unico archive-skills (nativo + SKW por proxy),
 // ditado de modelo unico, preferencias, atualizador GitHub, WARP em modo proxy e recursos do overlay.
 const fs = require('node:fs');
@@ -310,7 +310,7 @@ const checks = {
       e.ARCHIVE_PROFILE_ROOT === paths.profile && e.ARCHIVE_CONFIG_ROOT === paths.config && e.ARCHIVE_INSTALL_ROOT === install && !('OPENCODE_CONFIG' in e);
   })(),
   defaultPort: DEFAULT_PORT === 3088 && state.port === undefined,
-  runtimeVersion: RUNTIME_VERSION === '2.19.0' && MCP_NAME === 'archive-skills' && SKW_MCP_NAME === 'SKW-CRACKER-V3' && LEGACY_MCP_NAMES.includes('SKW-CRACKER-V3') && LEGACY_MCP_NAMES.includes('skw-crack-v3-mcp'),
+  runtimeVersion: RUNTIME_VERSION === '2.19.1' && MCP_NAME === 'archive-skills' && SKW_MCP_NAME === 'SKW-CRACKER-V3' && LEGACY_MCP_NAMES.includes('SKW-CRACKER-V3') && LEGACY_MCP_NAMES.includes('skw-crack-v3-mcp'),
   mcpEmbedded: Array.isArray(mcp?.command) && mcp.command[0] === paths.node && mcp.command[1] === paths.mcpServer && mcp.command.includes('--mcp') && mcp.command.includes('all') && mcp.enabled === true,
   mcpSingle: mcpKeys.length === 1 && mcpKeys[0] === MCP_NAME && projectMcpKeys.length === 1 && projectMcpKeys[0] === MCP_NAME,
   mcpLegacyRemoved: LEGACY_MCP_NAMES.every(n => !config.mcp?.[n]) && !projectConfig.mcp?.['SKW-CRACKER-V2'] && !projectConfig.mcp?.[SKW_MCP_NAME] && !cleanConfig.mcp?.[SKW_MCP_NAME] && !cleanConfig.mcp?.['skw-crack-v3-mcp'],
@@ -339,7 +339,7 @@ const checks = {
   syncMcp: Array.isArray(projectMcp?.command) && projectMcp.command.includes(paths.mcpServer) && projectMcp.enabled === true,
   syncSkwMerged: projectConfig.mcp?.[SKW_MCP_NAME] === undefined && projectMcpKeys.length === 1,
   syncManifestMcp: Array.isArray(sync.mcp) && sync.mcp.length === 1 && sync.mcp[0] === MCP_NAME,
-  mcpServerInit: initResult?.serverInfo?.name === 'archive-skills' && initResult?.serverInfo?.version === '2.19.0',
+  mcpServerInit: initResult?.serverInfo?.name === 'archive-skills' && initResult?.serverInfo?.version === '2.19.1',
   mcpTools: Array.isArray(toolsResult?.tools) && toolsResult.tools.some(t => t.name === 'skill_router_suggest') && toolsResult.tools.length >= 51 && ['screen_info', 'screen_capture', 'screen_ocr', 'screen_stream_start', 'screen_stream_stop', 'screen_stream_status', 'screen_look', 'screen_burst', 'screen_watch', 'window_list', 'window_focus', 'window_action', 'mouse_move', 'mouse_click', 'mouse_drag', 'mouse_scroll', 'keyboard_type', 'keyboard_key', 'keyboard_state', 'clipboard', 'ui_find', 'ui_invoke'].every(n => toolsResult.tools.some(t => t.name === n))
     && skwNames.every(n => toolsResult.tools.some(t => t.name === 'skw_' + n && /^\[SKW CRACKER V3\]/.test(t.description || ''))),
   mcpSkwProxy: skwStatusIsError === false && skwStatusText.includes('SKW CRACK V3') && skwStatusText.includes('status_cracker') && skwAmbienteText.trim().length > 0 && byId(7)?.result?.isError !== true,
@@ -510,6 +510,82 @@ checks.updaterVersion = (() => {
   const pat = (src.match(/const versionPattern = .*;/) || ['const versionPattern = /x/;'])[0];
   const fn = new Function(pat + '\n' + m[0].replace('export function newerVersion', 'function newerVersion') + '\nreturn newerVersion;')();
   return fn('2.15.6', '2.15.1') === true && fn('2.15.1', '2.15.0') === true && fn('2.15.0', '2.14.0') === true && fn('2.14.0', '2.13.0') === true && fn('2.13.0', '2.12.0') === true && fn('2.12.9', '2.13.0') === false && fn('2.15.6', '2.15.6') === false && fn('2.15.1', '2.15.1') === false && fn('v2.15.1', '2.15.0') === false && fn('2.15.0', '2.15.1') === false;
+})();
+
+// v2.19.1: updater cai para a lista de releases quando /releases/latest responde 404
+// (release em publicacao) e usa o ultimo release com instalador enquanto o novo sobe.
+const updaterFallbackCheckPromise = (async () => {
+  const src = fs.readFileSync(path.join(install, 'electron', 'resources', 'app', 'out', 'main', 'archive-updates.js'), 'utf8');
+  const start = src.indexOf('const REPO =');
+  const end = src.indexOf('async function sha256Of');
+  if (start < 0 || end < 0) return false;
+  const body = src.slice(start, end).replace(/export function newerVersion/g, 'function newerVersion');
+  const release = (tag, assets, extra = {}) => ({ tag_name: tag, draft: false, prerelease: false, html_url: 'https://github.com/aguiarjj169-spec/archive-code-src/releases/tag/' + tag, assets, ...extra });
+  const setupAsset = version => ({ name: 'ArchiveCode-Setup.exe', size: 1234, browser_download_url: 'https://github.com/aguiarjj169-spec/archive-code-src/releases/download/' + version + '/ArchiveCode-Setup.exe', digest: 'sha256:' + 'a'.repeat(64) });
+  const shaAsset = version => ({ name: 'ArchiveCode-Setup.exe.sha256', size: 88, browser_download_url: 'https://github.com/aguiarjj169-spec/archive-code-src/releases/download/' + version + '/ArchiveCode-Setup.exe.sha256' });
+  const response = (status, payload) => ({ ok: status >= 200 && status < 300, status, json: async () => payload });
+  const make = (fetchImpl, current = '2.19.0') => {
+    const app = { getVersion: () => current };
+    const fn = new Function('fetch', 'app', 'AbortSignal', body + '\nreturn { fetchLatest, fetchReleaseList, resolveRelease, checkLatest, publishedReleaseList };');
+    return fn(fetchImpl, app, AbortSignal);
+  };
+  const previousDisable = process.env.ARCHIVE_DISABLE_UPDATE;
+  delete process.env.ARCHIVE_DISABLE_UPDATE;
+  try {
+    // A) 404 no /latest: lista resolve; release sem asset e pulado pelo primeiro com instalador.
+    const callsA = [];
+    const modA = make(url => {
+      callsA.push(url);
+      if (/\/releases\/latest$/.test(url)) return Promise.resolve(response(404, { message: 'Not Found' }));
+      return Promise.resolve(response(200, [release('v2.19.2', [], { draft: true }), release('v2.19.1', []), release('v2.19.0', [setupAsset('v2.19.0'), shaAsset('v2.19.0')])]));
+    });
+    const latestA = await modA.fetchLatest();
+    const okA = latestA.tag_name === 'v2.19.0' && callsA.length === 2 && /\/releases\/latest$/.test(callsA[0]) && callsA[1].includes('/releases?per_page=10');
+
+    // B) release novo publicado sem asset: resolveRelease devolve o anterior com instalador e
+    //    checkLatest anexa o aviso de publicacao em andamento.
+    const modB = make(url => {
+      if (/\/releases\/latest$/.test(url)) return Promise.resolve(response(200, release('v2.19.1', [])));
+      return Promise.resolve(response(200, [release('v2.19.1', []), release('v2.19.0', [setupAsset('v2.19.0'), shaAsset('v2.19.0')])]));
+    });
+    const resolvedB = await modB.resolveRelease();
+    const checkedB = await modB.checkLatest();
+    const okB = resolvedB.release.tag_name === 'v2.19.0' && resolvedB.note === ' A versão 2.19.1 ainda está sendo publicada no GitHub (instalador em envio).'
+      && checkedB.ok === true && checkedB.upToDate === true && checkedB.latestVersion === '2.19.0'
+      && checkedB.message === 'Você já está na versão mais recente (2.19.0). A versão 2.19.1 ainda está sendo publicada no GitHub (instalador em envio).';
+
+    // C) release novo com instalador: versao disponivel, digest vira expectedSha e a nota some.
+    const modC = make(url => {
+      if (/\/releases\/latest$/.test(url)) return Promise.resolve(response(200, release('v2.19.1', [setupAsset('v2.19.1'), shaAsset('v2.19.1')])));
+      return Promise.resolve(response(200, []));
+    });
+    const checkedC = await modC.checkLatest();
+    const okC = checkedC.ok === true && checkedC.upToDate === false && checkedC.latestVersion === '2.19.1' && checkedC.tag === 'v2.19.1'
+      && checkedC.expectedSha === 'a'.repeat(64) && /v2\.19\.1\/ArchiveCode-Setup\.exe$/.test(checkedC.assetUrl) && /ArchiveCode-Setup\.exe\.sha256$/.test(checkedC.shaUrl)
+      && checkedC.message === 'Versão 2.19.1 disponível (você está na 2.19.0).';
+
+    // D) 404 no /latest e lista sem nenhum release publicado: erro claro.
+    let emptyError = '';
+    const modD = make(url => Promise.resolve(/\/releases\/latest$/.test(url) ? response(404, {}) : response(200, [release('v2.19.1', [], { draft: true }), release('v2.19.0', [], { prerelease: true })])));
+    try { await modD.fetchLatest(); } catch (error) { emptyError = String(error.message || error); }
+    const okD = /GitHub não tem nenhum release publicado/.test(emptyError);
+
+    // E) 404 no /latest e lista so com release sem instalador: usa o primeiro publicado e avisa.
+    const modE = make(url => Promise.resolve(/\/releases\/latest$/.test(url) ? response(404, {}) : response(200, [release('v2.19.1', [])])));
+    const checkedE = await modE.checkLatest();
+    const okE = checkedE.ok === true && checkedE.upToDate === true && checkedE.message === 'Release mais recente sem ArchiveCode-Setup.exe reconhecível.';
+
+    // F) erro que nao e 404 continua propagado (nao mascara falha real).
+    let serverError = '';
+    const modF = make(() => Promise.resolve(response(500, {})));
+    try { await modF.fetchLatest(); } catch (error) { serverError = String(error.message || error); }
+    const okF = serverError === 'GitHub respondeu HTTP 500 ao consultar releases.';
+
+    return okA && okB && okC && okD && okE && okF;
+  } finally {
+    if (previousDisable === undefined) delete process.env.ARCHIVE_DISABLE_UPDATE;
+    else process.env.ARCHIVE_DISABLE_UPDATE = previousDisable;
+  }
 })();
 
 // Provedores personalizados: salvar grava providers.<id> no opencode.json e a chave em archive-secrets;
@@ -683,6 +759,37 @@ checks.autoWarpFast = (() => {
     && !src.includes('limitStormMs') && !src.includes('maxLimitStreak') && !src.includes('lastContinuation') && !src.includes('immediate: true') && !src.includes('Math.min(90000')
     && mainCustom.includes('stop.flag') && mainCustom.includes('}, 400).unref') && !mainCustom.includes('runAutoWarpCli')
     && customJs.includes('AUTO_WARP_RETRY_MS = 700') && customJs.includes('delay = 120');
+})();
+// v2.19.1: AutoWARP respeita o metodo de rede do painel (archive-ui.json): so mexe no WARP
+// quando ipMethod === 'warp'; 'custom' roda o ipCommand, 'auto' delega a VPN detectada e
+// Internet normal (systemMode) nao reconecta o WARP por conta propria.
+const autoWarpGateCheckPromise = (async () => {
+  const src = fs.readFileSync(path.join(runtime, 'autowarp.mjs'), 'utf8');
+  const markerOk = src.includes("const VERSION = '3.1.1'") && src.includes('archive-ui.json')
+    && src.includes("net.ipMethod === 'custom'") && src.includes("net.ipMethod === 'auto'") && src.includes("net.ipMethod === 'warp'")
+    && src.includes('rotateCustomIp') && src.includes('rotateAutoVpn') && src.includes('systemChosen')
+    && src.includes('WARP nao reconectado') && src.includes('WARP nao e tocado');
+  const dir = path.join(tmp, 'autowarp-config');
+  fs.mkdirSync(dir, { recursive: true });
+  const prevRoot = process.env.ARCHIVE_CONFIG_ROOT;
+  process.env.ARCHIVE_CONFIG_ROOT = dir;
+  try {
+    const { pathToFileURL } = require('node:url');
+    const mod = await import(pathToFileURL(path.join(runtime, 'autowarp.mjs')).href);
+    const missing = mod.readArchiveNet();
+    fs.writeFileSync(path.join(dir, 'archive-ui.json'), JSON.stringify({ ipMethod: 'custom', ipCommand: '  rotacao --prox \r\n' }));
+    const custom = mod.readArchiveNet();
+    fs.writeFileSync(path.join(dir, 'archive-ui.json'), JSON.stringify({ ipMethod: 'auto', ipCommand: 'x', ipRestore: 'y' }));
+    const auto = mod.readArchiveNet();
+    fs.writeFileSync(path.join(dir, 'archive-ui.json'), JSON.stringify({ ipMethod: 'local', ipCommand: 'x' }));
+    const invalid = mod.readArchiveNet();
+    return markerOk && missing.ipMethod === 'warp' && missing.ipCommand === ''
+      && custom.ipMethod === 'custom' && custom.ipCommand === 'rotacao --prox'
+      && auto.ipMethod === 'auto' && auto.ipRestore === 'y' && invalid.ipMethod === 'warp';
+  } finally {
+    if (prevRoot === undefined) delete process.env.ARCHIVE_CONFIG_ROOT;
+    else process.env.ARCHIVE_CONFIG_ROOT = prevRoot;
+  }
 })();
 checks.toolbarWrap = customJs.includes('bar.dataset.wrap') && customCss.includes('.archive-tools[data-wrap="1"]') && customJs.includes('clientWidth < 690');
 checks.missionsUi = customJs.includes('mountMissions') && customJs.includes("root.className = 'archive-missions'") && customJs.includes('api.sessionTodos') && customJs.includes('MISSIONS_POLL_MS') && customJs.includes('refreshMissions')
@@ -1023,8 +1130,9 @@ async function warpTests() {
     } catch (error) { credOk = false; }
     warpChecks.readCredential = credOk;
   }
-  // 9) Internet normal: em modo tunel desconecta o WARP; em modo proxy (WarpProxy on port N)
-  //    mantem o WARP conectado (o relay local sai direto) e so marca systemMode.
+  // 9) Internet normal: desconecta o WARP de verdade em modo tunel E em modo proxy
+  //    (WarpProxy on port N) para o cliente nao disputar a rota com Kaspersky/outras VPNs;
+  //    clearSystemMode tira o systemMode quando o operador volta a escolher o metodo WARP.
   {
     const env = makeWarpEnv({ initialIp: '104.28.197.1' });
     const profile = mk('system');
@@ -1037,8 +1145,11 @@ async function warpTests() {
     const rp = await proxyCtrl.useSystem();
     const stp = await proxyCtrl.status();
     warpChecks.useSystemProxy = rp.Mode === 'system' && rp.Method === 'warp' && rp.Connected === false && rp.Busy === false && rp.Address === '104.28.197.2'
-      && /fora do WARP\.$/.test(rp.Message) && proxyEnv.connected === true && !proxyEnv.calls.includes('disconnect') && proxyCtrl.systemMode() === true
+      && /fora do WARP\.$/.test(rp.Message) && proxyEnv.connected === false && proxyEnv.calls.includes('disconnect') && proxyCtrl.systemMode() === true
       && stp.Mode === 'system' && stp.Connected === false && stp.Address === '104.28.197.2' && /fora do WARP\.$/.test(stp.Message);
+    const cleared = proxyCtrl.clearSystemMode();
+    warpChecks.clearSystemMode = cleared === true && proxyCtrl.systemMode() === false && proxyCtrl.clearSystemMode() === false
+      && ctrl.systemMode() === true;
   }
   // 10) Metodo por comando proprio: roda ipCommand, confirma o IP novo pela sonda, roda
   //     ipRestore e registra o IP no estado.
@@ -1095,8 +1206,35 @@ async function warpTests() {
       && noRestore.Reason === 'no-command' && noRestore.Mode === 'system' && /restauração/.test(noRestore.Message);
   }
   const networkLib = require(path.join(runtime, 'network.cjs'));
+  // 13) leaveWarp: derruba o cliente WARP (mesmo conectado em proxy), espera desconectar
+  //     e deixa o relay local em 'direct' para a VPN/comando proprio sair sem o tunel.
+  {
+    const calls = [];
+    let connected = true;
+    const originalRun = warpLib.run;
+    warpLib.run = async args => {
+      const key = args.join(' ');
+      calls.push(key);
+      if (key === 'status') return connected ? 'Status update: Connected' : 'Status update: Disconnected';
+      if (key === 'disconnect') { connected = false; return ''; }
+      return '';
+    };
+    let left;
+    let already;
+    try {
+      left = await networkLib.leaveWarp();
+      already = await networkLib.leaveWarp();
+    } finally {
+      warpLib.run = originalRun;
+    }
+    const relay = networkLib.relayInfo();
+    const disconnectCalls = calls.filter(c => c === 'disconnect').length;
+    warpChecks.leaveWarp = left.disconnected === true && left.relay === 'direct' && connected === false && disconnectCalls === 1
+      && already.disconnected === true && calls.filter(c => c === 'status').length >= 3 && relay.mode === 'direct';
+  }
   warpChecks.exports = !('formatDuration' in warpLib) && typeof warpLib.createController === 'function' && typeof warpLib.defaultProbe === 'function' && typeof warpLib.readCredential === 'function' && typeof warpLib.rotate === 'function' && typeof warpLib.status === 'function' && typeof warpLib.useSystem === 'function' && typeof warpLib.trace === 'function'
-    && typeof warpLib.traceViaProxy === 'function' && typeof warpLib.parseTraceFields === 'function' && typeof warpLib.systemMode === 'function' && typeof networkLib.isSystemMode === 'function'
+    && typeof warpLib.traceViaProxy === 'function' && typeof warpLib.parseTraceFields === 'function' && typeof warpLib.systemMode === 'function' && typeof warpLib.clearSystemMode === 'function' && typeof networkLib.isSystemMode === 'function'
+    && typeof networkLib.leaveWarp === 'function' && typeof networkLib.ensureWarpDisconnected === 'function' && typeof networkLib.clearSystemMode === 'function'
     && typeof warpLib.ipPrefix === 'function' && typeof warpLib.isFreshIp === 'function'
     && warpLib.ipPrefix('2a09:bac5:f88:3cd::61:28b') === '2a09:bac5:f88:3cd'
     && warpLib.isFreshIp('2a09:bac5:f8b:274b::3ea:20', '2a09:bac5:f88:3cd::61:28b') === true
@@ -1281,6 +1419,8 @@ async function gatewayTests() {
 
 (async () => {
   try { checks.warpProxyMode = await warpProxyCheckPromise; } catch { checks.warpProxyMode = false; }
+  try { checks.updaterFallback = await updaterFallbackCheckPromise; } catch { checks.updaterFallback = false; }
+  try { checks.autoWarpMethodGate = await autoWarpGateCheckPromise; } catch { checks.autoWarpMethodGate = false; }
   let warpChecks = {};
   let warpError = null;
   try { warpChecks = await warpTests(); }

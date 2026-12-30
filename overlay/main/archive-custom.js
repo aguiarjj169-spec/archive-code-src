@@ -472,7 +472,17 @@ ipcMain.handle('archive:get', event => {
 
 ipcMain.handle('archive:save', async (event, value) => {
   check(event);
+  const previous = settings.read();
   const next = settings.save(value);
+  // Troca de metodo de rede: sair do WARP desconecta o cliente (inclusive em modo proxy)
+  // para ele nao segurar a rota da VPN/comando do operador; voltar ao WARP tira o
+  // "Internet normal" para o proximo boot/prepare reconectar o tunel.
+  if (next.ipMethod !== previous.ipMethod) {
+    try {
+      if (previous.ipMethod === 'warp' && next.ipMethod !== 'warp') await network.leaveWarp();
+      else if (next.ipMethod === 'warp') network.clearSystemMode();
+    } catch {}
+  }
   // Salvar instrucoes nunca desliga o jailbreak ativo: recoloca o bloco se o texto salvo nao o trouxer.
   try { jailbreaks.restore(); } catch {}
   // Esforco da barra vira variant do agente master no opencode.json antes do reload.

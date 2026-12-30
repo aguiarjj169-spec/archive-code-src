@@ -343,7 +343,7 @@ const appPkg = JSON.parse(fs.readFileSync(appPkgPath, 'utf8'));
 // `name` e identidade interna (userData/atalhos do Electron); o nome visivel e productName.
 appPkg.name = 'archive-desktop';
 appPkg.productName = 'Archive Code';
-appPkg.version = '2.19.0';
+appPkg.version = '2.19.1';
 appPkg.desktopName = 'ai.archive.desktop.desktop';
 appPkg.author = { name: 'Archive' };
 delete appPkg.homepage;
@@ -413,7 +413,7 @@ pruneAvDir(path.join(runtimeDst, 'defaults', 'skills'));
 if (avResidue) log('residuos de skills bloqueadas removidos da instalacao:', avResidue, 'entrada(s)');
 fs.writeFileSync(path.join(runtimeDst, 'package.json'), JSON.stringify({
   name: 'archive-runtime',
-  version: '2.19.0',
+  version: '2.19.1',
   private: true,
   type: 'commonjs',
   dependencies: { 'jsonc-parser': '3.3.1' }
@@ -537,8 +537,8 @@ for (const skillName of ['skw-master-orchestrator', 'anti-tamper-patcher', 'auto
 }
 if (!fs.readFileSync(path.join(runtimeDst, 'archive-skills.cjs'), 'utf8').includes('archive-skills')) fail('archive-skills.cjs sem MCP archive-skills');
 const pathsFinal = fs.readFileSync(path.join(runtimeDst, 'paths.cjs'), 'utf8');
-if (!pathsFinal.includes("const VERSION = '2.19.0'") || !pathsFinal.includes("ARCHIVE-BOOT:9") || !pathsFinal.includes('normalizeAgentModes') || !pathsFinal.includes("normalizeAgentModes(paths)") || !pathsFinal.includes('STAGE_AGENTS') || !pathsFinal.includes("entry.mode = 'subagent'") || !pathsFinal.includes("'mode: subagent'") || !pathsFinal.includes('applyEffort') || !pathsFinal.includes("'SKW-CRACKER-V3'") || !pathsFinal.includes("'SKW-CRACKER-V2'") || !pathsFinal.includes("'skw-crack-v3-mcp'") || !pathsFinal.includes('skw-cracker') || !pathsFinal.includes('archive-egress-identity.js')) {
-  fail('paths.cjs sem VERSION 2.19.0, boot v9, agentes de etapa como subagent (seletor so com master), applyEffort, plugin de egresso ou limpeza dos MCPs SKW legados');
+if (!pathsFinal.includes("const VERSION = '2.19.1'") || !pathsFinal.includes("ARCHIVE-BOOT:9") || !pathsFinal.includes('normalizeAgentModes') || !pathsFinal.includes("normalizeAgentModes(paths)") || !pathsFinal.includes('STAGE_AGENTS') || !pathsFinal.includes("entry.mode = 'subagent'") || !pathsFinal.includes("'mode: subagent'") || !pathsFinal.includes('applyEffort') || !pathsFinal.includes("'SKW-CRACKER-V3'") || !pathsFinal.includes("'SKW-CRACKER-V2'") || !pathsFinal.includes("'skw-crack-v3-mcp'") || !pathsFinal.includes('skw-cracker') || !pathsFinal.includes('archive-egress-identity.js')) {
+  fail('paths.cjs sem VERSION 2.19.1, boot v9, agentes de etapa como subagent (seletor so com master), applyEffort, plugin de egresso ou limpeza dos MCPs SKW legados');
 }
 if (pathsFinal.includes("entry.mode = 'all'") || /mode:\s*all\b/.test(pathsFinal)) fail('paths.cjs ainda forca agentes de etapa no seletor (mode all)');
 if (pathsFinal.includes("mcp:{'archive-skills':")) fail('paths.cjs ainda grava bloco mcp duplicado legado');
@@ -918,9 +918,9 @@ for (const marker of ['vertical-tabs-mount"] .gb-v6-sb-footer', 'pill.dataset.do
 if (customRendererFinal.includes('archive-skills-open') || customRendererFinal.includes('class="archive-fx"') || customRendererFinal.includes('class="archive-sound-choose"')) fail('renderer 2.18.2 ainda com linhas removidas de Preferencias');
 if (!motionJsFinal.includes("CustomEvent('archive:fx'")) fail('archive-motion.js 2.18.2 sem evento archive:fx');
 const finalPkgCheck = JSON.parse(fs.readFileSync(appPkgPath, 'utf8'));
-if (finalPkgCheck.version !== '2.19.0') fail('package.json do app com versao ' + finalPkgCheck.version + ' (esperado 2.19.0)');
+if (finalPkgCheck.version !== '2.19.1') fail('package.json do app com versao ' + finalPkgCheck.version + ' (esperado 2.19.1)');
 const runtimePkgCheck = JSON.parse(fs.readFileSync(path.join(runtimeDst, 'package.json'), 'utf8'));
-if (runtimePkgCheck.version !== '2.19.0') fail('runtime/package.json com versao ' + runtimePkgCheck.version + ' (esperado 2.19.0)');
+if (runtimePkgCheck.version !== '2.19.1') fail('runtime/package.json com versao ' + runtimePkgCheck.version + ' (esperado 2.19.1)');
 // v2.18.3: toast fora do botao Enviar, relay local do WARP (Internet normal sem reiniciar),
 // rotacao so com prefixo /64 novo e updater no repo certo.
 // v2.19.0: relay em porta fixa com troca de modo em quente (Internet normal sem reiniciar e
@@ -931,7 +931,14 @@ if (!/\.archive-toast\s*\{[^}]*top:\s*16px[^}]*pointer-events:\s*none/s.test(cus
 if (!networkFinal.includes('startRelay') || !networkFinal.includes('relayState') || !networkFinal.includes('setRelayMode') || !networkFinal.includes('function relayConnect') || !networkFinal.includes('warpProxyPending')) fail('network.cjs 2.18.3 sem relay HTTP local/single-flight do WARP');
 if (!networkFinal.includes('RELAY_PORT = 17891') || !networkFinal.includes('/__archive_relay/status') || !networkFinal.includes('/__archive_relay/mode') || !networkFinal.includes('postRelayMode') || !networkFinal.includes('function isSystemMode')) fail('network.cjs 2.19.0 sem relay de porta fixa, controle de modo em quente ou isSystemMode');
 if (!warpFinal.includes('function ipPrefix') || !warpFinal.includes('function isFreshIp') || !warpFinal.includes("Reason: !finalIp ? 'network' : fresh ? 'ok' : 'unchanged'") || !warpFinal.includes('systemMode')) fail('warp.cjs 2.18.3 sem checagem de prefixo /64, unchanged ou systemMode');
-if (!warpFinal.includes('fora do WARP.') || !warpFinal.includes('const proxyPort = await warpProxyPort()')) fail('warp.cjs 2.19.0 sem Internet normal preservando o WARP em modo proxy');
+// v2.19.1: Internet normal desconecta o WARP de verdade (inclusive em modo proxy) para
+// nao segurar a rota de Kaspersky/outras VPNs; troca de metodo sai do WARP; updater com
+// fallback 404; AutoWARP 3.1.1 respeita o metodo de rede do painel.
+if (!warpFinal.includes('fora do WARP.') || !warpFinal.includes("await command(['disconnect'])") || !warpFinal.includes('O WARP não confirmou a desconexão.') || !warpFinal.includes('function clearSystemMode')) fail('warp.cjs 2.19.1 sem Internet normal desconectando o WARP ou clearSystemMode');
+if (!networkFinal.includes('function leaveWarp') || !networkFinal.includes('function ensureWarpDisconnected') || !networkFinal.includes('function clearSystemMode') || !networkFinal.includes('ensureWarpDisconnected(6000)')) fail('network.cjs 2.19.1 sem leaveWarp/ensureWarpDisconnected ao sair do WARP');
+if (!customMainFinal.includes('previous.ipMethod === \'warp\' && next.ipMethod !== \'warp\'') || !customMainFinal.includes('await network.leaveWarp()') || !customMainFinal.includes('network.clearSystemMode()')) fail('main 2.19.1 sem troca de metodo desconectando o WARP');
+if (!updFinal.includes('/releases?per_page=10') || !updFinal.includes('async function resolveRelease') || !updFinal.includes('ainda está sendo publicada no GitHub')) fail('archive-updates.js 2.19.1 sem fallback de 404 e aviso de publicacao em andamento');
+if (!autoWarpFinal.includes('archive-ui.json') || !autoWarpFinal.includes('function readArchiveNet') || !autoWarpFinal.includes('rotateCustomIp') || !autoWarpFinal.includes('rotateAutoVpn') || !autoWarpFinal.includes("const VERSION = '3.1.1'") || !autoWarpFinal.includes('WARP nao reconectado') || !autoWarpFinal.includes('WARP nao e tocado')) fail('autowarp.mjs 3.1.1 sem gate por ipMethod/systemMode');
 if (!warpFinal.includes('RECENT_MS') || !warpFinal.includes('BURN_MS') || !warpFinal.includes('state.burned.push') || !warpFinal.includes('rememberSeen(state, probedIp')) fail('warp.cjs 2.19.0 sem registro de IPs bons (seen/burned)');
 if (!autoWarpFinal.includes('pollMs: 500') || !autoWarpFinal.includes('messageCacheTtlMs: 4000') || !autoWarpFinal.includes('lastRotation && lastRotation.at > ev.time') || !autoWarpFinal.includes('warp-then-proxy') || !autoWarpFinal.includes('warpAttemptsBeforeProxy') || !autoWarpFinal.includes('/__archive_relay/mode') || !autoWarpFinal.includes('warp-burned.json') || !autoWarpFinal.includes('blockedPrefixes') || !autoWarpFinal.includes('clearFreeLimitState') || !autoWarpFinal.includes('function ipPrefix') || !autoWarpFinal.includes("strategies = ['registration-new', 'reconnect', 'rotate-keys']") || !autoWarpFinal.includes('interruptibleSleep(750)')) fail('autowarp.mjs 3.1.0 sem loop rapido, fallback warp-then-proxy, blockedPrefixes ou interoperabilidade do relay');
 if (autoWarpFinal.includes('limitStormMs') || autoWarpFinal.includes('maxLimitStreak') || autoWarpFinal.includes('lastContinuation') || autoWarpFinal.includes('immediate: true')) fail('autowarp.mjs ainda com pausa/backoff de limite imediato (deve insistir e reenviar)');

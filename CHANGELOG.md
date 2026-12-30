@@ -2,6 +2,19 @@
 
 Mudanças notáveis do Archive Code. As versões seguem o padrão `2.x.y` do aplicativo; o histórico completo de commits fica em `git log`.
 
+## 2.19.1 — 2026-12-30
+
+### Rede e troca de IP
+
+- **Internet normal desconecta o WARP de verdade, inclusive em modo proxy**: `useSystem()` agora sempre executa `warp-cli disconnect` e espera o status sair de `Connected` (até 8 s). Antes, em modo `WarpProxy on port N`, o cliente continuava conectado e segurava a rota — Kaspersky VPN e outras VPNs não conseguiam conectar e a rede direta ficava presa no WARP. O relay local já sai direto (`network.useSystem` sincroniza `direct` antes), então derrubar o túnel não corta o tráfego do app.
+- **Troca de método de rede sem conflito**: sair do WARP para VPN detectada (`auto`) ou comando próprio (`custom`) chama `network.leaveWarp()` — desconecta o cliente WARP e põe o relay em `direct` na hora. Voltar ao método WARP limpa o `systemMode` (`clearSystemMode`). O boot em `custom` ou Internet normal também garante o WARP desconectado, e o aviso no painel Rede só pede reinício ao entrar no WARP; ao sair, informa que o WARP foi desconectado.
+- **AutoWARP 3.1.1 respeita o método escolhido**: o daemon lê `archive-ui.json` a cada limite. Só toca no WARP quando `ipMethod === 'warp'` e o `systemMode` está desligado; com `custom` roda o `ipCommand` do painel e confirma o IP pela sonda; com `auto` delega a rotação ao `runtime/vpn.cjs` (Mullvad, IVPN, Proton, WARP). Em Internet normal (escolha manual) o daemon não reconecta o WARP por conta própria — só reenvia a continuação pela rede direta.
+
+### Atualizador
+
+- **Fallback quando `/releases/latest` responde 404**: o updater passa a consultar `GET /releases?per_page=10`, descarta rascunhos e pré-releases e usa o release publicado mais recente; se o release mais novo ainda está sem o `ArchiveCode-Setup.exe` (envio em andamento), usa o último com instalador e avisa `A versão X ainda está sendo publicada no GitHub (instalador em envio).`. Lista vazia vira erro claro em vez de 404 seco.
+- **Versão 2.19.1** no app, runtime, MCP (`archive-skills`) e instalador.
+
 ## 2.19.0 — 2026-12-30
 
 ### Rede e troca de IP

@@ -1437,9 +1437,14 @@
         try {
           const previous = settings?.ipMethod || '';
           apply(await api.save({ ipMethod: radio.value }));
-          const proxied = method => method === 'warp';
-          const needsRestart = proxied(radio.value) || proxied(previous);
-          toast('Método de rede: ' + radio.closest('label').textContent.trim() + '.' + (needsRestart ? ' Reinicie o Archive Code para o método valer no motor.' : ''));
+          // Reiniciar so faz sentido ao entrar no WARP vindo de metodo sem relay: o servico
+          // nasceu sem o env do relay. Sair do WARP ja desconecta o cliente e libera a rota.
+          const enteringWarp = radio.value === 'warp' && previous !== 'warp';
+          const leavingWarp = radio.value !== 'warp' && previous === 'warp';
+          const note = enteringWarp
+            ? ' Reinicie o Archive Code para o método valer no motor.'
+            : (leavingWarp ? ' WARP desconectado: a rede direta fica livre para a VPN ou o comando próprio.' : '');
+          toast('Método de rede: ' + radio.closest('label').textContent.trim() + '.' + note);
           await warpStatus();
         } catch (error) { toast(error.message || String(error)); syncNetPanel(settings); }
       };

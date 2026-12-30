@@ -356,6 +356,37 @@ async function waitPortOpen(port, timeoutMs) {
   }
 }
 
+// Derruba o cliente WARP se estiver conectado (tunel ou proxy) e espera o status mudar.
+// Cliente WARP conectado disputa a rota com Kaspersky/outras VPNs e segura a saida direta.
+async function ensureWarpDisconnected(timeoutMs = 8000) {
+  if (!(await warpConnectedNow())) return true;
+  try { await warpLib.run(['disconnect']); } catch {}
+  return waitWarpConnected(false, timeoutMs);
+}
+
+// Sai do WARP ao trocar o metodo de rede para VPN/comando proprio: relay local em 'direct'
+// e cliente WARP desconectado. O relay continua de pe porque o motor nasceu apontando para
+// ele quando o metodo era WARP; sem isso a VPN/comando herdaria a saida pelo WARP.
+let leaveWarpPending = null;
+
+function leaveWarp() {
+  if (leaveWarpPending) return leaveWarpPending;
+  const attempt = (async () => {
+    try { await syncRelayMode('direct'); } catch {}
+    const disconnected = await ensureWarpDisconnected(8000).catch(() => false);
+    warpProxyState = { ready: false, error: '', port: 0 };
+    return { disconnected, relay: 'direct' };
+  })().finally(() => { if (leaveWarpPending === attempt) leaveWarpPending = null; });
+  leaveWarpPending = attempt;
+  return attempt;
+}
+
+function clearSystemMode() {
+  try {
+    if (warpController && typeof warpController.clearSystemMode === 'function') warpController.clearSystemMode();
+  } catch {}
+}
+
 // Garante o WARP em modo proxy HTTP local e devolve a porta que o relay usa para sair
 // pelo tunel. O WARP em modo proxy sobe para quem entra pelo proxy; a sonda e a rotacao
 // do warp.cjs tambem entram por ele. Uma unica chamada em voo: boot e prepare compartilham
@@ -440,10 +471,18 @@ async function prepare(options = {}) {
             warpProxyState = { ...warpProxyState, ready: false, error: error?.message || String(error), port: 0 };
           }
         }
+      } else {
+        // Internet normal escolhida: o cliente WARP pode ter subido sozinho no boot (tunel
+        // ou proxy) e segurar a rota; garante o WARP desconectado antes de liberar o app.
+        try { await ensureWarpDisconnected(6000); } catch {}
       }
     } catch (error) {
       warpProxyState = { ready: false, error: error?.message || String(error), port: 0 };
     }
+  } else if (opts.ipMethod === 'custom') {
+    // Metodo proprio: o WARP nao pode ficar conectado em segundo plano disputando a rota
+    // com a VPN/ferramenta do operador; o relay nem entra no env deste metodo.
+    try { await ensureWarpDisconnected(6000); } catch {}
   }
   return { paths, env, warpProxy: { ...warpProxyState } };
 }
@@ -494,6 +533,9 @@ module.exports = {
   setProxyEnv,
   parseWarpProxyPort,
   ensureWarpProxyMode,
+  ensureWarpDisconnected,
+  leaveWarp,
+  clearSystemMode,
   startRelay,
   setRelayMode,
   syncRelayMode,

@@ -41,27 +41,77 @@ function disabled() {
   return process.env.ARCHIVE_DISABLE_UPDATE === "1";
 }
 
-async function fetchLatest() {
-  const response = await fetch(`https://api.github.com/repos/${REPO}/releases/latest`, {
-    headers: { Accept: "application/vnd.github+json", "User-Agent": "Archive-Code-Updater" },
-    signal: AbortSignal.timeout(20000)
-  });
-  if (!response.ok) throw new Error("GitHub respondeu HTTP " + response.status + " ao consultar releases.");
+const GITHUB_TIMEOUT_MS = 20000;
+
+async function githubJson(url) {
+  let response;
+  try {
+    response = await fetch(url, {
+      headers: { Accept: "application/vnd.github+json", "User-Agent": "Archive-Code-Updater" },
+      signal: AbortSignal.timeout(GITHUB_TIMEOUT_MS)
+    });
+  } catch (error) {
+    throw new Error("Falha de rede ao consultar releases no GitHub: " + (error?.message || String(error)));
+  }
+  if (!response.ok) {
+    const failure = new Error("GitHub respondeu HTTP " + response.status + " ao consultar releases.");
+    failure.status = response.status;
+    throw failure;
+  }
   return response.json();
 }
 
 function findAsset(release, name) {
-  return (release.assets || []).find(asset => asset.name === name) || null;
+  return ((release && release.assets) || []).find(asset => asset.name === name) || null;
+}
+
+function publishedReleaseList(payload) {
+  return (Array.isArray(payload) ? payload : []).filter(release => release && !release.draft && !release.prerelease);
+}
+
+async function fetchReleaseList() {
+  return publishedReleaseList(await githubJson(`https://api.github.com/repos/${REPO}/releases?per_page=10`));
+}
+
+async function fetchLatest() {
+  try {
+    return await githubJson(`https://api.github.com/repos/${REPO}/releases/latest`);
+  } catch (error) {
+    if (error?.status !== 404) throw error;
+  }
+  // /releases/latest tambem responde 404 quando o release anterior acabou de sair do ar e o
+  // novo ainda nao existe (publicacao em andamento) ou quando o repo esta sem release. A
+  // lista resolve: vale o primeiro release publicado com instalador; sem nenhum, o primeiro
+  // release publicado (e a mensagem aponta a falta do ArchiveCode-Setup.exe).
+  const releases = await fetchReleaseList();
+  const usable = releases.find(release => findAsset(release, SETUP_ASSET)) || releases[0];
+  if (!usable) throw new Error("GitHub não tem nenhum release publicado para " + REPO + ".");
+  return usable;
+}
+
+// O publish cria o release e so depois envia o ArchiveCode-Setup.exe (mais de 1 GB, leva
+// minutos). Se o release mais novo ainda esta sem o asset, usa o ultimo release que ja tem
+// instalador e avisa que a versao nova esta sendo publicada.
+async function resolveRelease() {
+  const release = await fetchLatest();
+  if (findAsset(release, SETUP_ASSET)) return { release, note: "" };
+  let withSetup = null;
+  try { withSetup = (await fetchReleaseList()).find(item => findAsset(item, SETUP_ASSET)) || null; } catch {}
+  if (!withSetup) return { release, note: "" };
+  const newest = String(release.tag_name || "").replace(/^v/, "");
+  const fallback = String(withSetup.tag_name || "").replace(/^v/, "");
+  const pending = versionPattern.test(newest) && versionPattern.test(fallback) && newerVersion(newest, fallback);
+  return { release: withSetup, note: pending ? " A versão " + newest + " ainda está sendo publicada no GitHub (instalador em envio)." : "" };
 }
 
 async function checkLatest() {
   const currentVersion = app.getVersion();
   if (disabled()) return { ok: true, disabled: disabled(), currentVersion, upToDate: true, message: "Atualização automática desativada (ARCHIVE_DISABLE_UPDATE=1)." };
-  const release = await fetchLatest();
+  const { release, note } = await resolveRelease();
   const latest = String(release.tag_name || "").replace(/^v/, "");
   const setup = findAsset(release, SETUP_ASSET);
   if (!versionPattern.test(latest) || !setup?.browser_download_url) {
-    return { ok: true, disabled: false, currentVersion, upToDate: true, message: "Release mais recente sem ArchiveCode-Setup.exe reconhecível." };
+    return { ok: true, disabled: false, currentVersion, upToDate: true, message: "Release mais recente sem ArchiveCode-Setup.exe reconhecível." + note };
   }
   const upToDate = !newerVersion(latest, currentVersion);
   let expectedSha = "";
@@ -81,7 +131,7 @@ async function checkLatest() {
     expectedSha,
     shaUrl: shaAsset?.browser_download_url || "",
     message: upToDate
-      ? "Você já está na versão mais recente (" + currentVersion + ")."
+      ? "Você já está na versão mais recente (" + currentVersion + ")." + note
       : "Versão " + latest + " disponível (você está na " + currentVersion + ")."
   };
 }

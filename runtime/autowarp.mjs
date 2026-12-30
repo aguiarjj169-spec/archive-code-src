@@ -11,14 +11,14 @@ import os from 'node:os';
 import net from 'node:net';
 import http from 'node:http';
 import tls from 'node:tls';
-import { execFile, spawn } from 'node:child_process';
+import { execFile, exec, spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
 const freeLimitReset = require('./free-limit-reset.cjs');
 const SCRIPT = fileURLToPath(import.meta.url);
-const VERSION = '3.1.0';
+const VERSION = '3.1.1';
 const HOME = os.homedir();
 const APPDATA = process.env.APPDATA || path.join(HOME, 'AppData', 'Roaming');
 const LOCALAPPDATA = process.env.LOCALAPPDATA || path.join(HOME, 'AppData', 'Local');
@@ -461,6 +461,101 @@ function profileDir() {
 
 function burnStateFile() {
   return path.join(profileDir(), 'warp-burned.json');
+}
+
+// ---------- metodo de rede escolhido no painel Rede do Archive ----------
+// O daemon roda separado do app e le a escolha viva em archive-ui.json (mesmo arquivo que
+// agents-settings.cjs le em paths.config): so mexe no WARP quando ipMethod === 'warp'.
+// Com 'custom' roda o ipCommand; com 'auto' delega a VPN detectada; com Internet normal
+// (systemMode no warp-burned.json) nao reconecta o WARP por conta propria.
+const IP_METHODS = ['auto', 'warp', 'custom'];
+
+function archiveConfigDir() {
+  if (process.env.ARCHIVE_CONFIG_ROOT) return process.env.ARCHIVE_CONFIG_ROOT;
+  const configHome = process.platform === 'win32'
+    ? path.join(HOME, '.config')
+    : (process.env.XDG_CONFIG_HOME || path.join(HOME, '.config'));
+  return path.join(configHome, 'archive');
+}
+
+function cleanCommandLine(value) {
+  return typeof value === 'string' ? value.replace(/[\r\n]+/g, ' ').trim().slice(0, 2000) : '';
+}
+
+function readArchiveNet() {
+  let saved = {};
+  try {
+    const raw = JSON.parse(fs.readFileSync(path.join(archiveConfigDir(), 'archive-ui.json'), 'utf8'));
+    if (raw && typeof raw === 'object' && !Array.isArray(raw)) saved = raw;
+  } catch {}
+  return {
+    ipMethod: IP_METHODS.includes(saved.ipMethod) ? saved.ipMethod : 'warp',
+    ipCommand: cleanCommandLine(saved.ipCommand),
+    ipRestore: cleanCommandLine(saved.ipRestore),
+  };
+}
+
+function runShellCommand(line, timeoutMs = 120000) {
+  return new Promise((resolve, reject) => {
+    exec(line, { windowsHide: true, timeout: timeoutMs, maxBuffer: 512 * 1024 }, (error, stdout, stderr) => {
+      if (error) { reject(new Error(String(stderr || stdout || error.message || '').trim().slice(-320))); return; }
+      resolve(String(stdout || ''));
+    });
+  });
+}
+
+// Metodo Comando proprio: roda o ipCommand do painel Rede e confirma o IP novo pela sonda.
+// Nao toca no WARP nem no warp-burned.json: o estado WARP pertence ao metodo WARP.
+async function rotateCustomIp(cfg, net, tag) {
+  if (!net.ipCommand) {
+    log(`${tag}: metodo Comando proprio sem comando configurado; continuacao segue sem trocar IP`);
+    return { ip: '', attempts: 0 };
+  }
+  let previous = '';
+  try { previous = (await traceEgress(cfg)).ip; } catch {}
+  for (let attempt = 1; attempt <= 60; attempt++) {
+    if (stopRequested()) return { ip: '', attempts: attempt - 1 };
+    try {
+      await runShellCommand(net.ipCommand, 120000);
+    } catch (e) {
+      log(`${tag}: comando proprio falhou na tentativa ${attempt}: ${e.message}`);
+      await interruptibleSleep(cfg.rotateFailWaitMs);
+      continue;
+    }
+    let current = '';
+    try { current = (await traceEgress(cfg)).ip; } catch {}
+    if (current && current !== previous) {
+      log(`${tag}: comando proprio trocou o IP ${previous || '?'} -> ${current} (tentativa ${attempt})`);
+      return { ip: current, attempts: attempt };
+    }
+    log(`${tag}: comando proprio nao mudou o IP (${current || 'sem verificacao'}); tentando de novo`);
+    await interruptibleSleep(cfg.rotateFailWaitMs);
+  }
+  return { ip: '', attempts: 60 };
+}
+
+// Metodo VPN detectada: delega a rotacao ao runtime/vpn.cjs (Mullvad, IVPN, Proton, WARP
+// quando for a VPN detectada). VPN sem CLI (Kaspersky/desconhecida) apenas reporta e a
+// continuacao segue sem troca; nao insiste e nao toca no WARP por fora.
+async function rotateAutoVpn(tag) {
+  let vpnLib;
+  try {
+    vpnLib = require('./vpn.cjs');
+  } catch (e) {
+    log(`${tag}: runtime/vpn.cjs indisponivel (${e.message})`);
+    return { ip: '', attempts: 0 };
+  }
+  try {
+    const vpn = vpnLib.createVpnController({});
+    const r = await vpn.rotate();
+    log(`${tag}: rotacao pela VPN detectada (${r?.Method || 'auto'}): ${r?.Message || 'sem resposta'}`);
+    // So conta troca quando a VPN confirmou IP diferente; Address do resultado sem
+    // Reason 'ok' e o IP antigo (VPN sem CLI, falha de comando, rede instavel).
+    if (r && r.Reason === 'ok' && r.Changed && r.Address) return { ip: r.Address, attempts: r.Attempts || 1 };
+  } catch (e) {
+    log(`${tag}: rotacao pela VPN detectada falhou: ${e.message}`);
+  }
+  return { ip: '', attempts: 0 };
 }
 
 function loadBurnState() {
@@ -1077,7 +1172,9 @@ async function handleEvent(cfg, state, ev) {
     }
     pxy.lastLimitAt = Date.now();
 
-    // 4) egresso: proxy ativo (v3) ou WARP (padrão)
+    // 4) egresso: proxy ativo (v3) ou troca pelo metodo de rede escolhido no painel Rede
+    const net = readArchiveNet();
+    const systemChosen = loadBurnState().systemMode === true;
     let ip = '';
     if (pxy.mode === 'proxy' && pxy.url) {
       try {
@@ -1085,11 +1182,11 @@ async function handleEvent(cfg, state, ev) {
         ip = e.ip;
         log(`${tag}: usando egresso do proxy ${pxy.url} (IP ${ip})`);
       } catch (e) {
-        log(`${tag}: proxy ativo ficou sem resposta (${e.message}); tentando voltar ao WARP`);
+        log(`${tag}: proxy ativo ficou sem resposta (${e.message}); removendo o proxy dos serviços`);
         await switchToWarp(cfg, state, tag);
       }
     }
-    if (!ip && cfg.strategy === 'proxy' && cfg.proxies.length && pxy.mode !== 'proxy') {
+    if (!ip && net.ipMethod === 'warp' && cfg.strategy === 'proxy' && cfg.proxies.length && pxy.mode !== 'proxy') {
       await switchToProxy(cfg, state, tag);
       if (pxy.mode === 'proxy' && pxy.url) {
         try { ip = (await probeProxyEgress(pxy.url, cfg.ipProbeUrl)).ip; } catch { ip = ''; }
@@ -1097,11 +1194,32 @@ async function handleEvent(cfg, state, ev) {
       }
     }
     if (!ip) {
-      // IP novo via WARP: reaproveita a troca só quando ela aconteceu depois deste erro
+      // IP novo recente: reaproveita a troca só quando ela aconteceu depois deste erro
       // (outra sessão já rotacionou para ele); erro surgido depois da troca exige IP novo.
       if (lastRotation && lastRotation.at > ev.time && Date.now() - lastRotation.at < cfg.rotateCooldownMs) {
         ip = lastRotation.ip;
         log(`${tag}: usando o IP novo recém-trocado (${ip})`);
+      } else if (net.ipMethod === 'custom') {
+        log(`${tag}: metodo de rede Comando proprio; WARP nao e tocado`);
+        const r = await rotateCustomIp(cfg, net, tag);
+        ip = r.ip;
+        if (ip) {
+          lastRotation = { at: Date.now(), ip };
+          state.stats.rotations = (state.stats.rotations || 0) + 1;
+        }
+      } else if (net.ipMethod === 'auto') {
+        log(`${tag}: metodo de rede VPN detectada; delegando a rotacao a VPN do sistema`);
+        const r = await rotateAutoVpn(tag);
+        ip = r.ip;
+        if (ip) {
+          lastRotation = { at: Date.now(), ip };
+          state.stats.rotations = (state.stats.rotations || 0) + 1;
+        }
+      } else if (systemChosen) {
+        // Internet normal escolhida no painel Rede: o daemon nao reconecta o WARP por conta
+        // propria; a continuacao sai pela rede direta.
+        try { ip = (await traceEgress(cfg)).ip || ''; } catch {}
+        log(`${tag}: Internet normal ativa no painel Rede; WARP nao reconectado`);
       } else {
         // o IP atual tomou limite: queima o prefixo para a rotação nunca mais entregá-lo
         await markEgressBurned(cfg, tag);
@@ -1291,7 +1409,8 @@ async function statusReport() {
   if (st.proxy && st.proxy.mode === 'proxy' && st.proxy.url) {
     console.log(`Saída: PROXY ativo ${st.proxy.url} (desde ${fmtDateTime(st.proxy.since)})`);
   } else {
-    console.log('Saída: WARP (padrão)');
+    const method = readArchiveNet().ipMethod;
+    console.log('Saída: ' + (method === 'warp' ? 'WARP (padrão)' : method === 'custom' ? 'Comando próprio (ipCommand)' : 'VPN detectada (auto)'));
   }
   const evs = (st.lastEvents || []).slice(-6);
   if (evs.length) {
@@ -1428,6 +1547,9 @@ export {
   loadBurnState,
   saveBurnState,
   markEgressBurned,
+  readArchiveNet,
+  rotateCustomIp,
+  rotateAutoVpn,
   postRelayMode,
   syncRelayAfterRotation,
   RELAY_PORT,

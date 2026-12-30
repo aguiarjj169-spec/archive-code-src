@@ -1,12 +1,12 @@
 // Troca de IP do Archive Code: Cloudflare WARP (metodo padrao) ou comando proprio.
-// - warp: Cloudflare WARP instalado. Estrategias em ordem: reconectar, rotate-keys, registration
-//   delete+new e endpoints MASQUE alternativos. Cada estrategia faz UMA reconexao
-//   (disconnect/connect), tem espera curta e o IP novo e confirmado pela sonda cdn-cgi/trace.
-//   So conta como IP novo o endereco que muda o prefixo /64 (IPv6) ou o proprio IPv4: reconectar
-//   no mesmo /64 troca so o sufixo e o gateway continua tratando como o mesmo IP queimado.
-//   Nesse caso a rotacao segue para a proxima estrategia. Se nenhuma estrategia mudar o
-//   prefixo, o retorno e Reason: 'unchanged' (nunca 'ok'), para quem chamou insistir em vez de
-//   mandar a continuacao pelo mesmo IP queimado.
+// - warp: Cloudflare WARP instalado. Estrategias em ordem: registration (delete + new),
+//   reconnect, rotate-keys e endpoints MASQUE alternativos. Cada estrategia reconecta
+//   (disconnect/connect) e confirma o IP novo pela sonda cdn-cgi/trace. So conta como IP novo
+//   o endereco que muda o prefixo /64 (IPv6) ou o proprio IPv4 e que nao esta na lista de
+//   vistos/queimados (warp-burned.json): reconectar no mesmo /64 troca so o sufixo e o gateway
+//   continua tratando como o mesmo IP queimado. Nesse caso a rotacao segue para a proxima
+//   estrategia. Se nenhuma estrategia mudar o prefixo, o retorno e Reason: 'unchanged' (nunca
+//   'ok'), para quem chamou insistir em vez de mandar a continuacao pelo mesmo IP queimado.
 // - custom: o operador configura um comando (ipCommand) que troca o IP na ferramenta dele e,
 //   opcionalmente, um comando de restauracao (ipRestore) executado depois da troca e no uso da
 //   internet normal. O IP novo e confirmado pela mesma sonda.
@@ -810,21 +810,18 @@ function createController({
     pending = (async () => {
       if (options.ipMethod === 'custom') return useSystemCustom(options);
       const saved = loadState();
-      // Modo proxy HTTP (WarpProxy on port N): o cliente WARP nao intercepta o trafego
-      // direto do sistema; manter conectado evita reconnect e deixa "Rotacionar IP"
-      // funcionar na hora. So desconecta quando o WARP estiver em modo tunel, que e o
-      // unico caso em que a saida direta depende de derrubar o tunel.
-      const proxyPort = await warpProxyPort();
-      if (!proxyPort) {
-        await command(['disconnect']);
-        const deadline = now() + 8000;
-        let disconnected = false;
-        while (now() < deadline) {
-          if (!(await isConnected())) { disconnected = true; break; }
-          await sleep(400);
-        }
-        if (!disconnected) throw Error('O WARP não confirmou a desconexão.');
+      // Internet normal desliga o WARP de verdade, inclusive em modo proxy (WarpProxy on
+      // port N): com o cliente conectado, Kaspersky e outras VPNs disputam a rota e nao
+      // conseguem conectar. O relay local ja sai direto (network.useSystem sincroniza
+      // 'direct' antes), entao derrubar o tunel nao corta o trafego do app.
+      await command(['disconnect']);
+      const deadline = now() + 8000;
+      let disconnected = false;
+      while (now() < deadline) {
+        if (!(await isConnected())) { disconnected = true; break; }
+        await sleep(400);
       }
+      if (!disconnected) throw Error('O WARP não confirmou a desconexão.');
       saved.systemMode = true;
       let address = saved.lastAddress || '';
       try { address = (await publicIp()) || address; } catch {}
@@ -843,7 +840,17 @@ function createController({
     return loadState().systemMode === true;
   }
 
-  return { status, rotate, useSystem, trace, publicIp, systemMode };
+  // Escolher o metodo WARP no painel Rede tira o "Internet normal": o proximo boot/prepare
+  // volta a conectar o tunel/proxy do WARP em vez de respeitar um systemMode antigo.
+  function clearSystemMode() {
+    const state = loadState();
+    if (state.systemMode !== true) return false;
+    state.systemMode = false;
+    saveState(state);
+    return true;
+  }
+
+  return { status, rotate, useSystem, trace, publicIp, systemMode, clearSystemMode };
 }
 
 module.exports = {
