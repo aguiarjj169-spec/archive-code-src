@@ -277,6 +277,40 @@ async function main() {
   const manifest = path.join(__dirname, 'setup', 'ArchiveCodeSetup.manifest');
   for (const f of [source, icon, manifest]) if (!fs.existsSync(f)) fail('arquivo ausente: ' + f);
 
+  // A versao do instalador vem de runtime/paths.cjs (fonte unica do projeto). O .cs guarda
+  // os literais como referencia, mas o build injeta a versao corrente e confere o PE depois:
+  // foi assim que o Setup 2.19.2 saiu com 2.18.1.0 nas Propriedades do Windows.
+  const pathsText = fs.readFileSync(path.join(project, 'runtime', 'paths.cjs'), 'utf8');
+  const versionMatch = pathsText.match(/const VERSION = '([^']+)';/);
+  const projectVersion = versionMatch ? versionMatch[1].trim() : '';
+  if (!/^\d+\.\d+\.\d+$/.test(projectVersion)) fail('VERSION invalido em runtime/paths.cjs: ' + JSON.stringify(projectVersion));
+  const fileVersion = projectVersion + '.0';
+  const stampSetupVersion = (text, name, withConst) => {
+    const rules = [
+      [/\[assembly: AssemblyVersion\("[^"]*"\)\]/, '[assembly: AssemblyVersion("' + fileVersion + '")]'],
+      [/\[assembly: AssemblyFileVersion\("[^"]*"\)\]/, '[assembly: AssemblyFileVersion("' + fileVersion + '")]'],
+      [/\[assembly: AssemblyInformationalVersion\("[^"]*"\)\]/, '[assembly: AssemblyInformationalVersion("' + projectVersion + '")]']
+    ];
+    if (withConst) rules.push([/public const string Version = "[^"]*";/, 'public const string Version = "' + projectVersion + '";']);
+    let out = text;
+    for (const [re, replacement] of rules) {
+      if (!re.test(out)) fail('marcador de versao ausente em ' + name + ': ' + re);
+      out = out.replace(re, replacement);
+    }
+    return out;
+  };
+  const verifyExeVersion = (exeFile, expectFile, expectInfo) => {
+    const ps = "$v=(Get-Item -LiteralPath '" + exeFile.replace(/'/g, "''") + "').VersionInfo; Write-Output ($v.FileVersion + '|' + $v.ProductVersion)";
+    const r = run('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', ps]);
+    const [gotFile, gotProduct] = String(r.stdout || '').trim().split('|').map(part => part.trim());
+    if (r.status !== 0 || gotFile !== expectFile || !String(gotProduct || '').startsWith(expectInfo)) {
+      fail('versao do PE diverge do projeto em ' + path.basename(exeFile) + ': FileVersion=' + JSON.stringify(gotFile) + ' ProductVersion=' + JSON.stringify(gotProduct) + ' (esperado ' + expectFile + ' / ' + expectInfo + ')');
+    }
+    log('versao do PE conferida em ' + path.basename(exeFile) + ':', gotFile, '(' + gotProduct + ')');
+  };
+  const stampedSetupSource = path.join(os.tmpdir(), 'ArchiveCodeSetup-' + process.pid + '.cs');
+  const stampedUninstallerSource = path.join(os.tmpdir(), 'ArchiveCodeUninstall-' + process.pid + '.cs');
+
   const started = Date.now();
   const stage = fs.mkdtempSync(path.join(os.tmpdir(), 'archive-setup-stage-'));
   const zipPath = path.join(os.tmpdir(), 'archive-setup-payload-' + process.pid + '.zip');
@@ -375,15 +409,17 @@ async function main() {
     // ---------- 3.1 Compila o desinstalador que vai na raiz do payload ----------
     const uninstallerSource = path.join(__dirname, 'setup', 'ArchiveCodeUninstall.cs');
     if (!fs.existsSync(uninstallerSource)) fail('arquivo ausente: ' + uninstallerSource);
+    fs.writeFileSync(stampedUninstallerSource, stampSetupVersion(fs.readFileSync(uninstallerSource, 'utf8'), 'ArchiveCodeUninstall.cs', false), 'utf8');
     const uninstallerExe = path.join(stage, 'uninstall.exe');
     const ucomp = run(csc, [
       '/nologo', '/target:winexe', '/platform:anycpu', '/optimize+', '/codepage:65001',
       '/win32icon:' + icon,
       '/out:' + uninstallerExe,
       '/r:System.dll', '/r:System.Core.dll', '/r:System.Drawing.dll', '/r:System.Windows.Forms.dll',
-      uninstallerSource
+      stampedUninstallerSource
     ]);
     if (ucomp.status !== 0) fail('csc do uninstall.exe falhou:\n' + (ucomp.stdout || '') + '\n' + (ucomp.stderr || ''));
+    verifyExeVersion(uninstallerExe, fileVersion, projectVersion);
     log('uninstall.exe:', mb(fs.statSync(uninstallerExe).size));
 
     // ---------- 4. Zip do payload ----------
@@ -409,6 +445,8 @@ async function main() {
     // ---------- 5. Compilacao do instalador ----------
     fs.mkdirSync(outDir, { recursive: true });
     const exePath = path.join(outDir, 'ArchiveCode-Setup.exe');
+    fs.writeFileSync(stampedSetupSource, stampSetupVersion(fs.readFileSync(source, 'utf8'), 'ArchiveCodeSetup.cs', true), 'utf8');
+    log('versao do instalador:', projectVersion, '(' + fileVersion + ')');
     const cscArgs = [
       '/nologo', '/target:winexe', '/platform:anycpu', '/optimize+', '/codepage:65001',
       '/win32icon:' + icon,
@@ -417,13 +455,14 @@ async function main() {
       '/resource:' + zipPath + ',payload.zip',
       '/r:System.dll', '/r:System.Core.dll', '/r:System.Drawing.dll', '/r:System.Windows.Forms.dll',
       '/r:System.IO.Compression.dll', '/r:System.IO.Compression.FileSystem.dll',
-      source
+      stampedSetupSource
     ];
     const t1 = Date.now();
     const comp = run(csc, cscArgs);
     if (comp.status !== 0) fail('csc falhou:\n' + (comp.stdout || '') + '\n' + (comp.stderr || ''));
     const warnings = ((comp.stdout || '') + (comp.stderr || '')).trim();
     if (warnings) log('csc:', warnings.slice(0, 800));
+    verifyExeVersion(exePath, fileVersion, projectVersion);
     const exeStat = fs.statSync(exePath);
     log('ArchiveCode-Setup.exe:', mb(exeStat.size), 'em', ((Date.now() - t1) / 1000).toFixed(1) + 's');
     console.log(JSON.stringify({
@@ -438,6 +477,8 @@ async function main() {
     }, null, 2));
   } finally {
     try { fs.rmSync(stage, { recursive: true, force: true }); } catch {}
+    try { fs.rmSync(stampedSetupSource, { force: true }); } catch {}
+    try { fs.rmSync(stampedUninstallerSource, { force: true }); } catch {}
     if (!keep) { try { fs.rmSync(zipPath, { force: true }); } catch {} }
   }
 }

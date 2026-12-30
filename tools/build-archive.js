@@ -343,7 +343,7 @@ const appPkg = JSON.parse(fs.readFileSync(appPkgPath, 'utf8'));
 // `name` e identidade interna (userData/atalhos do Electron); o nome visivel e productName.
 appPkg.name = 'archive-desktop';
 appPkg.productName = 'Archive Code';
-appPkg.version = '2.19.2';
+appPkg.version = '2.19.3';
 appPkg.desktopName = 'ai.archive.desktop.desktop';
 appPkg.author = { name: 'Archive' };
 delete appPkg.homepage;
@@ -413,7 +413,7 @@ pruneAvDir(path.join(runtimeDst, 'defaults', 'skills'));
 if (avResidue) log('residuos de skills bloqueadas removidos da instalacao:', avResidue, 'entrada(s)');
 fs.writeFileSync(path.join(runtimeDst, 'package.json'), JSON.stringify({
   name: 'archive-runtime',
-  version: '2.19.2',
+  version: '2.19.3',
   private: true,
   type: 'commonjs',
   dependencies: { 'jsonc-parser': '3.3.1' }
@@ -537,8 +537,8 @@ for (const skillName of ['skw-master-orchestrator', 'anti-tamper-patcher', 'auto
 }
 if (!fs.readFileSync(path.join(runtimeDst, 'archive-skills.cjs'), 'utf8').includes('archive-skills')) fail('archive-skills.cjs sem MCP archive-skills');
 const pathsFinal = fs.readFileSync(path.join(runtimeDst, 'paths.cjs'), 'utf8');
-if (!pathsFinal.includes("const VERSION = '2.19.2'") || !pathsFinal.includes("ARCHIVE-BOOT:9") || !pathsFinal.includes('normalizeAgentModes') || !pathsFinal.includes("normalizeAgentModes(paths)") || !pathsFinal.includes('STAGE_AGENTS') || !pathsFinal.includes("entry.mode = 'subagent'") || !pathsFinal.includes("'mode: subagent'") || !pathsFinal.includes('applyEffort') || !pathsFinal.includes("'SKW-CRACKER-V3'") || !pathsFinal.includes("'SKW-CRACKER-V2'") || !pathsFinal.includes("'skw-crack-v3-mcp'") || !pathsFinal.includes('skw-cracker') || !pathsFinal.includes('archive-egress-identity.js')) {
-  fail('paths.cjs sem VERSION 2.19.2, boot v9, agentes de etapa como subagent (seletor so com master), applyEffort, plugin de egresso ou limpeza dos MCPs SKW legados');
+if (!pathsFinal.includes("const VERSION = '2.19.3'") || !pathsFinal.includes("ARCHIVE-BOOT:9") || !pathsFinal.includes('normalizeAgentModes') || !pathsFinal.includes("normalizeAgentModes(paths)") || !pathsFinal.includes('STAGE_AGENTS') || !pathsFinal.includes("entry.mode = 'subagent'") || !pathsFinal.includes("'mode: subagent'") || !pathsFinal.includes('applyEffort') || !pathsFinal.includes("'SKW-CRACKER-V3'") || !pathsFinal.includes("'SKW-CRACKER-V2'") || !pathsFinal.includes("'skw-crack-v3-mcp'") || !pathsFinal.includes('skw-cracker') || !pathsFinal.includes('archive-egress-identity.js')) {
+  fail('paths.cjs sem VERSION 2.19.3, boot v9, agentes de etapa como subagent (seletor so com master), applyEffort, plugin de egresso ou limpeza dos MCPs SKW legados');
 }
 if (pathsFinal.includes("entry.mode = 'all'") || /mode:\s*all\b/.test(pathsFinal)) fail('paths.cjs ainda forca agentes de etapa no seletor (mode all)');
 if (pathsFinal.includes("mcp:{'archive-skills':")) fail('paths.cjs ainda grava bloco mcp duplicado legado');
@@ -654,7 +654,7 @@ if (!autoWarpFinal.includes('WarpProxy on port') || !autoWarpFinal.includes('tra
 if (!autoWarpFinal.includes("'registration-new'") || !autoWarpFinal.includes("['registration', 'delete']") || !autoWarpFinal.includes("['registration', 'new']")) fail('autowarp.mjs sem a estrategia de registro novo do WARP (registration delete + new)');
 if (!customMainFinal.includes('autoWarpScriptCurrent') || !customMainFinal.includes('autoWarpStampFile')) fail('main sem reciclagem do daemon AutoWARP quando o runtime muda');
 if (!customRendererFinal.includes('autoWarpDaemon')) fail('renderer sem espera pelo daemon AutoWARP');
-if (!customRendererFinal.includes('bar.dataset.wrap') || !customCssFinal.includes('.archive-tools[data-wrap="1"]') || !customRendererFinal.includes('clientWidth < 690')) fail('barra do compositor sem quebra em duas linhas no aperto');
+if (!customRendererFinal.includes('archive-tools-group-net') || !customRendererFinal.includes('archive-tools-group-actions') || !customCssFinal.includes('.archive-tools-group') || !customCssFinal.includes('flex-wrap: wrap') || customCssFinal.includes('flex-wrap: nowrap') || customRendererFinal.includes('clientWidth < 690')) fail('barra do compositor precisa quebrar em grupos (wrap) sem nowrap nem limite de 690px');
 if (!customMainFinal.includes("ipcMain.handle('archive:speech-status'") || !customMainFinal.includes("ipcMain.handle('archive:speech-transcribe'") || !customMainFinal.includes("ipcMain.handle('archive:speech-partial-start'") || !customMainFinal.includes("ipcMain.handle('archive:speech-partial-push'") || !customMainFinal.includes("ipcMain.handle('archive:speech-partial-cancel'") || !customMainFinal.includes("'speech.cjs'") || !customMainFinal.includes('dictationHub')) fail('ditado por voz sem handlers no main');
 if (!customPreloadFinal.includes("invoke('archive:speech-status')") || !customPreloadFinal.includes("invoke('archive:speech-transcribe'") || !customPreloadFinal.includes("invoke('archive:speech-partial-start'") || !customPreloadFinal.includes("invoke('archive:speech-partial-push'") || !customPreloadFinal.includes("invoke('archive:speech-partial-cancel'") || !customPreloadFinal.includes('onSpeechPartial')) fail('ditado por voz sem ponte no preload');
 if (!customRendererFinal.includes("className = 'archive-mic'") || !customRendererFinal.includes('speechTranscribe') || !customRendererFinal.includes('getUserMedia') || !customRendererFinal.includes('insertDictation') || !customRendererFinal.includes('[data-slot="composer-actions"]')) fail('botao de microfone/ditado ausente no renderer');
@@ -838,7 +838,7 @@ for (const marker of ['PROFILE_IMAGE_KINDS', 'registerProfileImage', "registerPr
 for (const marker of ['data-gb-theme', "welcomeEl.id = 'gb-welcome'", 'gb-ap-panel', 'gb-v6-sb-banner', 'bannerChoose', 'openWelcome', 'exportChat', 'hideSplash', 'rememberSession', 'exportChatTxt', 'loadProfileMedia', 'gb-ap-banner', 'applyTheme']) {
   if (!infinityJsFinal.includes(marker)) fail('archive-infinity.js sem recurso novo: ' + marker);
 }
-for (const marker of ['[data-gb-theme=', '.gb-ap-panel', '.gb-v6-sb-banner', '#gb-welcome', '.gb-ap-profile', '.gb-ap-banner', 'data-has="false"', '.archive-tools[data-wrap="1"]']) {
+for (const marker of ['[data-gb-theme=', '.gb-ap-panel', '.gb-v6-sb-banner', '#gb-welcome', '.gb-ap-profile', '.gb-ap-banner', 'data-has="false"', '.archive-tools-group']) {
   if (!infinityCssFinal.includes(marker)) fail('archive-infinity.css sem regra nova: ' + marker);
 }
 // v2.15.1: sidebar Infinity so com Programar (Area de trabalho, Projetos e historico) e
@@ -855,12 +855,13 @@ for (const marker of ['[data-state="closed"] > .gb-v6-sb-rail', '.gb-v6-sb-nav',
   if (!infinityCssFinal.includes(marker)) fail('archive-infinity.css sem a camada 2.15.0: ' + marker);
 }
 if (infinityCssFinal.includes('gb-ap-discord-at') || /discord/i.test(infinityCssFinal)) fail('archive-infinity.css ainda tem estilo de Discord');
-if (!/\.archive-tools\s*\{[^}]*flex-wrap:\s*nowrap\s*!important/.test(infinityCssFinal)) fail('archive-infinity.css: barra do composer deve ficar em uma linha (flex-wrap nowrap)');
+if (!/\.archive-tools\s*\{[^}]*flex-wrap:\s*wrap\s*!important/.test(infinityCssFinal)) fail('archive-infinity.css: barra do composer deve quebrar em linhas (flex-wrap wrap)');
+if (/html\[data-archive-skin="infinity"\] \.archive-tools\s*\{[^}]*flex-wrap:\s*nowrap/.test(infinityCssFinal)) fail('archive-infinity.css: barra do composer ainda tem nowrap');
 if (!/html\[data-archive-skin="infinity"\] \.archive-tools button[\s\S]{0,800}min-height:\s*28px\s*!important/.test(infinityCssFinal)) fail('archive-infinity.css: botoes da barra do composer nao estao no tamanho normal (min-height 28px)');
 // v2.15.6: faixa de arraste precisa passar da borda de redimensionar do Windows (8px);
 // com 8px ela ficava toda no hit-test da borda e a janela restaurada nao arrastava.
 if (!/html\[data-archive-skin="infinity"\] \.gb-v6-drag-strip\s*\{[^}]*height:\s*24px/.test(infinityCssFinal)) fail('archive-infinity.css: faixa de arraste baixa demais (precisa de height 24px para vencer a borda de resize)');
-if (!customRendererFinal.includes("dataset.archiveSkin === 'infinity'") || !customRendererFinal.includes("bar.dataset.density = 'wide'")) fail('archive-custom.js sem o travamento de densidade wide no skin Infinity');
+if (!customRendererFinal.includes("bar.dataset.density = 'wide'") || customRendererFinal.includes("bar.dataset.density = 'tight'") || customRendererFinal.includes("bar.dataset.density = 'narrow'")) fail('archive-custom.js sem a densidade wide fixa na barra do compositor');
 for (const marker of ['autoUpdate', 'autoUpdateEnabled', 'startAutoUpdate', 'archive:update-progress', 'auto-check', 'auto-found', 'installing', 'runAutoUpdate', 'auto-error']) {
   if (!updFinal.includes(marker)) fail('archive-updates.js sem atualizacao automatica no boot: ' + marker);
 }
@@ -918,9 +919,9 @@ for (const marker of ['vertical-tabs-mount"] .gb-v6-sb-footer', 'pill.dataset.do
 if (customRendererFinal.includes('archive-skills-open') || customRendererFinal.includes('class="archive-fx"') || customRendererFinal.includes('class="archive-sound-choose"')) fail('renderer 2.18.2 ainda com linhas removidas de Preferencias');
 if (!motionJsFinal.includes("CustomEvent('archive:fx'")) fail('archive-motion.js 2.18.2 sem evento archive:fx');
 const finalPkgCheck = JSON.parse(fs.readFileSync(appPkgPath, 'utf8'));
-if (finalPkgCheck.version !== '2.19.2') fail('package.json do app com versao ' + finalPkgCheck.version + ' (esperado 2.19.2)');
+if (finalPkgCheck.version !== '2.19.3') fail('package.json do app com versao ' + finalPkgCheck.version + ' (esperado 2.19.3)');
 const runtimePkgCheck = JSON.parse(fs.readFileSync(path.join(runtimeDst, 'package.json'), 'utf8'));
-if (runtimePkgCheck.version !== '2.19.2') fail('runtime/package.json com versao ' + runtimePkgCheck.version + ' (esperado 2.19.2)');
+if (runtimePkgCheck.version !== '2.19.3') fail('runtime/package.json com versao ' + runtimePkgCheck.version + ' (esperado 2.19.3)');
 // v2.18.3: toast fora do botao Enviar, relay local do WARP (Internet normal sem reiniciar),
 // rotacao so com prefixo /64 novo e updater no repo certo.
 // v2.19.0: relay em porta fixa com troca de modo em quente (Internet normal sem reiniciar e
@@ -969,6 +970,19 @@ if (!infinityCssFinal.includes('[data-gb-bgfx="none"] :is(.gb-composer-halo-canv
 if (!customRendererFinal.includes("addEventListener('archive:settings-sync'") || !customRendererFinal.includes('if (result?.settings) apply(result.settings);')) fail('renderer 2.19.2 sem sync de settings ou apply no wallpaper-choose');
 if (!networkFinal.includes('let systemRequested = false') || !networkFinal.includes('function systemModeActive') || !networkFinal.includes("if (systemModeActive()) { relayState.mode = 'direct'; return; }") || !networkFinal.includes('const bail = async () =>') || !networkFinal.includes('if (abort()) return bail();') || !networkFinal.includes("if (options.ipMethod === 'warp') await syncRelayMode('direct');")) fail('network.cjs 2.19.2 sem guarda de Internet normal contra ordem atrasada de WARP');
 if (!autoWarpFinal.includes('if (loadBurnState().systemMode === true)') || !autoWarpFinal.includes("postRelayMode('direct', 0)")) fail('autowarp.mjs 2.19.2 sem guarda de systemMode no relay pos-rotacao');
+// v2.19.3: barra do composer em grupos que quebram linha (sem nowrap/corte); fundo animado
+// com veu escuro e contraste sobre a foto; update-check com rede do Chromium, retry e causa
+// na mensagem; instalador com a versao do projeto no PE (nao mais 2.18.1).
+if (!customRendererFinal.includes('class="archive-tools-group archive-tools-group-net"') || !customRendererFinal.includes('class="archive-tools-group archive-tools-group-actions"')) fail('renderer 2.19.3 sem grupos da barra do composer');
+if (!customCssFinal.includes('flex-wrap: wrap') || /\.archive-tools\s*\{[^}]*flex-wrap:\s*nowrap/.test(customCssFinal) || customCssFinal.includes('data-density="tight"') || customCssFinal.includes('data-density="narrow"')) fail('CSS 2.19.3 ainda comprime ou corta a barra do composer');
+if (!infinityCssFinal.includes('flex-wrap: wrap !important') || !infinityCssFinal.includes('box-sizing: border-box !important')) fail('archive-infinity.css 2.19.3 sem wrap/borda da barra');
+if (!infinityCssFinal.includes('radial-gradient(ellipse 92% 72% at 50% 38%, rgb(4 8 16 / .50), rgb(2 4 8 / .72) 78%)') || !infinityCssFinal.includes('color-mix(in srgb, rgb(var(--studio-tint)) 55%, #38bdf8)')) fail('archive-infinity.css 2.19.3 sem veu/contraste dos fundos animados');
+if (!updFinal.includes('net.fetch') || !updFinal.includes('function describeFetchError') || !updFinal.includes('function networkFetch') || !updFinal.includes('UPDATE_RETRY_DELAY_MS') || !updFinal.includes('Falha de rede ao consultar ')) fail('archive-updates.js 2.19.3 sem fallback Chromium/retry/mensagem de causa');
+if (!customRendererFinal.includes('Error invoking remote method') || !customRendererFinal.includes('Falha ao verificar: ')) fail('renderer 2.19.3 sem limpeza da mensagem de update-check');
+const setupCsc = fs.readFileSync(path.join(__dirname, 'build-setup.cjs'), 'utf8');
+if (!setupCsc.includes('stampSetupVersion') || !setupCsc.includes('verifyExeVersion') || !setupCsc.includes("const VERSION = '([^']+)';")) fail('build-setup.cjs 2.19.3 sem injecao/verificacao da versao do instalador');
+const setupCsSrc = fs.readFileSync(path.join(__dirname, 'setup', 'ArchiveCodeSetup.cs'), 'utf8');
+if (!setupCsSrc.includes('AssemblyVersion("2.19.3.0")') || !setupCsSrc.includes('public const string Version = "2.19.3";')) fail('ArchiveCodeSetup.cs com versao divergente de 2.19.3');
 const cliCheckBuf = fs.readFileSync(cliExe);
 if (cliCheckBuf.indexOf(CLI_PATCH_TO) < 0 || cliCheckBuf.indexOf(CLI_PATCH_FROM) >= 0) fail('opencode-cli.exe sem o patch da compactacao (piso 8192)');
 if (fs.readFileSync(cliVersionFile, 'utf8').trim() !== CLI_STAGE_VERSION) fail('opencode-cli.version diferente de ' + CLI_STAGE_VERSION);

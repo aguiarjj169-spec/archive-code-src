@@ -2,6 +2,22 @@
 
 Mudanças notáveis do Archive Code. As versões seguem o padrão `2.x.y` do aplicativo; o histórico completo de commits fica em `git log`.
 
+## 2.19.3 — 2026-12-30
+
+### Interface
+
+- **Barra do compositor em grupos que quebram linha**: os controles agora ficam em dois grupos — rede (`INTERNET NORMAL`, `Rotacionar IP`, `Auto-rotação`, `Internet normal`, `Rede`) e ações (`Criar Jailbreak`, `✦ Melhorar`, `Jailbreak`) — com `flex-wrap: wrap` no lugar do `nowrap` que comprimia fonte e cortava o fim de `Jailbreak` em janela estreita. O grupo desce inteiro para a linha seguinte antes de os botões quebrarem dentro dele; o botão mantém 28 px de altura, fonte 12 px e padding 5×11 px sempre, sem `data-density` nem limite de 690 px. No skin Infinity as mesmas regras substituem o `overflow-x: auto` escondido, e o pill de rede usa `box-sizing: border-box`. `updateToolbarDensity` não mexe mais em densidade nem em `data-wrap`.
+- **Fundos animados aurora, estrelas, grade e ondas visíveis sobre o papel de parede**: os efeitos existiam e animavam, mas traços claros com opacidade de 0.12–0.20 sumiam sobre a foto clara de `archive-bg.jpg`. O layer `.gb-bgfx` ganhou um véu escuro (radial `rgb(4 8 16 / .50)` → `rgb(2 4 8 / .72)` + gradiente vertical), a aurora subiu para 0.46–0.60 com `color-mix` no acento do tema, as estrelas ficaram maiores e mais opacas (0.70–1.0, sete camadas), a grade subiu para 0.60/0.88 com linha de horizonte luminosa `::after` e as ondas para 0.36–0.50. Matrix e "Liso" (`bgFx: "none"`) não mudaram.
+
+### Atualização
+
+- **Update-check funcionando atrás de proxy/VPN**: o `fetch` do Node (undici) ignora proxy do sistema, PAC e certificados do Windows — origem do `TypeError: fetch failed` no `archive:update-check`. O `archive-updates.js` agora importa `net` do Electron e usa `net.fetch` (pilha do Chromium, respeita proxy/PAC/CA do Windows) quando o app está pronto, com fallback para o `fetch` do Node; cada rodada tem orçamento de tempo (`GITHUB_TIMEOUT_MS = 12000`, download 15000), uma segunda tentativa após 600 ms (`UPDATE_RETRY_DELAY_MS`) e a mensagem final lista a causa real de cada pilha (`describeFetchError` lê `error.cause.code`/`message`: `ENOTFOUND`, `ECONNREFUSED`, TLS, timeout). `githubJson`, a busca do `.sha256` e o download do instalador usam `networkFetch`.
+- **Mensagem de falha limpa no painel**: o renderer remove o envelope `Error invoking remote method '...':` antes de mostrar `Falha ao verificar: ...`.
+
+### Instalador
+
+- **Versão do `ArchiveCode-Setup.exe` corrigida**: o `tools/setup/ArchiveCodeSetup.cs` tinha `2.18.1.0` fixo e o `build-setup.cjs` compilava sem substituir. O build agora lê `VERSION` de `runtime/paths.cjs` (fonte única), injeta `AssemblyVersion`/`AssemblyFileVersion` (`2.19.3.0`), `AssemblyInformationalVersion` e `Program.Version` (`2.19.3`) no `ArchiveCodeSetup.cs` e no `ArchiveCodeUninstall.cs` antes do `csc`, e confere o PE compilado via `VersionInfo.FileVersion`/`ProductVersion` — build falha se divergir. As literais nos dois `.cs` foram atualizadas para 2.19.3/2.19.3.0.
+
 ## 2.19.2 — 2026-12-30
 
 ### Interface

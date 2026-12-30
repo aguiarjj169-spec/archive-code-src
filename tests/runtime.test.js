@@ -1,4 +1,4 @@
-// Teste do runtime Archive Code 2.19.2: resolve caminhos, inicializa em diretorios temporarios,
+// Teste do runtime Archive Code 2.19.3: resolve caminhos, inicializa em diretorios temporarios,
 // confere conteudo semeado, sincronizacao .opencode, MCP unico archive-skills (nativo + SKW por proxy),
 // ditado de modelo unico, preferencias, atualizador GitHub, WARP em modo proxy e recursos do overlay.
 const fs = require('node:fs');
@@ -310,7 +310,7 @@ const checks = {
       e.ARCHIVE_PROFILE_ROOT === paths.profile && e.ARCHIVE_CONFIG_ROOT === paths.config && e.ARCHIVE_INSTALL_ROOT === install && !('OPENCODE_CONFIG' in e);
   })(),
   defaultPort: DEFAULT_PORT === 3088 && state.port === undefined,
-  runtimeVersion: RUNTIME_VERSION === '2.19.2' && MCP_NAME === 'archive-skills' && SKW_MCP_NAME === 'SKW-CRACKER-V3' && LEGACY_MCP_NAMES.includes('SKW-CRACKER-V3') && LEGACY_MCP_NAMES.includes('skw-crack-v3-mcp'),
+  runtimeVersion: RUNTIME_VERSION === '2.19.3' && MCP_NAME === 'archive-skills' && SKW_MCP_NAME === 'SKW-CRACKER-V3' && LEGACY_MCP_NAMES.includes('SKW-CRACKER-V3') && LEGACY_MCP_NAMES.includes('skw-crack-v3-mcp'),
   mcpEmbedded: Array.isArray(mcp?.command) && mcp.command[0] === paths.node && mcp.command[1] === paths.mcpServer && mcp.command.includes('--mcp') && mcp.command.includes('all') && mcp.enabled === true,
   mcpSingle: mcpKeys.length === 1 && mcpKeys[0] === MCP_NAME && projectMcpKeys.length === 1 && projectMcpKeys[0] === MCP_NAME,
   mcpLegacyRemoved: LEGACY_MCP_NAMES.every(n => !config.mcp?.[n]) && !projectConfig.mcp?.['SKW-CRACKER-V2'] && !projectConfig.mcp?.[SKW_MCP_NAME] && !cleanConfig.mcp?.[SKW_MCP_NAME] && !cleanConfig.mcp?.['skw-crack-v3-mcp'],
@@ -339,7 +339,7 @@ const checks = {
   syncMcp: Array.isArray(projectMcp?.command) && projectMcp.command.includes(paths.mcpServer) && projectMcp.enabled === true,
   syncSkwMerged: projectConfig.mcp?.[SKW_MCP_NAME] === undefined && projectMcpKeys.length === 1,
   syncManifestMcp: Array.isArray(sync.mcp) && sync.mcp.length === 1 && sync.mcp[0] === MCP_NAME,
-  mcpServerInit: initResult?.serverInfo?.name === 'archive-skills' && initResult?.serverInfo?.version === '2.19.2',
+  mcpServerInit: initResult?.serverInfo?.name === 'archive-skills' && initResult?.serverInfo?.version === '2.19.3',
   mcpTools: Array.isArray(toolsResult?.tools) && toolsResult.tools.some(t => t.name === 'skill_router_suggest') && toolsResult.tools.length >= 51 && ['screen_info', 'screen_capture', 'screen_ocr', 'screen_stream_start', 'screen_stream_stop', 'screen_stream_status', 'screen_look', 'screen_burst', 'screen_watch', 'window_list', 'window_focus', 'window_action', 'mouse_move', 'mouse_click', 'mouse_drag', 'mouse_scroll', 'keyboard_type', 'keyboard_key', 'keyboard_state', 'clipboard', 'ui_find', 'ui_invoke'].every(n => toolsResult.tools.some(t => t.name === n))
     && skwNames.every(n => toolsResult.tools.some(t => t.name === 'skw_' + n && /^\[SKW CRACKER V3\]/.test(t.description || ''))),
   mcpSkwProxy: skwStatusIsError === false && skwStatusText.includes('SKW CRACK V3') && skwStatusText.includes('status_cracker') && skwAmbienteText.trim().length > 0 && byId(7)?.result?.isError !== true,
@@ -592,7 +592,31 @@ const updaterFallbackCheckPromise = (async () => {
     try { await modF.fetchLatest(); } catch (error) { serverError = String(error.message || error); }
     const okF = serverError === 'GitHub respondeu HTTP 500 ao consultar releases.';
 
-    return okA && okB && okC && okD && okE && okF;
+    // G) falha de rede transitoria: repete a rodada e devolve o release; falha persistente
+    //    traz a causa real do fetch (ENOTFOUND/ECONNREFUSED) na mensagem, nao so "fetch failed".
+    let attemptsG = 0;
+    const modG = make(() => {
+      attemptsG++;
+      if (attemptsG === 1) {
+        const err = new TypeError('fetch failed');
+        err.cause = { code: 'ENOTFOUND', message: 'getaddrinfo ENOTFOUND api.github.com' };
+        return Promise.reject(err);
+      }
+      return Promise.resolve(response(200, release('v2.19.1', [setupAsset('v2.19.1'), shaAsset('v2.19.1')])));
+    });
+    const checkedG = await modG.checkLatest();
+    const okG = attemptsG === 2 && checkedG.latestVersion === '2.19.1';
+
+    let retryError = '';
+    const modH = make(() => {
+      const err = new TypeError('fetch failed');
+      err.cause = { code: 'ECONNREFUSED', message: 'connect ECONNREFUSED 140.82.112.6:443' };
+      return Promise.reject(err);
+    });
+    try { await modH.fetchLatest(); } catch (error) { retryError = String(error.message || error); }
+    const okH = /Falha de rede ao consultar o GitHub/.test(retryError) && /node: fetch failed \(ECONNREFUSED: connect ECONNREFUSED/.test(retryError);
+
+    return okA && okB && okC && okD && okE && okF && okG && okH;
   } finally {
     if (previousDisable === undefined) delete process.env.ARCHIVE_DISABLE_UPDATE;
     else process.env.ARCHIVE_DISABLE_UPDATE = previousDisable;
@@ -720,7 +744,11 @@ checks.autoWarpIpc = mainCustom.includes("ipcMain.handle('archive:auto-warp-get'
 const autoWarpIpOnly = !/account-limit|LIMITE CONTA|Cota gratis da conta|reset em/i.test(customJs) && !/account-limit|LIMITE CONTA|Cota gratis da conta/i.test(mainCustom) && customJs.includes("state.Reason !== 'ok' || !state.Address || state.Changed !== true") && customJs.includes('while (autoWarpEnabled)') && customJs.includes('AUTO_WARP_RETRY_MS') && customJs.includes('autoWarpAttempt(verified)') && customJs.includes("toast('Auto WARP: ' + trocado + '. Continuação enviada.'") && customJs.includes("prefix + ' · rotacionando'") && customJs.includes("prefix + ' ON'") && customJs.includes('INTERNET NORMAL') && customJs.includes("prefix + ' OFF'") && customJs.includes('IP trocado') && customJs.includes('class="archive-proxy"') && customJs.includes('class="archive-system"') && customJs.includes('>Internet normal<') && customJs.includes('async function useSystem') && customJs.includes('api.useSystem()') && customCss.includes('.archive-proxy') && customCss.includes('.archive-system') && mainCustom.includes("ipcMain.handle('archive:warp'") && mainCustom.includes("ipcMain.handle('archive:system'") && mainCustom.includes('network.useSystem()') && preloadIndex.includes("invoke('archive:warp')") && preloadIndex.includes("invoke('archive:system')") && preloadIndex.includes('useSystem:');
 checks.autoWarpIpOnly = autoWarpIpOnly;
 checks.warpRotateButton = customJs.includes('archive-net-pill') && customJs.includes('archive-net-panel') && customJs.includes('Rotacionar IP') && customJs.includes('async function rotateWarp') && customJs.includes('api.rotate()') && customJs.includes("bar.querySelectorAll('.archive-rotate')") && customJs.includes('class="archive-rotate" title="Rotacionar o IP') && customJs.includes('class="archive-system"') && customJs.includes('class="archive-autowarp"') && !customJs.includes('>WarpRotate<') && customJs.includes('Rotacionar, auto-rotação e internet normal ficam na barrinha do compositor.');
-checks.toolbarNowrap = customCss.includes('flex-wrap: nowrap') && customCss.includes('.archive-tools > * { flex: 0 0 auto; }') && customCss.includes('data-density="narrow"') && customCss.includes('data-density="tight"') && customJs.includes('ResizeObserver') && customJs.includes('updateToolbarDensity') && customJs.includes("observer.observe(bar, { box: 'border-box' })") && customJs.includes('refreshToolbarDensity');
+// v2.19.3: a barra do compositor quebra em linhas por grupos (rede e acoes), sem nowrap,
+// sem densidade que encolhe fonte e sem corte de rotulo; os botoes ficam sempre com 28px.
+checks.toolbarGroupsWrap = customCss.includes('.archive-tools-group') && customCss.includes('flex-wrap: wrap') && !/\.archive-tools\s*\{[^}]*flex-wrap:\s*nowrap/.test(customCss) && !customCss.includes('data-density="tight"') && !customCss.includes('data-density="narrow"')
+  && customJs.includes('class="archive-tools-group archive-tools-group-net"') && customJs.includes('class="archive-tools-group archive-tools-group-actions"') && !customJs.includes('clientWidth < 690')
+  && customJs.includes('updateToolbarDensity') && customJs.includes('refreshToolbarDensity');
 checks.micButton = customJs.includes('archive-mic') && customJs.includes('[data-slot="composer-actions"]') && customJs.includes('speechTranscribe') && customJs.includes('getUserMedia') && customJs.includes('insertDictation') && customJs.includes('stopDictation') && customCss.includes('.archive-mic') && customCss.includes('archive-mic-pulse');
 checks.micTailSend = customJs.includes('DICTATION_TAIL_MS = 320') && customJs.includes('DICTATION_MAX_MS = 180000') && customJs.includes('dictationPendingSend') && customJs.includes('queueDictationSend') && customJs.includes('createScriptProcessor(2048, 1, 1)') && customJs.includes('waitFor(() => sendButton(), 3000, 80)');
 checks.micQuality = customJs.includes('getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true } })') && customJs.includes('createMediaStreamSource(stream)') && customJs.includes('new Ctx({ sampleRate: 16000 })') && customJs.includes('insertDictation(editor, text)') && customJs.includes('0x8000') && customJs.includes('btoa(binary)') && customJs.includes("speechTranscribe({ pcm16Base64, sampleRate: rate, language: 'pt' })");
@@ -803,7 +831,7 @@ const autoWarpGateCheckPromise = (async () => {
     else process.env.ARCHIVE_CONFIG_ROOT = prevRoot;
   }
 })();
-checks.toolbarWrap = customJs.includes('bar.dataset.wrap') && customCss.includes('.archive-tools[data-wrap="1"]') && customJs.includes('clientWidth < 690');
+checks.toolbarWrap = customJs.includes('archive-tools-group-net') && customJs.includes('archive-tools-group-actions') && !customJs.includes("bar.dataset.wrap = '1'") && !customCss.includes('.archive-tools[data-wrap="1"]') && !customJs.includes('clientWidth < 690');
 checks.missionsUi = customJs.includes('mountMissions') && customJs.includes("root.className = 'archive-missions'") && customJs.includes('api.sessionTodos') && customJs.includes('MISSIONS_POLL_MS') && customJs.includes('refreshMissions')
   && mainCustom.includes("ipcMain.handle('archive:session-todos'") && preloadIndex.includes("invoke('archive:session-todos'") && customCss.includes('.archive-missions');
 checks.contextUsageUi = customJs.includes('api.contextUsage') && customJs.includes('archive-usage-session') && customJs.includes('ensureUsagePanel') && customJs.includes('[data-slot="session-usage-content"]')
@@ -823,6 +851,10 @@ checks.indexHtmlLegacy = indexHtml.includes('content="#07090d"') && !indexHtml.i
 const infinityCss = fs.existsSync(path.join(appOut, 'renderer', 'archive-infinity.css')) ? fs.readFileSync(path.join(appOut, 'renderer', 'archive-infinity.css'), 'utf8') : '';
 const infinityJs = fs.existsSync(path.join(appOut, 'renderer', 'archive-infinity.js')) ? fs.readFileSync(path.join(appOut, 'renderer', 'archive-infinity.js'), 'utf8') : '';
 const motionJs = fs.existsSync(path.join(appOut, 'renderer', 'archive-motion.js')) ? fs.readFileSync(path.join(appOut, 'renderer', 'archive-motion.js'), 'utf8') : '';
+// v2.19.3: no skin Infinity a barra tambem quebra (wrap) e os grupos existem no CSS do skin.
+checks.infinityToolbarWrap = infinityCss.includes('.archive-tools-group') && /\.archive-tools\s*\{[^}]*flex-wrap:\s*wrap\s*!important/.test(infinityCss)
+  && infinityCss.includes('box-sizing: border-box !important')
+  && !/html\[data-archive-skin="infinity"\] \.archive-tools\s*\{[^}]*nowrap/.test(infinityCss);
 checks.infinitySkin = indexHtml.includes('data-archive-skin="infinity"') && indexHtml.includes('./archive-infinity.css') && indexHtml.includes('./archive-infinity.js')
   && infinityCss.includes('html[data-archive-skin="infinity"]') && infinityCss.includes('@font-face') && infinityCss.includes('Silkscreen') && infinityCss.includes("url('./fonts/Inter.ttf')")
   && infinityJs.includes('window.ArchiveInfinity') && infinityJs.includes("root.dataset.archiveSkin = 'infinity'") && infinityJs.includes('archive-wordmark.svg') && infinityJs.includes('Archive Code')
@@ -905,6 +937,18 @@ checks.bgFxLiso = infinityJs.includes('bgFxCurrent') && infinityJs.includes("bgF
 checks.settingsSync = infinityJs.includes('let pendingPatch') && infinityJs.includes('function withPending') && infinityJs.includes('function clearPending') && infinityJs.includes('archive:settings-sync')
   && !infinityJs.includes('themeSaveTimer = setTimeout')
   && customJs.includes("addEventListener('archive:settings-sync'") && customJs.includes('if (result?.settings) apply(result.settings);');
+// v2.19.3: fundo animado ganha veu escuro e tracos mais fortes (aurora/estrelas/grade/ondas
+// somem sobre a foto clara de papel de parede); update-check usa a rede do Chromium (proxy/
+// certificados do Windows) com retry e mensagem que mostra a causa real do erro.
+checks.bgFxContrast = infinityCss.includes('radial-gradient(ellipse 92% 72% at 50% 38%, rgb(4 8 16 / .50), rgb(2 4 8 / .72) 78%)')
+  && infinityCss.includes('color-mix(in srgb, rgb(var(--studio-tint)) 55%, #38bdf8)')
+  && /\[data-gb-bgfx="stars"\] \.gb-bgfx \{[\s\S]{0,900}background-size: auto, auto, 240px 240px/.test(infinityCss)
+  && /\[data-gb-bgfx="grid"\] \.gb-bgfx::after \{[\s\S]{0,400}bottom: 52%/.test(infinityCss)
+  && /\[data-gb-bgfx="aurora"\] \.gb-bgfx i \{[\s\S]{0,320}opacity: \.60/.test(infinityCss);
+checks.updaterNetworkFallback = updatesMain.includes('net.fetch') && updatesMain.includes('function describeFetchError') && updatesMain.includes('function networkFetch')
+  && updatesMain.includes('UPDATE_RETRY_DELAY_MS') && updatesMain.includes('Falha de rede ao consultar ')
+  && !updatesMain.includes('signal: AbortSignal.timeout(GITHUB_TIMEOUT_MS)')
+  && customJs.includes('Error invoking remote method') && customJs.includes("status.textContent = 'Falha ao verificar: ' + clean");
 // v2.18.0: visualizador de tokens do chat — contexto/limite sempre visível (inclusive depois
 // da compactação), último passo, sessão atual e histórico somado do PC via IPC.
 checks.tokenViewer = customJs.includes('archive-token-pill') && customJs.includes('archive-token-panel') && customJs.includes('syncTokenViewer') && customJs.includes('api.usageHistory') && customJs.includes('archive-tk-ctx') && customJs.includes('Contexto na janela') && customJs.includes('Histórico do PC') && customJs.includes('Contexto compactado')

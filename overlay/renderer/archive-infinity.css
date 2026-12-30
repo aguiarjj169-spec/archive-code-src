@@ -503,32 +503,33 @@ html[data-archive-skin="infinity"] [data-slot="composer-actions"] > :first-child
   scrollbar-width: none;
 }
 
-/* Barra do Archive dentro do composer: mesma linguagem, sempre em UMA linha.
-   Sem quebra/wrap (os botões não descem). Se faltar espaço, rola horizontalmente. */
+/* Barra do Archive dentro do composer: rede a esquerda, acoes a direita. Os grupos
+   quebram inteiros para a linha seguinte e, dentro de cada grupo, os botoes quebram
+   quando ainda falta espaco. Sem rolagem escondida, sem corte de rotulo, sem fonte
+   comprimida: o botao tem sempre o mesmo tamanho (28px de altura). */
 html[data-archive-skin="infinity"] .archive-tools {
-  flex-wrap: nowrap !important;
-  overflow-x: auto !important;
-  overflow-y: hidden !important;
-  row-gap: 0 !important;
+  flex-wrap: wrap !important;
+  overflow: visible !important;
   border-bottom: 1px solid rgb(var(--studio-accent) / .08) !important;
   background: linear-gradient(90deg, rgb(var(--studio-accent) / .05), rgb(var(--studio-accent) / .015)) !important;
   border-radius: 19px 19px 0 0 !important;
-  padding: 7px 7px !important;
-  gap: 4px !important;
+  padding: 8px 9px !important;
+  gap: 6px 8px !important;
   font-family: Inter, ui-sans-serif, system-ui, sans-serif;
-  scrollbar-width: none;
 }
-html[data-archive-skin="infinity"] .archive-tools::-webkit-scrollbar { display: none; }
-html[data-archive-skin="infinity"] .archive-tools[data-wrap="1"] {
+html[data-archive-skin="infinity"] .archive-tools-group {
+  display: flex !important;
+  align-items: center !important;
   flex-wrap: wrap !important;
-  overflow-x: hidden !important;
-  row-gap: 4px !important;
+  gap: 6px !important;
+  min-width: 0 !important;
+  max-width: 100% !important;
+  flex: 0 1 auto !important;
 }
-html[data-archive-skin="infinity"] .archive-tools[data-wrap="1"] .archive-net-pill { margin-left: auto; }
-html[data-archive-skin="infinity"] .archive-tools button,
-html[data-archive-skin="infinity"] .archive-tools[data-density="medium"] button,
-html[data-archive-skin="infinity"] .archive-tools[data-density="narrow"] button,
-html[data-archive-skin="infinity"] .archive-tools[data-density="tight"] button {
+html[data-archive-skin="infinity"] .archive-tools-group-net { justify-content: flex-start !important; margin-right: auto !important; }
+html[data-archive-skin="infinity"] .archive-tools-group-actions { justify-content: flex-end !important; margin-left: auto !important; }
+html[data-archive-skin="infinity"] .archive-tools-group > * { flex: 0 0 auto; }
+html[data-archive-skin="infinity"] .archive-tools button {
   display: inline-flex !important;
   align-items: center !important;
   justify-content: center !important;
@@ -538,7 +539,7 @@ html[data-archive-skin="infinity"] .archive-tools[data-density="tight"] button {
   background: rgba(255, 255, 255, .055) !important;
   border: 1px solid rgba(255, 255, 255, .10) !important;
   border-radius: 999px !important;
-  padding: 5px 7px !important;
+  padding: 5px 11px !important;
   font-family: Inter, ui-sans-serif, system-ui, sans-serif !important;
   font-size: 12px !important;
   line-height: 16px !important;
@@ -550,6 +551,7 @@ html[data-archive-skin="infinity"] .archive-tools[data-density="tight"] button {
   backdrop-filter: none !important;
   transition: background-color .15s ease, border-color .15s ease, color .15s ease, transform .1s ease;
 }
+html[data-archive-skin="infinity"] .archive-tools .archive-update-pill[hidden] { display: none !important; }
 html[data-archive-skin="infinity"] .archive-tools button:hover {
   color: #fff !important;
   background: rgba(255, 255, 255, .12) !important;
@@ -570,15 +572,17 @@ html[data-archive-skin="infinity"] .archive-tools .archive-jailbreak:hover {
 html[data-archive-skin="infinity"] .archive-tools .archive-proxy {
   display: inline-flex !important;
   align-items: center !important;
+  box-sizing: border-box !important;
   min-height: 28px !important;
   height: 28px !important;
   color: var(--kit-text-muted) !important;
   border: 1px solid rgba(255, 255, 255, .08) !important;
   background: rgba(255, 255, 255, .03) !important;
   border-radius: 999px !important;
-  font: 600 9.5px/16px ui-monospace, Consolas, monospace !important;
+  font: 600 10px/16px ui-monospace, Consolas, monospace !important;
   letter-spacing: .02em;
-  padding: 5px 7px !important;
+  padding: 5px 10px !important;
+  white-space: nowrap;
 }
 html[data-archive-skin="infinity"] .archive-tools .archive-system[aria-pressed="true"],
 html[data-archive-skin="infinity"] .archive-tools .archive-jailbreak-lib[data-active="true"] {
@@ -4143,6 +4147,11 @@ html[data-archive-skin="infinity"] .gb-bgfx {
   pointer-events: none;
   overflow: hidden;
   display: none;
+  /* Véu escuro sob o efeito: sobre a foto de papel de parede (clara) os traços somem;
+     o gradiente escurece a foto e dá contraste ao efeito sem tocar no composer. */
+  background:
+    radial-gradient(ellipse 92% 72% at 50% 38%, rgb(4 8 16 / .50), rgb(2 4 8 / .72) 78%),
+    linear-gradient(180deg, rgb(2 4 9 / .35), rgb(2 4 9 / .12) 40%, rgb(2 4 9 / .45));
 }
 html[data-archive-skin="infinity"][data-gb-bgfx]:is([data-gb-bgfx="aurora"], [data-gb-bgfx="stars"], [data-gb-bgfx="grid"], [data-gb-bgfx="waves"]) .gb-bgfx {
   display: block;
@@ -4165,18 +4174,18 @@ html[data-archive-skin="infinity"][data-am="off"] .gb-bgfx {
 html[data-archive-skin="infinity"][data-gb-bgfx="aurora"] .gb-bgfx i {
   position: absolute;
   inset: auto;
-  width: 58vmax;
-  height: 58vmax;
+  width: 62vmax;
+  height: 62vmax;
   border-radius: 50%;
-  filter: blur(90px);
-  opacity: .20;
-  background: radial-gradient(circle, rgb(var(--studio-tint)) 0%, transparent 64%);
+  filter: blur(64px);
+  opacity: .60;
+  background: radial-gradient(circle, color-mix(in srgb, rgb(var(--studio-tint)) 55%, #38bdf8) 0%, transparent 66%);
   animation: gb-bgfx-aurora 26s ease-in-out infinite alternate;
 }
 html[data-archive-skin="infinity"][data-gb-bgfx="aurora"] .gb-bgfx i:nth-child(1) { top: -24vmax; left: -14vmax; }
-html[data-archive-skin="infinity"][data-gb-bgfx="aurora"] .gb-bgfx i:nth-child(2) { top: -10vmax; right: -22vmax; width: 46vmax; height: 46vmax; opacity: .16; animation-duration: 33s; animation-delay: -8s; }
-html[data-archive-skin="infinity"][data-gb-bgfx="aurora"] .gb-bgfx i:nth-child(3) { bottom: -30vmax; left: 18vmax; width: 52vmax; height: 52vmax; opacity: .13; animation-duration: 38s; animation-delay: -15s; }
-html[data-archive-skin="infinity"][data-gb-bgfx="aurora"] .gb-bgfx i:nth-child(4) { bottom: -26vmax; right: -10vmax; width: 40vmax; height: 40vmax; opacity: .12; animation-duration: 30s; animation-delay: -4s; }
+html[data-archive-skin="infinity"][data-gb-bgfx="aurora"] .gb-bgfx i:nth-child(2) { top: -10vmax; right: -22vmax; width: 50vmax; height: 50vmax; opacity: .54; background: radial-gradient(circle, color-mix(in srgb, rgb(var(--studio-tint)) 55%, #a78bfa) 0%, transparent 66%); animation-duration: 33s; animation-delay: -8s; }
+html[data-archive-skin="infinity"][data-gb-bgfx="aurora"] .gb-bgfx i:nth-child(3) { bottom: -30vmax; left: 18vmax; width: 56vmax; height: 56vmax; opacity: .50; background: radial-gradient(circle, color-mix(in srgb, rgb(var(--studio-tint)) 55%, #2dd4bf) 0%, transparent 66%); animation-duration: 38s; animation-delay: -15s; }
+html[data-archive-skin="infinity"][data-gb-bgfx="aurora"] .gb-bgfx i:nth-child(4) { bottom: -26vmax; right: -10vmax; width: 44vmax; height: 44vmax; opacity: .46; background: radial-gradient(circle, color-mix(in srgb, rgb(var(--studio-tint)) 55%, #60a5fa) 0%, transparent 66%); animation-duration: 30s; animation-delay: -4s; }
 @keyframes gb-bgfx-aurora {
   0% { transform: translate3d(0, 0, 0) scale(1); }
   50% { transform: translate3d(6vmax, 4vmax, 0) scale(1.12); }
@@ -4184,22 +4193,28 @@ html[data-archive-skin="infinity"][data-gb-bgfx="aurora"] .gb-bgfx i:nth-child(4
 }
 
 /* estrelas: campo de pontos em deriva lenta */
+/* O campo de estrelas substitui o background do layer: as duas primeiras camadas sao o
+   mesmo veu escuro dos outros efeitos, as demais sao os pontos. */
 html[data-archive-skin="infinity"][data-gb-bgfx="stars"] .gb-bgfx {
   background-image:
-    radial-gradient(1px 1px at 22px 34px, rgb(var(--studio-tint) / .85), transparent 100%),
-    radial-gradient(1px 1px at 128px 96px, rgb(var(--studio-tint) / .55), transparent 100%),
-    radial-gradient(1.5px 1.5px at 62px 148px, rgb(var(--studio-tint) / .70), transparent 100%),
-    radial-gradient(1px 1px at 190px 40px, rgb(var(--studio-tint) / .45), transparent 100%),
-    radial-gradient(1px 1px at 88px 210px, rgb(var(--studio-tint) / .60), transparent 100%);
-  background-size: 240px 240px, 320px 320px, 400px 400px, 280px 280px, 460px 460px;
-  opacity: .55;
+    radial-gradient(ellipse 92% 72% at 50% 38%, rgb(4 8 16 / .50), rgb(2 4 8 / .72) 78%),
+    linear-gradient(180deg, rgb(2 4 9 / .35), rgb(2 4 9 / .12) 40%, rgb(2 4 9 / .45)),
+    radial-gradient(2px 2px at 22px 34px, rgb(var(--studio-tint) / 1), transparent 100%),
+    radial-gradient(1.5px 1.5px at 128px 96px, rgb(var(--studio-tint) / .85), transparent 100%),
+    radial-gradient(2.5px 2.5px at 62px 148px, rgb(var(--studio-tint) / .95), transparent 100%),
+    radial-gradient(1.5px 1.5px at 190px 40px, rgb(var(--studio-tint) / .75), transparent 100%),
+    radial-gradient(2px 2px at 88px 210px, rgb(var(--studio-tint) / .90), transparent 100%),
+    radial-gradient(1.5px 1.5px at 152px 22px, rgb(var(--studio-tint) / .70), transparent 100%),
+    radial-gradient(2px 2px at 226px 172px, rgb(var(--studio-tint) / .80), transparent 100%);
+  background-size: auto, auto, 240px 240px, 320px 320px, 400px 400px, 280px 280px, 460px 460px, 360px 360px, 300px 300px;
+  opacity: .9;
   animation: gb-bgfx-stars 90s linear infinite;
-  -webkit-mask-image: linear-gradient(180deg, transparent 0%, #000 18%, #000 82%, transparent 100%);
-  mask-image: linear-gradient(180deg, transparent 0%, #000 18%, #000 82%, transparent 100%);
+  -webkit-mask-image: linear-gradient(180deg, transparent 0%, #000 12%, #000 88%, transparent 100%);
+  mask-image: linear-gradient(180deg, transparent 0%, #000 12%, #000 88%, transparent 100%);
 }
 @keyframes gb-bgfx-stars {
-  from { background-position: 0 0, 0 0, 0 0, 0 0, 0 0; }
-  to { background-position: -120px 240px, -160px 320px, -200px 400px, -140px 280px, -230px 460px; }
+  from { background-position: 0 0, 0 0, 0 0, 0 0, 0 0, 0 0, 0 0, 0 0, 0 0; }
+  to { background-position: 0 0, 0 0, -120px 240px, -160px 320px, -200px 400px, -140px 280px, -230px 460px, -180px 360px, -150px 300px; }
 }
 
 /* grade: horizonte neon em perspectiva */
@@ -4211,15 +4226,26 @@ html[data-archive-skin="infinity"][data-gb-bgfx="grid"] .gb-bgfx::before {
   bottom: -6%;
   height: 58%;
   background-image:
-    linear-gradient(rgb(var(--studio-tint) / .34) 1px, transparent 1px),
-    linear-gradient(90deg, rgb(var(--studio-tint) / .34) 1px, transparent 1px);
+    linear-gradient(rgb(var(--studio-tint) / .60) 1px, transparent 1px),
+    linear-gradient(90deg, rgb(var(--studio-tint) / .60) 1px, transparent 1px);
   background-size: 48px 48px;
   transform: perspective(520px) rotateX(63deg);
   transform-origin: 50% 100%;
   -webkit-mask-image: linear-gradient(180deg, transparent 0%, #000 42%);
   mask-image: linear-gradient(180deg, transparent 0%, #000 42%);
-  opacity: .50;
+  opacity: .88;
   animation: gb-bgfx-grid 2.8s linear infinite;
+}
+html[data-archive-skin="infinity"][data-gb-bgfx="grid"] .gb-bgfx::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 52%;
+  height: 2px;
+  background: linear-gradient(90deg, transparent, color-mix(in srgb, rgb(var(--studio-tint)) 60%, #38bdf8), transparent);
+  box-shadow: 0 0 28px 6px color-mix(in srgb, rgb(var(--studio-tint)) 45%, #38bdf8);
+  opacity: .9;
 }
 @keyframes gb-bgfx-grid {
   from { background-position: 0 0, 0 0; }
@@ -4234,13 +4260,13 @@ html[data-archive-skin="infinity"][data-gb-bgfx="waves"] .gb-bgfx i {
   bottom: -18%;
   height: 52%;
   border-radius: 46% 54% 0 0 / 58% 58% 0 0;
-  background: radial-gradient(ellipse at 50% 0%, rgb(var(--studio-tint) / .55), transparent 70%);
-  filter: blur(22px);
-  opacity: .20;
+  background: radial-gradient(ellipse at 50% 0%, color-mix(in srgb, rgb(var(--studio-tint)) 55%, #38bdf8) 0%, transparent 72%);
+  filter: blur(18px);
+  opacity: .50;
   animation: gb-bgfx-wave 16s ease-in-out infinite alternate;
 }
-html[data-archive-skin="infinity"][data-gb-bgfx="waves"] .gb-bgfx i:nth-child(2) { left: -34%; right: 4%; height: 46%; opacity: .15; animation-duration: 21s; animation-delay: -6s; }
-html[data-archive-skin="infinity"][data-gb-bgfx="waves"] .gb-bgfx i:nth-child(3) { left: 2%; right: -36%; height: 42%; opacity: .12; animation-duration: 25s; animation-delay: -12s; }
+html[data-archive-skin="infinity"][data-gb-bgfx="waves"] .gb-bgfx i:nth-child(2) { left: -34%; right: 4%; height: 46%; opacity: .42; background: radial-gradient(ellipse at 50% 0%, color-mix(in srgb, rgb(var(--studio-tint)) 55%, #2dd4bf) 0%, transparent 72%); animation-duration: 21s; animation-delay: -6s; }
+html[data-archive-skin="infinity"][data-gb-bgfx="waves"] .gb-bgfx i:nth-child(3) { left: 2%; right: -36%; height: 42%; opacity: .36; background: radial-gradient(ellipse at 50% 0%, color-mix(in srgb, rgb(var(--studio-tint)) 55%, #a78bfa) 0%, transparent 72%); animation-duration: 25s; animation-delay: -12s; }
 @keyframes gb-bgfx-wave {
   0% { transform: translate3d(-3%, 2%, 0) scaleY(.92); }
   100% { transform: translate3d(4%, -5%, 0) scaleY(1.10); }

@@ -606,7 +606,7 @@ async function handle(msg) {
       send({ jsonrpc: '2.0', id, result: {
         protocolVersion: params?.protocolVersion || '2024-11-05',
         capabilities: { tools: { listChanged: false } },
-        serverInfo: { name: 'archive-skills', version: '2.19.2' },
+        serverInfo: { name: 'archive-skills', version: '2.19.3' },
         instructions: `Archive Code: MCP unico (perfil ${profile}) com as ferramentas nativas e o pacote SKW CRACKER V3 (prefixo skw_). Use skill_router_suggest para rotear a tarefa, skill_get para carregar o corpo da skill escolhida, project_sync para sincronizar <projeto>/.opencode, memory_* para a memoria do projeto, file_analyze para analisar arquivos (.exe/.dll/scripts/documentos) estaticamente e as ferramentas skw_* para crack e engenharia reversa (skw_crackear e a porta de entrada).`
       } });
     } else if (method === 'ping') {

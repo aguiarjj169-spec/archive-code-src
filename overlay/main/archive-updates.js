@@ -1,4 +1,4 @@
-import { app, ipcMain, BrowserWindow, powerMonitor } from "electron";
+import { app, ipcMain, BrowserWindow, powerMonitor, net } from "electron";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -41,24 +41,81 @@ function disabled() {
   return process.env.ARCHIVE_DISABLE_UPDATE === "1";
 }
 
-const GITHUB_TIMEOUT_MS = 20000;
+const GITHUB_TIMEOUT_MS = 12000;
+const UPDATE_RETRY_DELAY_MS = 600;
+
+function delay(ms) {
+  return new Promise(resolve => setTimeout(resolve, ms));
+}
+
+// O fetch do Node falha como "TypeError: fetch failed" e joga a causa real (ENOTFOUND,
+// ECONNREFUSED, TLS, timeout) em error.cause; sem ler a causa a mensagem na tela nao diz nada.
+function describeFetchError(error) {
+  const base = String(error?.message || error || "erro desconhecido");
+  const cause = error && typeof error === "object" ? error.cause : null;
+  if (!cause) return base;
+  const code = String(cause.code || cause.errno || cause.name || "").trim();
+  const detail = String(cause.message || "").trim();
+  const extra = [code, detail && detail !== base ? detail : ""].filter(Boolean).join(": ");
+  return extra && !base.includes(extra) ? base + " (" + extra + ")" : base;
+}
+
+// A pilha de rede do Chromium (net.fetch) respeita proxy do sistema, PAC e os certificados
+// do Windows; o fetch do Node (undici) ignora tudo isso — origem do "fetch failed" em
+// maquina com proxy/VPN/TLS interceptado. Usa net.fetch quando o app ja esta pronto e cai
+// para o fetch do Node; cada rodada tem orcamento de tempo para a consulta nao pendurar a UI.
+function updaterTransports() {
+  const list = [];
+  try {
+    if (typeof net === "object" && net && typeof net.fetch === "function" && typeof app?.isReady === "function" && app.isReady()) {
+      list.push(["chromium", (url, init) => net.fetch(url, init)]);
+    }
+  } catch {}
+  list.push(["node", (url, init) => fetch(url, init)]);
+  return list;
+}
+
+function withTimeout(promise, ms) {
+  let timer = null;
+  const timeout = new Promise((_, reject) => {
+    timer = setTimeout(() => reject(new Error("tempo esgotado (" + Math.round(ms / 1000) + "s)")), ms);
+    timer.unref?.();
+  });
+  return Promise.race([promise, timeout]).finally(() => { if (timer) clearTimeout(timer); });
+}
+
+// Tenta cada pilha de rede e repete a rodada depois de uma pausa curta: blip de DNS/rede
+// resolve na segunda volta; proxy com certificado do Windows so resolve no Chromium.
+async function networkFetch(url, headers, label, timeoutMs = GITHUB_TIMEOUT_MS) {
+  const failures = [];
+  const transports = updaterTransports();
+  for (let round = 0; round < 2; round++) {
+    if (round > 0) await delay(UPDATE_RETRY_DELAY_MS);
+    const budget = round === 0 ? timeoutMs : Math.min(timeoutMs, 8000);
+    for (const [name, impl] of transports) {
+      try {
+        return await withTimeout(impl(url, { headers }), budget);
+      } catch (error) {
+        const detail = name + ": " + describeFetchError(error);
+        if (!failures.includes(detail)) failures.push(detail);
+      }
+    }
+  }
+  throw new Error("Falha de rede ao consultar " + label + " (" + failures.join(" | ") + ").");
+}
 
 async function githubJson(url) {
-  let response;
-  try {
-    response = await fetch(url, {
-      headers: { Accept: "application/vnd.github+json", "User-Agent": "Archive-Code-Updater" },
-      signal: AbortSignal.timeout(GITHUB_TIMEOUT_MS)
-    });
-  } catch (error) {
-    throw new Error("Falha de rede ao consultar releases no GitHub: " + (error?.message || String(error)));
-  }
+  const response = await networkFetch(url, { Accept: "application/vnd.github+json", "User-Agent": "Archive-Code-Updater" }, "o GitHub");
   if (!response.ok) {
     const failure = new Error("GitHub respondeu HTTP " + response.status + " ao consultar releases.");
     failure.status = response.status;
     throw failure;
   }
-  return response.json();
+  try {
+    return await response.json();
+  } catch (error) {
+    throw new Error("Resposta inválida do GitHub ao consultar releases: " + describeFetchError(error));
+  }
 }
 
 function findAsset(release, name) {
@@ -164,7 +221,8 @@ async function resolveExpectedSha(info) {
   let expectedSha = info.expectedSha || "";
   if (!expectedSha && info.shaUrl) {
     try {
-      const text = await (await fetch(info.shaUrl, { signal: AbortSignal.timeout(15000) })).text();
+      const response = await networkFetch(info.shaUrl, {}, "o SHA-256 publicado");
+      const text = await response.text();
       const match = text.match(/[0-9a-f]{64}/i);
       if (match) expectedSha = match[0].toLowerCase();
     } catch {}
@@ -179,10 +237,7 @@ async function runDownload(info, emit) {
   const dir = path.join(os.tmpdir(), dirName);
   fs.mkdirSync(dir, { recursive: true });
   const file = path.join(dir, SETUP_ASSET);
-  const response = await fetch(info.assetUrl, {
-    headers: { "User-Agent": "Archive-Code-Updater" },
-    signal: AbortSignal.timeout(15 * 60 * 1000)
-  });
+  const response = await networkFetch(info.assetUrl, { "User-Agent": "Archive-Code-Updater" }, "o instalador", 15000);
   if (!response.ok || !response.body) throw new Error("Download do instalador falhou: HTTP " + response.status + ".");
   const total = Number(response.headers.get("content-length") || info.assetSize || 0);
   const writer = fs.createWriteStream(file + ".part");

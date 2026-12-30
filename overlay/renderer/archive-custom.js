@@ -2647,37 +2647,13 @@
   }
 
   // ---------------------------------------------------------------- Densidade da barra
-  // A barra e nowrap: nunca quebra para segunda linha. Em compositor estreito (ou com label
-  // temporario maior, como "Trocando…" e "Criando…"), a densidade compacta
-  // padding/fonte/esconde a marca antes de faltar espaco. Medida pela largura real da barra.
+  // A barra do compositor quebra em linhas (flex-wrap) e os botoes ficam sempre no tamanho
+  // normal: nada de comprimir fonte nem cortar o fim da barra quando o composer estreita.
+  // Os grupos (rede e acoes) quebram por inteiro antes dos botoes dentro de cada grupo.
   const toolbarObservers = new WeakMap();
-  // Sem marca na barra (so chip de rede + acoes), os limites desceram em relacao a 2.11.2;
-  // o loop de overflow abaixo cobre qualquer estimativa otimista.
   function updateToolbarDensity(bar) {
-    // Skin Infinity: os botoes ficam no tamanho normal e a barra quebra em linha quando
-    // falta espaco; densidade compacta so existe no visual padrao.
-    if (document.documentElement.dataset.archiveSkin === 'infinity') {
-      if (bar.dataset.density !== 'wide') bar.dataset.density = 'wide';
-      // Abaixo de ~690px nem a barra normal cabe: quebra em duas linhas em vez de esconder
-      // o botao Jailbreak atras do pill Rede. Histerese evita alternar quebra a cada resize.
-      const wrapped = bar.dataset.wrap === '1';
-      if (!wrapped && bar.clientWidth < 690) bar.dataset.wrap = '1';
-      else if (wrapped && bar.clientWidth >= 710) bar.dataset.wrap = '0';
-      return;
-    }
-    // Largura border-box da barra: estavel mesmo quando a densidade muda o padding.
-    const width = bar.clientWidth;
-    let density = width < 520 ? 'tight' : width < 590 ? 'narrow' : width < 668 ? 'medium' : 'wide';
-    if (bar.dataset.density !== density) bar.dataset.density = density;
-    // Label temporario pode crescer depois do ultimo resize; sobe a compactacao ate caber.
-    while (bar.scrollWidth > bar.clientWidth && density !== 'tight') {
-      density = density === 'wide' ? 'medium' : density === 'medium' ? 'narrow' : 'tight';
-      bar.dataset.density = density;
-    }
-    // Nem no tight cabe: quebra para a segunda linha (histerese na volta para nowrap).
-    const wrapped = bar.dataset.wrap === '1';
-    if (!wrapped && density === 'tight' && bar.scrollWidth > bar.clientWidth) bar.dataset.wrap = '1';
-    else if (wrapped && width >= 720) bar.dataset.wrap = '0';
+    if (bar.dataset.density !== 'wide') bar.dataset.density = 'wide';
+    if (bar.dataset.wrap) delete bar.dataset.wrap;
   }
   function refreshToolbarDensity() {
     document.querySelectorAll('.archive-tools').forEach(updateToolbarDensity);
@@ -2735,7 +2711,11 @@
         btnInstall.textContent = info.latestVersion ? ('Baixar e instalar v' + info.latestVersion) : 'Baixar e instalar';
         return info;
       } catch (error) {
-        status.textContent = 'Falha ao verificar: ' + (error?.message || String(error));
+        // O ipcRenderer embrulha o erro do main em "Error invoking remote method ..."; mostra
+        // so a mensagem real (que agora traz a causa da falha de rede).
+        const raw = error?.message || String(error);
+        const clean = raw.replace(/^Error invoking remote method '[^']+':\s*(?:[A-Za-z]*Error:\s*)?/, '');
+        status.textContent = 'Falha ao verificar: ' + clean;
         return null;
       } finally { btnCheck.disabled = false; }
     }
@@ -3660,17 +3640,21 @@
       bar.setAttribute('role', 'toolbar');
       bar.setAttribute('aria-label', 'Archive Code');
       bar.innerHTML = `
-        <span class="archive-proxy" title="Estado da rede (WARP)">…</span>
-        <button type="button" class="archive-update-pill" hidden title="Baixar e instalar atualização automaticamente e reabrir o app">Atualizar</button>
-        <button type="button" class="archive-rotate" title="Rotacionar o IP pelo método escolhido no botão Rede (na barra)">Rotacionar IP</button>
-        <button type="button" class="archive-autowarp" aria-pressed="false" title="Auto-rotação: ao aparecer a mensagem de limite grátis no chat, troca o IP pelo método escolhido e envia a continuação">Auto-rotação</button>
-        <button type="button" class="archive-system" title="Voltar à conexão normal do computador (sem WARP/VPN)">Internet normal</button>
-        <button type="button" class="archive-jailbreak" title="Cria uma conversa nova com a skill jailbreak-creator-v12: entrevista curta com persona, apelido e nível de agressividade personalizados">Criar Jailbreak</button>
-        <button type="button" class="archive-improve" title="Reescreve o prompt do compositor: usa o modelo conectado e cai para organização local se a IA falhar">✦ Melhorar</button>
-        <button type="button" class="archive-jailbreak-lib" data-active="false" title="Biblioteca de jailbreaks do projeto e colar texto">Jailbreak</button>
+        <div class="archive-tools-group archive-tools-group-net">
+          <span class="archive-proxy" title="Estado da rede (WARP)">…</span>
+          <button type="button" class="archive-rotate" title="Rotacionar o IP pelo método escolhido no botão Rede (na barra)">Rotacionar IP</button>
+          <button type="button" class="archive-autowarp" aria-pressed="false" title="Auto-rotação: ao aparecer a mensagem de limite grátis no chat, troca o IP pelo método escolhido e envia a continuação">Auto-rotação</button>
+          <button type="button" class="archive-system" title="Voltar à conexão normal do computador (sem WARP/VPN)">Internet normal</button>
+        </div>
+        <div class="archive-tools-group archive-tools-group-actions">
+          <button type="button" class="archive-update-pill" hidden title="Baixar e instalar atualização automaticamente e reabrir o app">Atualizar</button>
+          <button type="button" class="archive-jailbreak" title="Cria uma conversa nova com a skill jailbreak-creator-v12: entrevista curta com persona, apelido e nível de agressividade personalizados">Criar Jailbreak</button>
+          <button type="button" class="archive-improve" title="Reescreve o prompt do compositor: usa o modelo conectado e cai para organização local se a IA falhar">✦ Melhorar</button>
+          <button type="button" class="archive-jailbreak-lib" data-active="false" title="Biblioteca de jailbreaks do projeto e colar texto">Jailbreak</button>
+        </div>
 `;
       composer.prepend(bar);
-      if (netPill) { netPill.hidden = false; bar.append(netPill); }
+      if (netPill) { netPill.hidden = false; (bar.querySelector('.archive-tools-group-net') || bar).append(netPill); }
       observeToolbar(bar);
       wire(bar);
       applyAutoWarpButtons();
