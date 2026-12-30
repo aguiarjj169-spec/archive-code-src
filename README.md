@@ -16,7 +16,7 @@ O instalador extrai em `%LOCALAPPDATA%\Programs\ArchiveOpencode`, cria os atalho
 - **Configurações nas telas nativas**: Preferências → Aparência (tema, papel de parede, efeitos e sons, Atualização); Extensões → Habilidades (busca na biblioteca de skills e botão Abrir pasta); **Aparência e desempenho** com temas Infinity, perfil e exportação da conversa em TXT.
 - **Rede**: detecção automática de VPN, Cloudflare WARP em modo proxy local (`Mode: WarpProxy on port N`, o mesmo do Free do Infinity: o Archive põe o WARP nesse modo sozinho, com `connect` automático e rotação por reconnect, `tunnel rotate-keys`, `registration delete`+`new` e endpoints MASQUE), comando próprio e internet normal. A auto-rotação usa o daemon AutoWARP (`runtime/autowarp.mjs`, MIT) no limite grátis, com continuação automática na mesma sessão.
 - **Runtime**: 20 agentes em `runtime/defaults/agents`; um MCP só, `archive-skills` (33 ferramentas nativas + 18 do CRACKER SKW v3); 2.586 skills em `runtime/defaults/skills` indexadas em `runtime/defaults/skills-index.json`; computer-use completo no Windows; jailbreaks criados pela skill `jailbreak-creator-v12`.
-- **Ditado offline** com whisper.cpp e `ggml-large-v3-turbo-q5_0.bin`; o áudio não sai do PC.
+- **Ditado offline rápido** com whisper.cpp: parciais em streaming com `ggml-base-q5_1.bin` (texto ao vivo acima do compositor), final com `ggml-small-q5_1.bin` e `ggml-large-v3-turbo-q5_0.bin` de fallback; o áudio não sai do PC.
 - **Gateway de API local** OpenAI-compatível em `127.0.0.1` (porta 4199, configurável), em Configurações → Provedores.
 
 ## Assinatura e antivírus

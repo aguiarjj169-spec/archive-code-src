@@ -272,6 +272,61 @@ form[data-component="composer"]:focus-within {
 }
 @keyframes archive-mic-spin { to { transform: rotate(360deg); } }
 
+/* ---------- Balao de parciais do ditado (acima do compositor) ---------- */
+.archive-dict-preview {
+  position: fixed;
+  z-index: 2147482000;
+  display: none;
+  align-items: flex-start;
+  gap: 10px;
+  box-sizing: border-box;
+  padding: 10px 14px;
+  border-radius: 14px;
+  border: 1px solid var(--archive-line, rgba(255, 255, 255, .15));
+  background: #0c1118;
+  box-shadow: 0 16px 40px rgba(0, 0, 0, .42);
+  color: var(--archive-ink, #eef3fa);
+  font: 500 13px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif;
+  pointer-events: none;
+}
+.archive-dict-preview.is-open { display: flex; }
+.archive-dict-preview-dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  margin-top: 5px;
+  border-radius: 50%;
+  background: #ff8a8a;
+  animation: archive-dict-preview-pulse 1.1s ease-in-out infinite;
+}
+.archive-dict-preview[data-mode="finalizing"] .archive-dict-preview-dot {
+  border-radius: 2px;
+  background: var(--archive-accent-2, #a9d6ea);
+  animation: archive-mic-spin .9s linear infinite;
+}
+.archive-dict-preview-label {
+  flex: none;
+  padding-top: 2px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: .08em;
+  text-transform: uppercase;
+  color: var(--archive-muted, rgba(238, 243, 250, .62));
+}
+.archive-dict-preview-text {
+  min-width: 0;
+  overflow: hidden;
+  display: -webkit-box;
+  -webkit-line-clamp: 4;
+  -webkit-box-orient: vertical;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+@keyframes archive-dict-preview-pulse {
+  0%, 100% { opacity: .45; transform: scale(.85); }
+  50% { opacity: 1; transform: scale(1.1); }
+}
+
 /* ---------- Wordmark Archive (substitui o logo do app na tela inicial) ---------- */
 [data-component="new-session-wordmark"] {
   background: transparent !important;

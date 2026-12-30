@@ -591,14 +591,18 @@ for (const rel of ['whisper-cli.exe', 'whisper.dll', 'ggml.dll', 'ggml-base.dll'
 }
 if (!fs.readdirSync(whisperDir).some(name => /^ggml-cpu-.*\.dll$/i.test(name))) fail('DLLs ggml-cpu-*.dll ausentes em runtime/whisper');
 if (!fs.existsSync(path.join(whisperDir, 'samples', 'jfk.wav'))) fail('amostra de teste do ditado ausente: runtime/whisper/samples/jfk.wav');
-const whisperPreferred = ['ggml-large-v3-turbo-q5_0.bin', 'ggml-medium-q5_0.bin', 'ggml-small-q5_1.bin'];
-if (!whisperPreferred.some(name => fs.existsSync(path.join(install, 'runtime', 'whisper', 'models', name)))) {
-  log('AVISO: modelo do Whisper ausente em ' + path.join(install, 'runtime', 'whisper', 'models') + ' (rode tools/whisper-setup.js para o ditado por voz funcionar)');
+const whisperModelsDir = path.join(install, 'runtime', 'whisper', 'models');
+const whisperAny = ['ggml-small-q5_1.bin', 'ggml-base-q5_1.bin', 'ggml-large-v3-turbo-q5_0.bin'];
+if (!whisperAny.some(name => fs.existsSync(path.join(whisperModelsDir, name)))) {
+  log('AVISO: modelo do Whisper ausente em ' + whisperModelsDir + ' (rode tools/whisper-setup.js para o ditado por voz funcionar)');
+}
+if (!['ggml-base-q5_1.bin', 'ggml-small-q5_1.bin'].every(name => fs.existsSync(path.join(whisperModelsDir, name)))) {
+  log('AVISO: cadeia rapida do ditado incompleta em ' + whisperModelsDir + ' (esperados ggml-base-q5_1.bin e ggml-small-q5_1.bin; rode tools/whisper-setup.js)');
 }
 const speechFinal = fs.readFileSync(path.join(runtimeDst, 'speech.cjs'), 'utf8');
 if (!speechFinal.includes('transcribePcm') || !speechFinal.includes('whisper.cpp') || !speechFinal.includes('ggml-large-v3-turbo-q5_0.bin')) fail('speech.cjs incompleto');
-if (!speechFinal.includes('normalizePcm16') || !speechFinal.includes('trimSilence') || !speechFinal.includes('--prompt') || !speechFinal.includes("'-bs', String(BEAM_SIZE)") || !speechFinal.includes("'-bo', String(BEST_OF)") || !speechFinal.includes('BEAM_SIZE = 5')) fail('speech.cjs sem normalizacao/VAD, prompt inicial ou flags de qualidade (beam 5)');
-if (!speechFinal.includes('SINGLE_MODEL') || speechFinal.includes('DICTATION_MODELS') || speechFinal.includes('MODEL_CHAINS') || speechFinal.includes('dictationModels')) fail('speech.cjs deve usar um unico modelo de ditado (SINGLE_MODEL) sem lista de modelos');
+if (!speechFinal.includes('normalizePcm16') || !speechFinal.includes('trimSilence') || !speechFinal.includes('--prompt') || !speechFinal.includes("'-bs', String(BEAM_SIZE)") || !speechFinal.includes("'-bo', String(BEST_OF)") || !speechFinal.includes('BEAM_SIZE = 1')) fail('speech.cjs sem normalizacao/VAD, prompt inicial ou flags gulosas (beam 1)');
+if (!speechFinal.includes("FINAL_MODEL = 'ggml-small-q5_1.bin'") || !speechFinal.includes("PARTIAL_MODEL = 'ggml-base-q5_1.bin'") || !speechFinal.includes('createDictationHub') || speechFinal.includes('DICTATION_MODELS') || speechFinal.includes('MODEL_CHAINS') || speechFinal.includes('dictationModels')) fail('speech.cjs sem a cadeia rapida do ditado (base para parciais, small para final) ou com lista legada');
 const mcpFinal = fs.readFileSync(path.join(runtimeDst, 'archive-mcp.cjs'), 'utf8');
 if (!mcpFinal.includes("require('./computer-use.cjs')") || !mcpFinal.includes("require('./screen-stream.cjs')") || !mcpFinal.includes("name: 'screen_capture'") || !mcpFinal.includes("name: 'screen_stream_start'") || !mcpFinal.includes("name: 'screen_look'") || !mcpFinal.includes("name: 'screen_burst'") || !mcpFinal.includes("name: 'screen_watch'") || !mcpFinal.includes("name: 'ui_invoke'") || !mcpFinal.includes("computer: ['computer-use']")) fail('ferramentas computer-use/stream ausentes no archive-mcp.cjs');
 const cuPs1Final = fs.readFileSync(path.join(runtimeDst, 'computer-use.ps1'), 'utf8');
@@ -642,11 +646,13 @@ if (!autoWarpFinal.includes('WarpProxy on port') || !autoWarpFinal.includes('tra
 if (!autoWarpFinal.includes("'registration-new'") || !autoWarpFinal.includes("['registration', 'delete']") || !autoWarpFinal.includes("['registration', 'new']")) fail('autowarp.mjs sem a estrategia de registro novo do WARP (registration delete + new)');
 if (!customMainFinal.includes('autoWarpScriptCurrent') || !customMainFinal.includes('autoWarpStampFile')) fail('main sem reciclagem do daemon AutoWARP quando o runtime muda');
 if (!customRendererFinal.includes('autoWarpDaemon')) fail('renderer sem espera pelo daemon AutoWARP');
-if (!customMainFinal.includes("ipcMain.handle('archive:speech-status'") || !customMainFinal.includes("ipcMain.handle('archive:speech-transcribe'") || !customMainFinal.includes("'speech.cjs'")) fail('ditado por voz sem handlers no main');
-if (!customPreloadFinal.includes("invoke('archive:speech-status')") || !customPreloadFinal.includes("invoke('archive:speech-transcribe'")) fail('ditado por voz sem ponte no preload');
+if (!customMainFinal.includes("ipcMain.handle('archive:speech-status'") || !customMainFinal.includes("ipcMain.handle('archive:speech-transcribe'") || !customMainFinal.includes("ipcMain.handle('archive:speech-partial-start'") || !customMainFinal.includes("ipcMain.handle('archive:speech-partial-push'") || !customMainFinal.includes("ipcMain.handle('archive:speech-partial-cancel'") || !customMainFinal.includes("'speech.cjs'") || !customMainFinal.includes('dictationHub')) fail('ditado por voz sem handlers no main');
+if (!customPreloadFinal.includes("invoke('archive:speech-status')") || !customPreloadFinal.includes("invoke('archive:speech-transcribe'") || !customPreloadFinal.includes("invoke('archive:speech-partial-start'") || !customPreloadFinal.includes("invoke('archive:speech-partial-push'") || !customPreloadFinal.includes("invoke('archive:speech-partial-cancel'") || !customPreloadFinal.includes('onSpeechPartial')) fail('ditado por voz sem ponte no preload');
 if (!customRendererFinal.includes("className = 'archive-mic'") || !customRendererFinal.includes('speechTranscribe') || !customRendererFinal.includes('getUserMedia') || !customRendererFinal.includes('insertDictation') || !customRendererFinal.includes('[data-slot="composer-actions"]')) fail('botao de microfone/ditado ausente no renderer');
+if (!customRendererFinal.includes('speechPartialStart') || !customRendererFinal.includes('speechPartialPush') || !customRendererFinal.includes('speechPartialCancel') || !customRendererFinal.includes('onSpeechPartial') || !customRendererFinal.includes('archive-dict-preview')) fail('ditado sem parciais em streaming no renderer');
 if (!customRendererFinal.includes('queueDictationSend') || !customRendererFinal.includes('DICTATION_TAIL_MS') || !customRendererFinal.includes("state.Reason !== 'ok' || !state.Address") || customRendererFinal.includes('!state.Changed') || customRendererFinal.includes('Continuação não enviada')) fail('renderer com fila de envio do ditado ausente ou com checagem/toast antigo do Auto WARP');
 if (!customCssFinal.includes('.archive-mic')) fail('botao de microfone sem estilo no CSS');
+if (!customCssFinal.includes('.archive-dict-preview')) fail('preview de parciais do ditado sem estilo no CSS');
 // v2.11.1: overlay da UI de volta ao 2.5.4 (sem hub OLED, sem indicador nativo de tokens/custo,
 // sem catalogo/signup de APIs, sem aba de MCP e sem auto-update); Auto WARP v2.11.0 portado
 // sobre o renderer 2.5.4. O runtime v2.11.x (MCP archive-skills, poda de skills) permanece.

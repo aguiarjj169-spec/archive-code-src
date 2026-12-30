@@ -1,9 +1,10 @@
-// Instala o motor de ditado do Archive Code (whisper.cpp) e o modelo ggml no local esperado.
-// Uso: <node> tools/whisper-setup.js [--install <dir>] [--model ggml-large-v3-turbo-q5_0.bin] [--force]
+// Instala o motor de ditado do Archive Code (whisper.cpp) e os modelos ggml no local esperado.
+// Uso: <node> tools/whisper-setup.js [--install <dir>] [--model <nome>]... [--all] [--force]
 // - Binario + DLLs vao para <source>/runtime/whisper (o build copia para a instalacao).
-// - Modelo vai para <install>/runtime/whisper/models (o build nao apaga essa pasta).
-// O padrao e o large-v3-turbo q5_0 (~574 MB): melhor acuracia em pt-BR. small/medium/base ficam
-// como opcoes de fallback quando o modelo maior nao estiver presente.
+// - Modelos vao para <install>/runtime/whisper/models (o build nao apaga essa pasta).
+// O padrao baixa a cadeia rapida do ditado: ggml-base-q5_1.bin (parciais em streaming, ~60 MB)
+// e ggml-small-q5_1.bin (final, ~190 MB). O large-v3-turbo (~574 MB) e o fallback pesado:
+// use --model ggml-large-v3-turbo-q5_0.bin ou --all para te-lo tambem.
 const fs = require('node:fs');
 const path = require('node:path');
 const os = require('node:os');
@@ -14,21 +15,33 @@ const { spawnSync } = require('node:child_process');
 const RELEASE = 'b5907';
 const BIN_URL = `https://github.com/ggml-org/whisper.cpp/releases/download/${RELEASE}/whisper-bin-x64.zip`;
 const MODELS = {
-  'ggml-large-v3-turbo-q5_0.bin': 'https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-large-v3-turbo-q5_0.bin',
-  'ggml-medium-q5_0.bin': 'https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-medium-q5_0.bin',
+  'ggml-base-q5_1.bin': 'https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-base-q5_1.bin',
   'ggml-small-q5_1.bin': 'https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-small-q5_1.bin',
-  'ggml-base-q5_1.bin': 'https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-base-q5_1.bin'
+  'ggml-large-v3-turbo-q5_0.bin': 'https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-large-v3-turbo-q5_0.bin',
+  'ggml-medium-q5_0.bin': 'https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-medium-q5_0.bin'
 };
+const DEFAULT_MODELS = ['ggml-base-q5_1.bin', 'ggml-small-q5_1.bin'];
 const KEEP = /^(whisper-cli\.exe|whisper\.dll|ggml\.dll|ggml-base\.dll|ggml-cpu-.*\.dll)$/i;
 
 const project = path.resolve(__dirname, '..');
 const args = process.argv.slice(2);
 const flag = name => { const i = args.indexOf(name); return i >= 0 ? (args[i + 1] && !args[i + 1].startsWith('--') ? args[i + 1] : true) : null; };
 const install = typeof flag('--install') === 'string' ? flag('--install') : (process.env.ARCHIVE_INSTALL || path.join(process.env.LOCALAPPDATA || path.join(os.homedir(), 'AppData', 'Local'), 'Programs', 'ArchiveOpencode'));
-const modelName = typeof flag('--model') === 'string' ? flag('--model') : 'ggml-large-v3-turbo-q5_0.bin';
 const force = !!flag('--force');
 const binDir = path.join(project, 'runtime', 'whisper');
 const modelDir = path.join(install, 'runtime', 'whisper', 'models');
+
+function requestedModels() {
+  if (args.includes('--all')) return Object.keys(MODELS);
+  const picked = [];
+  for (let i = 0; i < args.length; i++) {
+    if (args[i] !== '--model') continue;
+    const value = args[i + 1];
+    if (!value || value.startsWith('--')) throw new Error('--model exige o nome do arquivo (ex.: ggml-base-q5_1.bin)');
+    if (!picked.includes(value)) picked.push(value);
+  }
+  return picked.length ? picked : DEFAULT_MODELS;
+}
 
 async function download(url, target, label) {
   const head = await fetch(url, { method: 'HEAD', redirect: 'follow', signal: AbortSignal.timeout(30000) }).catch(() => null);
@@ -49,6 +62,11 @@ async function download(url, target, label) {
 }
 
 (async () => {
+  const models = requestedModels();
+  for (const name of models) {
+    if (!MODELS[name]) throw new Error('Modelo desconhecido: ' + name + ' (opcoes: ' + Object.keys(MODELS).join(', ') + ')');
+  }
+
   const cli = path.join(binDir, 'whisper-cli.exe');
   const dll = path.join(binDir, 'whisper.dll');
   if (force || !fs.existsSync(cli) || !fs.existsSync(dll)) {
@@ -77,17 +95,12 @@ async function download(url, target, label) {
     console.log('[whisper] binario ja existe:', binDir);
   }
 
-  const url = MODELS[modelName];
-  if (!url) throw new Error('Modelo desconhecido: ' + modelName + ' (opcoes: ' + Object.keys(MODELS).join(', ') + ')');
-  const modelPath = path.join(modelDir, modelName);
-  const existing = fs.existsSync(modelPath) ? fs.statSync(modelPath).size : 0;
-  const head = await fetch(url, { method: 'HEAD', redirect: 'follow', signal: AbortSignal.timeout(30000) }).catch(() => null);
-  const expected = head ? Number(head.headers.get('content-length') || 0) : 0;
-  if (!force && existing && (!expected || existing === expected)) {
-    console.log('[whisper] modelo ja existe:', modelPath, '(' + existing + ' bytes)');
-  } else {
-    await download(url, modelPath, modelName);
+  const saved = [];
+  for (const name of models) {
+    const modelPath = path.join(modelDir, name);
+    await download(MODELS[name], modelPath, name);
+    saved.push(name + '=' + (fs.statSync(modelPath).size / 1048576).toFixed(1) + ' MB');
   }
   const total = fs.readdirSync(binDir).reduce((sum, name) => sum + fs.statSync(path.join(binDir, name)).size, 0);
-  console.log('[whisper] pronto: binario=' + (total / 1048576).toFixed(1) + ' MB, modelo=' + (fs.statSync(modelPath).size / 1048576).toFixed(1) + ' MB');
+  console.log('[whisper] pronto: binario=' + (total / 1048576).toFixed(1) + ' MB, modelos=' + saved.join(', '));
 })().catch(error => { console.error('[whisper] ERRO:', error.message); process.exit(1); });

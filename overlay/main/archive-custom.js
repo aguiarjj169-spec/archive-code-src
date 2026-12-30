@@ -16,6 +16,8 @@ const projectLib=require(path.join(root,'runtime','project.cjs'));
 const skillsLib=require(path.join(root,'runtime','archive-skills.cjs'));
 const speech=require(path.join(root,'runtime','speech.cjs'));
 const paths=globalThis.archivePaths;
+// Sessoes de parciais do ditado (base-q5_1 em streaming); o final continua em transcribePcm.
+const dictationHub = speech.createDictationHub({ paths });
 const { SERVICE_FILE }=require(path.join(root,'runtime','paths.cjs'));
 const profile=paths.config;
 const settings = createSettings(profile);
@@ -1133,6 +1135,34 @@ ipcMain.handle('archive:speech-transcribe', async (event, request) => {
   }, { paths });
 });
 
+// Parciais do ditado: o renderer abre a sessao ao comecar a gravar, envia blocos de PCM
+// (base64) durante a fala e cancela ao parar; o hub devolve o texto acumulado pelo evento
+// archive:speech-partial. O texto final nao passa por aqui.
+ipcMain.handle('archive:speech-partial-start', async (event, request) => {
+  check(event);
+  const req = request && typeof request === 'object' ? request : {};
+  const sender = event.sender;
+  return dictationHub.start(
+    { language: typeof req.language === 'string' && req.language ? req.language : 'pt' },
+    payload => { try { if (!sender.isDestroyed()) sender.send('archive:speech-partial', payload); } catch {} }
+  );
+});
+
+ipcMain.handle('archive:speech-partial-push', async (event, request) => {
+  check(event);
+  const req = request && typeof request === 'object' ? request : {};
+  return dictationHub.push(String(req.id || ''), {
+    pcm16Base64: typeof req.pcm16Base64 === 'string' ? req.pcm16Base64 : '',
+    sampleRate: Number(req.sampleRate) || 16000
+  });
+});
+
+ipcMain.handle('archive:speech-partial-cancel', async (event, request) => {
+  check(event);
+  const req = request && typeof request === 'object' ? request : {};
+  return dictationHub.cancel(String(req.id || ''));
+});
+
 ipcMain.handle('archive:detect-models', async (event, value) => {
   check(event);
   return providers.detectModels(value);
@@ -1331,4 +1361,4 @@ try {
 if (localGateway.status().enabled) {
   localGateway.start().catch(error => console.error('[Archive] Gateway de API local não iniciou:', error.message));
 }
-app.on('before-quit', () => { localGateway.stop().catch(() => {}); });
+app.on('before-quit', () => { localGateway.stop().catch(() => {}); dictationHub.shutdown(); });

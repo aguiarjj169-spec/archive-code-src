@@ -1135,8 +1135,9 @@
   }
 
   // ---------------------------------------------------------------- Ditado por voz (microfone)
-  // Botao de microfone ao lado do Enviar: grava PCM mono pelo Web Audio (16 kHz), envia ao main
-  // (IPC archive:speech-transcribe -> whisper.cpp local) e insere o texto reconhecido no compositor.
+  // Botao de microfone ao lado do Enviar: grava PCM mono pelo Web Audio (16 kHz), mostra parciais
+  // em streaming (base-q5_1 no hub do main) num balao acima do compositor e, ao parar, envia o
+  // PCM completo ao main (archive:speech-transcribe -> small-q5_1 local) para o texto final.
   const MIC_ICON = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0"/><path d="M12 18v3"/><path d="M8.5 21h7"/></svg>';
   const STOP_ICON = '<svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor" aria-hidden="true"><rect x="7" y="7" width="10" height="10" rx="2"/></svg>';
   const SPIN_ICON = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 3a9 9 0 1 0 9 9"/></svg>';
@@ -1150,9 +1151,125 @@
   // ScriptProcessor entrega blocos de 2048 amostras (~128 ms a 16 kHz): ao parar, espera uma
   // cauda para o ultimo bloco chegar antes de cortar tracks/contexto.
   const DICTATION_TAIL_MS = 320;
-  const dictation = { state: 'idle', stream: null, ctx: null, source: null, proc: null, mute: null, timer: 0, chunks: [], frames: 0, sampleRate: 16000 };
+  const DICTATION_PUSH_SAMPLES = 6144; // ~384 ms a 16 kHz por bloco enviado aos parciais
+  const dictation = { state: 'idle', stream: null, ctx: null, source: null, proc: null, mute: null, timer: 0, chunks: [], frames: 0, sampleRate: 16000, sessionId: '', pushParts: [], pushFrames: 0, lastPartial: '' };
   let dictationPendingSend = false;
+  let dictationPreviewEl = null;
   const dictationLog = (...args) => console.info('[Archive][Ditado]', ...args);
+
+  function floatChunkToPcm16(input) {
+    const pcm = new Int16Array(input.length);
+    for (let i = 0; i < input.length; i++) {
+      const s = Math.max(-1, Math.min(1, input[i]));
+      pcm[i] = s < 0 ? Math.round(s * 0x8000) : Math.round(s * 0x7fff);
+    }
+    return pcm;
+  }
+
+  function pcm16Base64Of(pcm) {
+    const bytes = new Uint8Array(pcm.buffer, pcm.byteOffset, pcm.byteLength);
+    let binary = '';
+    const step = 0x8000;
+    for (let i = 0; i < bytes.length; i += step) binary += String.fromCharCode.apply(null, bytes.subarray(i, i + step));
+    return btoa(binary);
+  }
+
+  function ensureDictationPreview() {
+    if (dictationPreviewEl && document.body.contains(dictationPreviewEl)) return dictationPreviewEl;
+    const el = document.createElement('div');
+    el.className = 'archive-dict-preview';
+    el.setAttribute('role', 'status');
+    el.setAttribute('aria-live', 'polite');
+    const dot = document.createElement('span');
+    dot.className = 'archive-dict-preview-dot';
+    dot.setAttribute('aria-hidden', 'true');
+    const label = document.createElement('span');
+    label.className = 'archive-dict-preview-label';
+    const body = document.createElement('span');
+    body.className = 'archive-dict-preview-text';
+    el.append(dot, label, body);
+    document.body.appendChild(el);
+    dictationPreviewEl = el;
+    return el;
+  }
+
+  function placeDictationPreview(el) {
+    const form = document.querySelector('form[data-component="composer"]');
+    const rect = (form || composerEditor())?.getBoundingClientRect?.();
+    if (!rect || !rect.width) return;
+    const width = Math.max(260, Math.min(rect.width - 24, 760));
+    const left = Math.max(12, Math.min(window.innerWidth - width - 12, rect.left + 12));
+    el.style.left = Math.round(left) + 'px';
+    el.style.bottom = Math.round(Math.max(12, window.innerHeight - rect.top + 10)) + 'px';
+    el.style.width = Math.round(width) + 'px';
+  }
+
+  function showDictationPreview(text, finalizing) {
+    const el = ensureDictationPreview();
+    placeDictationPreview(el);
+    el.dataset.mode = finalizing ? 'finalizing' : 'listening';
+    const label = el.querySelector('.archive-dict-preview-label');
+    const body = el.querySelector('.archive-dict-preview-text');
+    if (label) label.textContent = finalizing ? 'Finalizando' : 'Ouvindo';
+    if (body) body.textContent = text || (finalizing ? 'Transcrevendo a fala…' : 'Fale que o texto aparece aqui…');
+    el.classList.add('is-open');
+  }
+
+  function hideDictationPreview() {
+    if (dictationPreviewEl) dictationPreviewEl.classList.remove('is-open');
+  }
+
+  function resetDictationPartial() {
+    dictation.sessionId = '';
+    dictation.pushParts = [];
+    dictation.pushFrames = 0;
+  }
+
+  async function cancelDictationPartial() {
+    const id = dictation.sessionId;
+    if (!id) { resetDictationPartial(); return; }
+    resetDictationPartial();
+    try { if (api.speechPartialCancel) await api.speechPartialCancel({ id }); } catch {}
+  }
+
+  async function flushDictationPartial(force) {
+    const id = dictation.sessionId;
+    if (!id) { dictation.pushParts = []; dictation.pushFrames = 0; return; }
+    if (!dictation.pushFrames || (!force && dictation.pushFrames < DICTATION_PUSH_SAMPLES)) return;
+    const all = new Int16Array(dictation.pushFrames);
+    let offset = 0;
+    for (const part of dictation.pushParts) { all.set(part, offset); offset += part.length; }
+    dictation.pushParts = [];
+    dictation.pushFrames = 0;
+    if (!api.speechPartialPush) return;
+    try { await api.speechPartialPush({ id, pcm16Base64: pcm16Base64Of(all), sampleRate: dictation.sampleRate || 16000 }); } catch {}
+  }
+
+  async function startDictationPartial() {
+    if (typeof api.speechPartialStart !== 'function') return;
+    try {
+      const started = await api.speechPartialStart({ language: 'pt' });
+      if (started?.ok && started.id) {
+        dictation.sessionId = started.id;
+        dictationLog('parciais:', JSON.stringify({ partial: started.partialModel, final: started.finalModel }));
+      } else if (started && started.ok === false) {
+        dictationLog('parciais indisponiveis:', started.code || started.error || '?');
+      }
+    } catch (error) {
+      dictationLog('parciais indisponiveis:', error?.message || String(error));
+    }
+  }
+
+  if (typeof api.onSpeechPartial === 'function') {
+    api.onSpeechPartial(payload => {
+      if (!payload || !dictation.sessionId || payload.id !== dictation.sessionId) return;
+      if (dictation.state !== 'recording' && dictation.state !== 'transcribing') return;
+      const text = String(payload.text || '').replace(/\s+/g, ' ').trim();
+      if (!text) return;
+      dictation.lastPartial = text;
+      showDictationPreview(text, dictation.state === 'transcribing');
+    });
+  }
 
   function applyDictationButtons() {
     const meta = MIC_STATES[dictation.state] || MIC_STATES.idle;
@@ -1170,6 +1287,10 @@
 
   function setDictationState(state) {
     dictation.state = state;
+    if (state === 'idle') {
+      dictation.lastPartial = '';
+      hideDictationPreview();
+    }
     applyDictationButtons();
   }
 
@@ -1225,6 +1346,8 @@
   async function startDictation() {
     if (dictation.state !== 'idle') return;
     if (!api.speechTranscribe || !api.speechStatus) return toast('Ditado por voz indisponível neste build.');
+    resetDictationPartial();
+    dictation.lastPartial = '';
     if (!navigator.mediaDevices?.getUserMedia) return toast('Este computador não expôs o microfone para o app.');
     setDictationState('starting');
     let micStatus;
@@ -1256,6 +1379,12 @@
         copy.set(input);
         dictation.chunks.push(copy);
         dictation.frames += copy.length;
+        if (dictation.sessionId) {
+          const pcm = floatChunkToPcm16(input);
+          dictation.pushParts.push(pcm);
+          dictation.pushFrames += pcm.length;
+          if (dictation.pushFrames >= DICTATION_PUSH_SAMPLES) flushDictationPartial(false);
+        }
       };
       source.connect(proc);
       proc.connect(mute);
@@ -1264,11 +1393,14 @@
       dictation.timer = setTimeout(() => {
         if (dictation.state === 'recording') { toast('Ditado: limite de 3 minutos atingido; transcrevendo…', 6000); stopDictation(); }
       }, DICTATION_MAX_MS);
+      await startDictationPartial();
+      showDictationPreview('', false);
       setDictationState('recording');
       dictationLog('gravação iniciada | sampleRate:', dictation.sampleRate, '| microfone:', stream.getAudioTracks()[0]?.label || '?');
-      toast('Gravando… fale o prompt e clique no microfone de novo para parar e transcrever.', 6000);
+      toast('Gravando… fale o prompt; o texto aparece acima enquanto você fala. Clique no microfone de novo para parar e transcrever.', 6000);
     } catch (error) {
       cleanupDictationAudio();
+      cancelDictationPartial();
       setDictationState('idle');
       const name = error?.name || '';
       toast(name === 'NotAllowedError' || name === 'SecurityError'
@@ -1284,6 +1416,10 @@
     setDictationState('transcribing');
     // Deixa o ultimo bloco do ScriptProcessor chegar antes de cortar tracks/contexto.
     await sleep(DICTATION_TAIL_MS);
+    // Fecha os parciais (mata o whisper base em andamento) para liberar CPU para o final.
+    await flushDictationPartial(true);
+    await cancelDictationPartial();
+    showDictationPreview(dictation.lastPartial, true);
     const chunks = dictation.chunks;
     const frames = dictation.frames;
     const rate = dictation.sampleRate;
