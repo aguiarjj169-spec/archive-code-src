@@ -55,7 +55,7 @@ body { background: transparent !important; }
   background-size: cover;
   background-repeat: no-repeat;
   opacity: var(--archive-wallpaper-opacity);
-  filter: blur(var(--archive-wallpaper-blur));
+  filter: var(--archive-wallpaper-filter, none);
   transform: scale(1.04);
   transition: opacity .2s ease, filter .2s ease;
 }
@@ -223,7 +223,7 @@ form[data-component="composer"]:focus-within {
 /* Barra em grupos: rede a esquerda, acoes a direita; quebra em linhas quando o composer
    estreita, sem rolagem escondida nem corte de rotulo. A densidade e sempre "wide". */
 .archive-tools {
-  display: flex; align-items: center; flex-wrap: wrap; gap: 8px 10px;
+  display: flex; align-items: center; flex-wrap: wrap; justify-content: space-between; gap: 8px 10px;
   min-width: 0;
   overflow: visible;
   padding: 8px 10px;
@@ -238,8 +238,10 @@ form[data-component="composer"]:focus-within {
   display: flex; align-items: center; flex-wrap: wrap; gap: 6px;
   min-width: 0; max-width: 100%; flex: 0 1 auto;
 }
-.archive-tools-group-net { justify-content: flex-start; margin-right: auto; }
-.archive-tools-group-actions { justify-content: flex-end; margin-left: auto; }
+/* space-between no .archive-tools: em uma linha os grupos vao as pontas; quando quebram,
+   cada grupo comeca a esquerda (sem grupo orfao empurrado para a direita). */
+.archive-tools-group-net { justify-content: flex-start; }
+.archive-tools-group-actions { justify-content: flex-end; }
 .archive-tools-group > * { flex: 0 0 auto; }
 .archive-tools .archive-mark {
   display: inline-flex; align-items: center; gap: 6px;
@@ -680,6 +682,17 @@ button:has([data-component="progress-circle"]) {
   backdrop-filter: none !important;
 }
 
+/* Rolagem do chat: linha fora da viewport nao e medida nem pintada; o tamanho estimado
+   mantem a barra de rolagem estavel e o ultimo tamanho real e reaproveitado. */
+[data-component="session-turn"] [data-timeline-row] {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 140px;
+}
+[data-slot="session-turn-content"] {
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+}
+
 /* Interface e movimento */
 #archive-wallpaper {
   transition: opacity var(--archive-motion-normal) ease;
@@ -997,12 +1010,14 @@ html[data-archive-palette="mono"] { --archive-glass-solid: rgba(24, 24, 24, .96)
 }
 
 /* ---------- Temas com efeito global ---------- */
-html[data-archive-palette="tropa"] { --archive-accent-2: #a9d6ea; --archive-wallpaper-filter: none; }
+/* saturate(1) no lugar de none: "blur(Npx) none" e lista de filter invalida e o navegador
+   descarta a declaracao inteira, o que matava o desfoque do fundo. */
+html[data-archive-palette="tropa"] { --archive-accent-2: #a9d6ea; --archive-wallpaper-filter: saturate(1); }
 html[data-archive-palette="aurora"] { --archive-accent-2: #8ee3cd; --archive-wallpaper-filter: saturate(1.15); }
 html[data-archive-palette="nebula"] { --archive-accent-2: #c6a4ff; --archive-wallpaper-filter: saturate(1.25) hue-rotate(12deg); }
 html[data-archive-palette="grid"] { --archive-accent-2: #8ecbff; --archive-wallpaper-filter: saturate(1.05); }
 html[data-archive-palette="mono"] { --archive-accent-2: #d2d2d2; --archive-wallpaper-filter: saturate(0) contrast(1.05); }
-#archive-wallpaper { filter: blur(var(--archive-wallpaper-blur)) var(--archive-wallpaper-filter, none); }
+html[data-archive-wallpaper-blur="on"] #archive-wallpaper { filter: blur(var(--archive-wallpaper-blur)) var(--archive-wallpaper-filter, saturate(1)); }
 html[data-archive-palette="aurora"] #archive-shade { background: linear-gradient(180deg, rgba(10, 60, 52, .34), rgba(7, 10, 15, .18) 45%, rgba(8, 34, 30, .36)); }
 html[data-archive-palette="nebula"] #archive-shade { background: linear-gradient(180deg, rgba(52, 30, 92, .36), rgba(7, 10, 15, .18) 45%, rgba(30, 18, 58, .38)); }
 html[data-archive-palette="grid"] #archive-shade { background: linear-gradient(180deg, rgba(14, 44, 78, .36), rgba(7, 10, 15, .18) 45%, rgba(10, 28, 52, .38)); }

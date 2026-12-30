@@ -343,7 +343,7 @@ const appPkg = JSON.parse(fs.readFileSync(appPkgPath, 'utf8'));
 // `name` e identidade interna (userData/atalhos do Electron); o nome visivel e productName.
 appPkg.name = 'archive-desktop';
 appPkg.productName = 'Archive Code';
-appPkg.version = '2.19.3';
+appPkg.version = '2.19.4';
 appPkg.desktopName = 'ai.archive.desktop.desktop';
 appPkg.author = { name: 'Archive' };
 delete appPkg.homepage;
@@ -413,7 +413,7 @@ pruneAvDir(path.join(runtimeDst, 'defaults', 'skills'));
 if (avResidue) log('residuos de skills bloqueadas removidos da instalacao:', avResidue, 'entrada(s)');
 fs.writeFileSync(path.join(runtimeDst, 'package.json'), JSON.stringify({
   name: 'archive-runtime',
-  version: '2.19.3',
+  version: '2.19.4',
   private: true,
   type: 'commonjs',
   dependencies: { 'jsonc-parser': '3.3.1' }
@@ -537,8 +537,8 @@ for (const skillName of ['skw-master-orchestrator', 'anti-tamper-patcher', 'auto
 }
 if (!fs.readFileSync(path.join(runtimeDst, 'archive-skills.cjs'), 'utf8').includes('archive-skills')) fail('archive-skills.cjs sem MCP archive-skills');
 const pathsFinal = fs.readFileSync(path.join(runtimeDst, 'paths.cjs'), 'utf8');
-if (!pathsFinal.includes("const VERSION = '2.19.3'") || !pathsFinal.includes("ARCHIVE-BOOT:9") || !pathsFinal.includes('normalizeAgentModes') || !pathsFinal.includes("normalizeAgentModes(paths)") || !pathsFinal.includes('STAGE_AGENTS') || !pathsFinal.includes("entry.mode = 'subagent'") || !pathsFinal.includes("'mode: subagent'") || !pathsFinal.includes('applyEffort') || !pathsFinal.includes("'SKW-CRACKER-V3'") || !pathsFinal.includes("'SKW-CRACKER-V2'") || !pathsFinal.includes("'skw-crack-v3-mcp'") || !pathsFinal.includes('skw-cracker') || !pathsFinal.includes('archive-egress-identity.js')) {
-  fail('paths.cjs sem VERSION 2.19.3, boot v9, agentes de etapa como subagent (seletor so com master), applyEffort, plugin de egresso ou limpeza dos MCPs SKW legados');
+if (!pathsFinal.includes("const VERSION = '2.19.4'") || !pathsFinal.includes("ARCHIVE-BOOT:9") || !pathsFinal.includes('normalizeAgentModes') || !pathsFinal.includes("normalizeAgentModes(paths)") || !pathsFinal.includes('STAGE_AGENTS') || !pathsFinal.includes("entry.mode = 'subagent'") || !pathsFinal.includes("'mode: subagent'") || !pathsFinal.includes('applyEffort') || !pathsFinal.includes("'SKW-CRACKER-V3'") || !pathsFinal.includes("'SKW-CRACKER-V2'") || !pathsFinal.includes("'skw-crack-v3-mcp'") || !pathsFinal.includes('skw-cracker') || !pathsFinal.includes('archive-egress-identity.js')) {
+  fail('paths.cjs sem VERSION 2.19.4, boot v9, agentes de etapa como subagent (seletor so com master), applyEffort, plugin de egresso ou limpeza dos MCPs SKW legados');
 }
 if (pathsFinal.includes("entry.mode = 'all'") || /mode:\s*all\b/.test(pathsFinal)) fail('paths.cjs ainda forca agentes de etapa no seletor (mode all)');
 if (pathsFinal.includes("mcp:{'archive-skills':")) fail('paths.cjs ainda grava bloco mcp duplicado legado');
@@ -894,12 +894,12 @@ if (!customPreloadFinal.includes('usageHistory:') || !customPreloadFinal.include
 for (const marker of ['.archive-token-panel', '.archive-token-pill', '.archive-tv-break']) {
   if (!customCssFinal.includes(marker)) fail('CSS 2.18.0 sem visualizador de tokens: ' + marker);
 }
-for (const marker of ['data-gb-theme="ink"]:root', '--studio-pane: #000000', '.gb-bgfx', 'data-bgfx="aurora"', '[data-gb-row-hidden="1"]', '.archive-token-panel', '.archive-token-pill[data-dock="sidebar"]', '.gb-ap-range', 'data-archive-wallpaper-image="on"', '[data-component="user-message"] [data-slot="user-message-text"]', 'color-mix(in srgb, var(--kit-accent) 14%, var(--kit-bg-layer-02))']) {
+for (const marker of ['data-gb-theme="ink"]:root', '--studio-pane: #000000', 'data-bgfx="matrix"', '[data-gb-row-hidden="1"]', '.archive-token-panel', '.archive-token-pill[data-dock="sidebar"]', '.gb-ap-range', 'data-archive-wallpaper-image="on"', '[data-component="user-message"] [data-slot="user-message-text"]', 'color-mix(in srgb, var(--kit-accent) 14%, var(--kit-bg-layer-02))']) {
   if (!infinityCssFinal.includes(marker)) fail('archive-infinity.css 2.18.1 sem regra nova: ' + marker);
 }
 if (!customRendererFinal.includes('dockTokenPill()') || !customRendererFinal.includes('vertical-tabs-footer') || customRendererFinal.includes('bar.append(tokenPill)')) fail('renderer 2.18.1 ainda coloca a pilula de tokens na barra do compositor');
 if (!customCssFinal.includes('.archive-token-pill[data-dock="sidebar"]')) fail('CSS 2.18.1 sem a pilula de tokens no rodape da lateral');
-for (const marker of ['BG_FX', 'ensureBgFxLayer', 'pruneSettingsRows', 'gbRowHidden', 'syncWallpaperUI', 'wallpaper-open', 'wallpaper-opacity', 'wallpaper-blur', 'ArchiveWallpaper']) {
+for (const marker of ['BG_FX', 'pruneSettingsRows', 'gbRowHidden', 'syncWallpaperUI', 'wallpaper-open', 'wallpaper-opacity', 'wallpaper-blur', 'ArchiveWallpaper']) {
   if (!infinityJsFinal.includes(marker)) fail('archive-infinity.js 2.18.1 sem recurso novo: ' + marker);
 }
 if (infinityJsFinal.includes('Detalhes de Natal') || customRendererFinal.includes('Tema do Archive')) fail('Configuracoes 2.18.0 ainda com linha removida');
@@ -919,9 +919,9 @@ for (const marker of ['vertical-tabs-mount"] .gb-v6-sb-footer', 'pill.dataset.do
 if (customRendererFinal.includes('archive-skills-open') || customRendererFinal.includes('class="archive-fx"') || customRendererFinal.includes('class="archive-sound-choose"')) fail('renderer 2.18.2 ainda com linhas removidas de Preferencias');
 if (!motionJsFinal.includes("CustomEvent('archive:fx'")) fail('archive-motion.js 2.18.2 sem evento archive:fx');
 const finalPkgCheck = JSON.parse(fs.readFileSync(appPkgPath, 'utf8'));
-if (finalPkgCheck.version !== '2.19.3') fail('package.json do app com versao ' + finalPkgCheck.version + ' (esperado 2.19.3)');
+if (finalPkgCheck.version !== '2.19.4') fail('package.json do app com versao ' + finalPkgCheck.version + ' (esperado 2.19.4)');
 const runtimePkgCheck = JSON.parse(fs.readFileSync(path.join(runtimeDst, 'package.json'), 'utf8'));
-if (runtimePkgCheck.version !== '2.19.3') fail('runtime/package.json com versao ' + runtimePkgCheck.version + ' (esperado 2.19.3)');
+if (runtimePkgCheck.version !== '2.19.4') fail('runtime/package.json com versao ' + runtimePkgCheck.version + ' (esperado 2.19.4)');
 // v2.18.3: toast fora do botao Enviar, relay local do WARP (Internet normal sem reiniciar),
 // rotacao so com prefixo /64 novo e updater no repo certo.
 // v2.19.0: relay em porta fixa com troca de modo em quente (Internet normal sem reiniciar e
@@ -976,13 +976,28 @@ if (!autoWarpFinal.includes('if (loadBurnState().systemMode === true)') || !auto
 if (!customRendererFinal.includes('class="archive-tools-group archive-tools-group-net"') || !customRendererFinal.includes('class="archive-tools-group archive-tools-group-actions"')) fail('renderer 2.19.3 sem grupos da barra do composer');
 if (!customCssFinal.includes('flex-wrap: wrap') || /\.archive-tools\s*\{[^}]*flex-wrap:\s*nowrap/.test(customCssFinal) || customCssFinal.includes('data-density="tight"') || customCssFinal.includes('data-density="narrow"')) fail('CSS 2.19.3 ainda comprime ou corta a barra do composer');
 if (!infinityCssFinal.includes('flex-wrap: wrap !important') || !infinityCssFinal.includes('box-sizing: border-box !important')) fail('archive-infinity.css 2.19.3 sem wrap/borda da barra');
-if (!infinityCssFinal.includes('radial-gradient(ellipse 92% 72% at 50% 38%, rgb(4 8 16 / .50), rgb(2 4 8 / .72) 78%)') || !infinityCssFinal.includes('color-mix(in srgb, rgb(var(--studio-tint)) 55%, #38bdf8)')) fail('archive-infinity.css 2.19.3 sem veu/contraste dos fundos animados');
+// v2.19.4: barra sem chip de proxy e com grupos alinhados por space-between; fundo animado
+// só Matrix/Liso (aurora/estrelas/grade/ondas fora); Lite Mode removido de JS/CSS/runtime;
+// blur do wallpaper com saturate(1) e filter só quando blur > 0; scroll do chat: canvases
+// pausam na rolagem, linhas fora da viewport com content-visibility e animação de mensagem
+// sem camada presa (backwards).
+const agentsSettingsFinal = fs.readFileSync(path.join(runtimeDst, 'agents-settings.cjs'), 'utf8');
+if (customRendererFinal.includes('class="archive-proxy"')) fail('renderer 2.19.4 ainda monta o chip archive-proxy na barra');
+if (!customCssFinal.includes('flex-wrap: wrap; justify-content: space-between; gap: 8px 10px;') || !customCssFinal.includes('.archive-tools-group-net { justify-content: flex-start; }') || !customCssFinal.includes('.archive-tools-group-actions { justify-content: flex-end; }')) fail('CSS 2.19.4 sem grupos alinhados por space-between na barra');
+if (!infinityCssFinal.includes('justify-content: space-between !important;') || !infinityCssFinal.includes('padding: 5px 9px !important;') || infinityCssFinal.includes('margin-right: auto !important;') || infinityCssFinal.includes('margin-left: auto !important;')) fail('archive-infinity.css 2.19.4 sem ajuste de espacamento da barra');
+if (infinityCssFinal.includes('.gb-bgfx') || infinityCssFinal.includes('gb-bgfx-aurora') || infinityCssFinal.includes('gb-bgfx-stars') || infinityCssFinal.includes('gb-bgfx-grid') || infinityCssFinal.includes('gb-bgfx-wave') || infinityCssFinal.includes('data-bgfx="aurora"')) fail('archive-infinity.css 2.19.4 ainda tem os fundos aurora/estrelas/grade/ondas');
+if (!infinityJsFinal.includes("['matrix', 'Matrix', 'Chuva de caracteres no acento do tema'],") || !infinityJsFinal.includes("['none', 'Liso', 'Sem fundo animado']") || infinityJsFinal.includes('ensureBgFxLayer')) fail('archive-infinity.js 2.19.4 ainda expoe fundos alem de Matrix/Liso');
+if (!agentsSettingsFinal.includes("BG_FX = ['matrix', 'none']")) fail('agents-settings.cjs 2.19.4 sem BG_FX matrix/none');
+if (customRendererFinal.includes('liteMode') || infinityJsFinal.includes('gbLite') || infinityJsFinal.includes('liteMode') || infinityJsFinal.includes('Lite Mode') || infinityJsFinal.includes('data-gb-lite') || infinityCssFinal.includes('data-gb-lite') || agentsSettingsFinal.includes('liteMode')) fail('2.19.4 ainda tem residuo do Lite Mode');
+if (!customRendererFinal.includes("root.dataset.archiveWallpaperBlur = wallpaperBlur > 0 ? 'on' : 'off'") || !customCssFinal.includes('--archive-wallpaper-filter: saturate(1)') || !customCssFinal.includes('html[data-archive-wallpaper-blur="on"] #archive-wallpaper { filter: blur(var(--archive-wallpaper-blur)) var(--archive-wallpaper-filter, saturate(1)); }') || customCssFinal.includes('--archive-wallpaper-filter: none')) fail('CSS/JS 2.19.4 sem a correcao do blur do papel de parede');
+if ((infinityJsFinal.match(/addEventListener\('scroll', onScroll, \{ capture: true, passive: true \}\)/g) || []).length < 2 || !infinityJsFinal.includes('scrollTimer = setTimeout(() => { scrollTimer = 0; start(); }, 150)') || !infinityJsFinal.includes('scrollTimer = setTimeout(() => { scrollTimer = 0; resume(); }, 150)')) fail('archive-infinity.js 2.19.4 sem pausa dos canvases durante a rolagem');
+if (!customCssFinal.includes('[data-component="session-turn"] [data-timeline-row]') || !customCssFinal.includes('contain-intrinsic-size: auto 140px;') || !motionCssFinal.includes('animation: am-msg-in .28s var(--am-ease) backwards;')) fail('CSS 2.19.4 sem content-visibility das linhas ou animacao backwards');
 if (!updFinal.includes('net.fetch') || !updFinal.includes('function describeFetchError') || !updFinal.includes('function networkFetch') || !updFinal.includes('UPDATE_RETRY_DELAY_MS') || !updFinal.includes('Falha de rede ao consultar ')) fail('archive-updates.js 2.19.3 sem fallback Chromium/retry/mensagem de causa');
 if (!customRendererFinal.includes('Error invoking remote method') || !customRendererFinal.includes('Falha ao verificar: ')) fail('renderer 2.19.3 sem limpeza da mensagem de update-check');
 const setupCsc = fs.readFileSync(path.join(__dirname, 'build-setup.cjs'), 'utf8');
 if (!setupCsc.includes('stampSetupVersion') || !setupCsc.includes('verifyExeVersion') || !setupCsc.includes("const VERSION = '([^']+)';")) fail('build-setup.cjs 2.19.3 sem injecao/verificacao da versao do instalador');
 const setupCsSrc = fs.readFileSync(path.join(__dirname, 'setup', 'ArchiveCodeSetup.cs'), 'utf8');
-if (!setupCsSrc.includes('AssemblyVersion("2.19.3.0")') || !setupCsSrc.includes('public const string Version = "2.19.3";')) fail('ArchiveCodeSetup.cs com versao divergente de 2.19.3');
+if (!setupCsSrc.includes('AssemblyVersion("2.19.4.0")') || !setupCsSrc.includes('public const string Version = "2.19.4";')) fail('ArchiveCodeSetup.cs com versao divergente de 2.19.4');
 const cliCheckBuf = fs.readFileSync(cliExe);
 if (cliCheckBuf.indexOf(CLI_PATCH_TO) < 0 || cliCheckBuf.indexOf(CLI_PATCH_FROM) >= 0) fail('opencode-cli.exe sem o patch da compactacao (piso 8192)');
 if (fs.readFileSync(cliVersionFile, 'utf8').trim() !== CLI_STAGE_VERSION) fail('opencode-cli.version diferente de ' + CLI_STAGE_VERSION);

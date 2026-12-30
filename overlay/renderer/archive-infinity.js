@@ -2,8 +2,8 @@
 // canvas ambiente, halo/onda de cor, hero (icone do EXE + titulo com scramble),
 // sidebar, tela de boas-vindas (primeira execucao), Aparência e desempenho
 // (8 temas do Infinity, desempenho, conta), splash e persistencia de aparencia.
-// Respeita html[data-am="off"], data-motion="reduce", prefers-reduced-motion
-// (salvo data-am="force") e data-gb-lite="on"; data-gb-matrix="off" desliga so os canvases.
+// Respeita html[data-am="off"], data-motion="reduce" e prefers-reduced-motion
+// (salvo data-am="force"); data-gb-matrix="off" desliga so os canvases.
 (() => {
   if (window.ArchiveInfinity) return;
 
@@ -32,13 +32,9 @@
   const LS_SESSION = 'archive-last-session';
   const LS_LAST_VISIT = 'archive-last-visit';
   const THEME_MAP = new Map(INFINITY_THEMES.map(t => [t.id, t]));
-  // Fundo animado: matrix = canvas de chuva (padrao); os outros sao camadas CSS.
+  // Fundo animado: matrix = canvas de chuva (padrao); none = liso, sem canvas.
   const BG_FX = [
     ['matrix', 'Matrix', 'Chuva de caracteres no acento do tema'],
-    ['aurora', 'Aurora', 'Faixas de luz lentas no fundo'],
-    ['stars', 'Estrelas', 'Campo de estrelas em parallax'],
-    ['grid', 'Grade', 'Grade neon em perspectiva'],
-    ['waves', 'Ondas', 'Camadas de onda em movimento'],
     ['none', 'Liso', 'Sem fundo animado']
   ];
   const BG_FX_IDS = new Set(BG_FX.map(([id]) => id));
@@ -81,7 +77,6 @@
       root.dataset.am === 'off' ||
       root.dataset.motion === 'reduce' ||
       prefersReduce() ||
-      root.dataset.gbLite === 'on' ||
       root.dataset.gbMatrix === 'off' ||
       bgFxCurrent() === 'none'
     );
@@ -105,7 +100,7 @@
   }
 
   const ATTRS = [
-    'data-am', 'data-motion', 'data-gb-lite', 'data-gb-matrix', 'data-gb-bgfx',
+    'data-am', 'data-motion', 'data-gb-matrix', 'data-gb-bgfx',
     'data-gb-jb', 'data-gb-jb-accent',
   ];
   const observeAttrs = (fn) => {
@@ -161,6 +156,15 @@
     const onVisibility = () => {
       if (document.hidden) { stop(); canvas.width = canvas.height = 1; }
       else { inactive = !document.hasFocus(); measure(); start(); }
+    };
+
+    // Durante a rolagem o canvas para: cada quadro dele disputa o compositor com o
+    // repintar do chat. Volta 150 ms depois do ultimo evento de scroll.
+    let scrollTimer = 0;
+    const onScroll = () => {
+      stop();
+      clearTimeout(scrollTimer);
+      scrollTimer = setTimeout(() => { scrollTimer = 0; start(); }, 150);
     };
 
     const frame = (now) => {
@@ -246,6 +250,7 @@
     window.addEventListener('blur', onBlur, { passive: true });
     window.addEventListener('focus', onFocus, { passive: true });
     document.addEventListener('visibilitychange', onVisibility, { passive: true });
+    document.addEventListener('scroll', onScroll, { capture: true, passive: true });
     ambient.addEventListener('focusin', () => { focused = true; }, { passive: true });
     ambient.addEventListener('focusout', () => { focused = false; }, { passive: true });
 
@@ -270,6 +275,8 @@
         window.removeEventListener('blur', onBlur);
         window.removeEventListener('focus', onFocus);
         document.removeEventListener('visibilitychange', onVisibility);
+        document.removeEventListener('scroll', onScroll, true);
+        clearTimeout(scrollTimer);
         ambient.remove();
       },
     };
@@ -341,7 +348,6 @@
       if (
         root.dataset.gbJbAccent === 'preserve' ||
         root.dataset.motion === 'reduce' ||
-        root.dataset.gbLite === 'on' ||
         root.dataset.am === 'off' ||
         bgFxCurrent() === 'none' ||
         prefersReduce()
@@ -419,6 +425,14 @@
     const onVisibility = () => {
       if (document.hidden) { stop(); if (canvas) { canvas.width = 1; canvas.height = 1; } }
       else { inactive = !document.hasFocus(); resize(); resume(); }
+    };
+
+    // Mesma pausa do canvas ambiente durante a rolagem do chat.
+    let scrollTimer = 0;
+    const onScroll = () => {
+      stop();
+      clearTimeout(scrollTimer);
+      scrollTimer = setTimeout(() => { scrollTimer = 0; resume(); }, 150);
     };
 
     const frame = (now) => {
@@ -615,6 +629,7 @@
     window.addEventListener('blur', onBlur, { passive: true });
     window.addEventListener('focus', onFocus, { passive: true });
     document.addEventListener('visibilitychange', onVisibility, { passive: true });
+    document.addEventListener('scroll', onScroll, { capture: true, passive: true });
 
     const attrObserver = observeAttrs(() => {
       if (disabled()) stop();
@@ -650,6 +665,8 @@
         window.removeEventListener('blur', onBlur);
         window.removeEventListener('focus', onFocus);
         document.removeEventListener('visibilitychange', onVisibility);
+        document.removeEventListener('scroll', onScroll, true);
+        clearTimeout(scrollTimer);
       },
     };
   }
@@ -679,7 +696,7 @@
     // us() do Infinity: revela o título caractere a caractere com chars do cs.
     const scramble = (text) => {
       if (timer) { clearInterval(timer); timer = 0; }
-      if (root.dataset.motion === 'reduce' || root.dataset.gbLite === 'on') {
+      if (root.dataset.motion === 'reduce') {
         finish(text);
         return;
       }
@@ -722,7 +739,7 @@
     wrap.addEventListener('mouseenter', () => glitch(260));
 
     const attrObserver = observeAttrs(() => {
-      if (root.dataset.motion === 'reduce' || root.dataset.gbLite === 'on' || root.dataset.am === 'off') {
+      if (root.dataset.motion === 'reduce' || root.dataset.am === 'off') {
         finish(PHRASES[index]);
       }
       syncJb();
@@ -1051,21 +1068,9 @@
     document.querySelectorAll('[data-gb-ap-current]').forEach(el => { el.textContent = theme.name; });
   }
 
-  let bgFxLayer = null;
-  function ensureBgFxLayer() {
-    if (bgFxLayer && bgFxLayer.isConnected) return bgFxLayer;
-    bgFxLayer = document.createElement('div');
-    bgFxLayer.className = 'gb-bgfx';
-    bgFxLayer.setAttribute('aria-hidden', 'true');
-    bgFxLayer.innerHTML = '<i></i><i></i><i></i><i></i><i></i>';
-    document.body.prepend(bgFxLayer);
-    return bgFxLayer;
-  }
-
   function applyBgFx(id, persist) {
     const next = BG_FX_IDS.has(id) ? id : 'matrix';
     root.dataset.gbBgfx = next;
-    ensureBgFxLayer();
     syncBgFxCards();
     if (persist) saveSettings({ bgFx: next });
     return next;
@@ -1084,12 +1089,12 @@
   // ---------------------------------------------------------- desempenho
   // O Windows pode estar com "animações" desligado (prefers-reduced-motion: reduce), o que
   // apagaria o fundo animado e o halo mesmo com os efeitos do app ligados. Com efeitos +
-  // movimento ligados e fora do Lite Mode, data-am="force" libera os canvases do skin;
-  // Lite Mode, movimento reduzido ou efeitos desligados devolvem o controle ao CSS/motion.
+  // movimento ligados, data-am="force" libera os canvases do skin; movimento reduzido
+  // ou efeitos desligados devolvem o controle ao CSS/motion.
   function syncFxForce() {
     const motion = window.ArchiveMotion;
     const fxOn = !motion || motion.fx !== false;
-    const want = fxOn && root.dataset.gbLite !== 'on' && root.dataset.motion !== 'reduce';
+    const want = fxOn && root.dataset.motion !== 'reduce';
     if (want) {
       if (root.dataset.am !== 'force') root.dataset.am = 'force';
     } else if (root.dataset.am === 'force') {
@@ -1100,7 +1105,6 @@
 
   function applyPerformance(settings) {
     if (!settings || typeof settings !== 'object') return;
-    root.dataset.gbLite = settings.liteMode === true ? 'on' : 'off';
     if (settings.gbMotion === false) root.dataset.motion = 'reduce';
     else if (root.dataset.motion === 'reduce') delete root.dataset.motion;
     root.dataset.gbXmas = settings.gbXmas === true ? 'on' : 'off';
@@ -1115,7 +1119,6 @@
   function syncPerformanceUI() {
     const s = appSettings || {};
     const set = (key, on) => document.querySelectorAll('[data-gb-ap="' + key + '"]').forEach(el => { if (el.checked !== on) el.checked = on; });
-    set('lite', s.liteMode === true);
     set('motion', s.gbMotion !== false);
     set('sounds', s.gbSounds !== false);
     set('xmas', s.gbXmas === true);
@@ -1220,7 +1223,7 @@
       '</section>',
       '<section class="gb-ap-section">',
       '<div class="gb-ap-section-head"><h3 class="gb-ap-section-title">Fundo animado</h3><span class="gb-ap-current" data-gb-ap-bgfx>Matrix</span></div>',
-      '<p class="gb-ap-section-sub">Movimento por trás da interface, no acento do tema ativo. Roda mesmo com as animações do Windows desligadas; some no Lite Mode, com movimento reduzido ou com os efeitos desligados.</p>',
+      '<p class="gb-ap-section-sub">Movimento por trás da interface, no acento do tema ativo. Roda mesmo com as animações do Windows desligadas; some com movimento reduzido ou com os efeitos desligados.</p>',
       '<div class="gb-ap-bg-grid" role="radiogroup" aria-label="Fundo animado">' + BG_FX.map(([id, name, desc]) => [
         '<button type="button" class="gb-ap-bg-card" role="radio" aria-checked="false" data-active="false" data-gb-bgfx-pick="' + id + '" title="' + desc + '">',
         '<span class="gb-ap-bg-preview" data-bgfx="' + id + '" aria-hidden="true"><i></i><i></i><i></i></span>',
@@ -1260,7 +1263,6 @@
       '<section class="gb-ap-section">',
       '<div class="gb-ap-section-head"><h3 class="gb-ap-section-title">Desempenho</h3></div>',
       '<div class="gb-ap-rows">',
-      apRow('lite', 'Lite Mode', 'Desliga animações, campos em movimento e efeitos para gastar menos CPU e bateria.'),
       apRow('motion', 'Movimento da interface', 'Scramble do título, flutuação da marca e transições do skin.'),
       apRow('sounds', 'Sons da interface', 'Cliques, abertura de painéis e sons do compositor.'),
       apRow('fx', 'Efeitos e animações', 'Campo de estrelas, halo de matriz sob o compositor, aura do logo e respiração da borda. Atalho: Ctrl+Alt+X.'),
@@ -1327,7 +1329,7 @@
         applyTheme('ink', true);
         applyBgFx('matrix', false);
         if (window.ArchiveMotion && window.ArchiveMotion.fx === false) window.ArchiveMotion.setFx(true);
-        saveSettings({ liteMode: false, gbMotion: true, gbSounds: true, gbXmas: false, infinityTheme: 'ink', bgFx: 'matrix' }).then(next => {
+        saveSettings({ gbMotion: true, gbSounds: true, gbXmas: false, infinityTheme: 'ink', bgFx: 'matrix' }).then(next => {
           applyPerformance(next);
           syncPerformanceUI();
           toast('Aparência restaurada ao padrão (Infinity Matrix).');
@@ -1382,8 +1384,7 @@
         return;
       }
       const on = input.checked;
-      const patch = key === 'lite' ? { liteMode: on }
-        : key === 'motion' ? { gbMotion: on }
+      const patch = key === 'motion' ? { gbMotion: on }
         : key === 'sounds' ? { gbSounds: on }
         : key === 'xmas' ? { gbXmas: on }
         : null;
@@ -1663,7 +1664,7 @@
       '<p class="gb-welcome-lead">Seu perfil está salvo. Boa sessão.</p>',
       '<div class="gb-welcome-update" data-gb-welcome-update data-state="idle">',
       '<img src="' + LOGO_SRC + '" alt="">',
-      '<span class="gb-welcome-update-copy"><span class="gb-welcome-update-title">Archive Code <span data-gb-welcome-version>v2.19.3</span></span><span class="gb-welcome-update-sub" data-gb-welcome-update-msg>Procurando atualizações…</span></span>',
+      '<span class="gb-welcome-update-copy"><span class="gb-welcome-update-title">Archive Code <span data-gb-welcome-version>v2.19.4</span></span><span class="gb-welcome-update-sub" data-gb-welcome-update-msg>Procurando atualizações…</span></span>',
       '<span class="gb-welcome-update-dot" aria-hidden="true"></span>',
       '</div>',
       '<div class="gb-welcome-summary" data-gb-welcome-summary></div>',
@@ -2241,7 +2242,6 @@
   function syncAll() {
     syncQueued = false;
     rememberSession();
-    ensureBgFxLayer();
     syncHero();
     syncAnchor();
     syncHalo();

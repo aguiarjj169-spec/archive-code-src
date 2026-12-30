@@ -10,8 +10,8 @@ const LANGUAGES = ['pt', 'en', 'es'];
 const MAX_COMMAND = 2000;
 const CLICK_SOUND_FILE = /^click-sound\.(?:mp3|wav|ogg|m4a|aac|flac|opus|webm)$/i;
 const INFINITY_THEMES = ['ink', 'obsidian-violet', 'cyber-cyan', 'emerald-matrix', 'amber-gold', 'crimson-velvet', 'midnight-cobalt', 'graphite-studio'];
-// Fundo animado do skin Infinity: matrix e o canvas de chuva; os demais sao camadas CSS.
-const BG_FX = ['matrix', 'aurora', 'stars', 'grid', 'waves', 'none'];
+// Fundo animado do skin Infinity: matrix e o canvas de chuva; none e o liso.
+const BG_FX = ['matrix', 'none'];
 const AVATAR_FILE = /^avatar\.(?:png|jpg|jpeg|webp|gif|bmp)$/i;
 const BANNER_FILE = /^banner\.(?:png|jpg|jpeg|webp|gif|bmp)$/i;
 const cleanText = (value, max) => (typeof value === 'string' ? value.replace(/[\r\n]+/g, ' ').trim().slice(0, max) : '');
@@ -71,7 +71,6 @@ module.exports = function createSettings(profile) {
       welcomeDone: saved.welcomeDone === true,
       // Aparencia do skin Infinity: tema, desempenho e sons.
       infinityTheme: INFINITY_THEMES.includes(saved.infinityTheme) ? saved.infinityTheme : 'ink',
-      liteMode: saved.liteMode === true,
       gbMotion: saved.gbMotion !== false,
       gbSounds: saved.gbSounds !== false,
       gbXmas: saved.gbXmas === true,
@@ -124,7 +123,6 @@ module.exports = function createSettings(profile) {
       discordHandle: value.discordHandle === undefined ? current.discordHandle : cleanText(value.discordHandle, 80),
       welcomeDone: value.welcomeDone === undefined ? current.welcomeDone : value.welcomeDone === true,
       infinityTheme: value.infinityTheme === undefined ? current.infinityTheme : (INFINITY_THEMES.includes(value.infinityTheme) ? value.infinityTheme : 'ink'),
-      liteMode: value.liteMode === undefined ? current.liteMode : value.liteMode === true,
       gbMotion: value.gbMotion === undefined ? current.gbMotion : value.gbMotion !== false,
       gbSounds: value.gbSounds === undefined ? current.gbSounds : value.gbSounds !== false,
       gbXmas: value.gbXmas === undefined ? current.gbXmas : value.gbXmas === true,

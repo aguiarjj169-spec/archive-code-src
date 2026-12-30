@@ -90,7 +90,7 @@
     section.className = 'settings-section archive-gateway-section';
     section.innerHTML = [
       '<h3 class="settings-section-title">Gateway de API local</h3>',
-      '<p class="archive-gw-desc">Exponha todos os modelos de texto ativos do Archive Code em uma única Base URL compatível com OpenAI (<code>/v1/chat/completions</code> e <code>/v1/models</code>) enquanto o app estiver aberto. Qualquer API key é aceita.</p>',
+      '<p class="archive-gw-desc">Exponha todos os modelos de texto ativos do Archive Code em uma única Base URL compatível com OpenAI (<code>/v1/chat/completions</code> e <code>/v1/models</code>) enquanto o app estiver aberto. Envie Authorization: Bearer archive-local.</p>',
       '<div class="archive-gw-panel">',
       '<div class="archive-gw-row">',
       '<div class="archive-gw-main"><span class="archive-gw-name">Ativar gateway</span><span class="archive-gw-status" data-state="stopped">Parado</span></div>',

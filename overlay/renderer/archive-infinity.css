@@ -2,7 +2,7 @@
    Carregado depois de archive-custom.css e archive-motion.css e antes do CSS nativo;
    por isso os seletores carregam html[data-archive-skin="infinity"] e !important onde o
    nativo (ou archive-tokens.css) tem a mesma especificidade.
-   Desliga com html[data-am="off"], data-motion="reduce" e data-gb-lite="on". */
+   Desliga com html[data-am="off"] e data-motion="reduce". */
 
 @font-face {
   font-family: Inter;
@@ -252,10 +252,7 @@ html[data-archive-skin="infinity"][data-motion="reduce"] .gb-void-ambient {
 html[data-archive-skin="infinity"][data-motion="reduce"] .gb-void-canvas,
 html[data-archive-skin="infinity"][data-motion="reduce"] .gb-composer-halo-canvas,
 html[data-archive-skin="infinity"][data-am="off"] .gb-void-canvas,
-html[data-archive-skin="infinity"][data-am="off"] .gb-composer-halo-canvas,
-html[data-archive-skin="infinity"][data-gb-lite="on"] .gb-void-ambient,
-html[data-archive-skin="infinity"][data-gb-lite="on"] .gb-void-canvas,
-html[data-archive-skin="infinity"][data-gb-lite="on"] .gb-composer-halo-canvas {
+html[data-archive-skin="infinity"][data-am="off"] .gb-composer-halo-canvas {
   display: none !important;
 }
 html[data-archive-skin="infinity"][data-am="off"] .gb-void-ambient {
@@ -269,7 +266,7 @@ html[data-archive-skin="infinity"] .gb-color-wave {
   contain: strict;
   mix-blend-mode: screen;
 }
-html[data-archive-skin="infinity"]:is([data-motion="reduce"], [data-gb-lite="on"], [data-am="off"]) .gb-color-wave {
+html[data-archive-skin="infinity"]:is([data-motion="reduce"], [data-am="off"]) .gb-color-wave {
   display: none;
 }
 
@@ -509,6 +506,7 @@ html[data-archive-skin="infinity"] [data-slot="composer-actions"] > :first-child
    comprimida: o botao tem sempre o mesmo tamanho (28px de altura). */
 html[data-archive-skin="infinity"] .archive-tools {
   flex-wrap: wrap !important;
+  justify-content: space-between !important;
   overflow: visible !important;
   border-bottom: 1px solid rgb(var(--studio-accent) / .08) !important;
   background: linear-gradient(90deg, rgb(var(--studio-accent) / .05), rgb(var(--studio-accent) / .015)) !important;
@@ -526,8 +524,8 @@ html[data-archive-skin="infinity"] .archive-tools-group {
   max-width: 100% !important;
   flex: 0 1 auto !important;
 }
-html[data-archive-skin="infinity"] .archive-tools-group-net { justify-content: flex-start !important; margin-right: auto !important; }
-html[data-archive-skin="infinity"] .archive-tools-group-actions { justify-content: flex-end !important; margin-left: auto !important; }
+html[data-archive-skin="infinity"] .archive-tools-group-net { justify-content: flex-start !important; }
+html[data-archive-skin="infinity"] .archive-tools-group-actions { justify-content: flex-end !important; }
 html[data-archive-skin="infinity"] .archive-tools-group > * { flex: 0 0 auto; }
 html[data-archive-skin="infinity"] .archive-tools button {
   display: inline-flex !important;
@@ -539,7 +537,7 @@ html[data-archive-skin="infinity"] .archive-tools button {
   background: rgba(255, 255, 255, .055) !important;
   border: 1px solid rgba(255, 255, 255, .10) !important;
   border-radius: 999px !important;
-  padding: 5px 11px !important;
+  padding: 5px 9px !important;
   font-family: Inter, ui-sans-serif, system-ui, sans-serif !important;
   font-size: 12px !important;
   line-height: 16px !important;
@@ -1324,14 +1322,6 @@ html[data-archive-skin="infinity"][data-motion="reduce"] :is(
 ) {
   animation: none !important;
   transition: none !important;
-}
-html[data-archive-skin="infinity"][data-gb-lite="on"] :is(
-  .gb-hero-logo-aura, .gb-hero-logo-slice, .gb-composer-halo-canvas, .gb-void-ambient, .gb-void-canvas, .gb-color-wave
-) {
-  display: none !important;
-}
-html[data-archive-skin="infinity"][data-gb-lite="on"] :is(.gb-hero-logo-img, form[data-component="composer"]) {
-  filter: none !important;
 }
 html[data-archive-skin="infinity"][data-am="off"] :is(form[data-component="composer"])::after {
   animation: none !important;
@@ -3258,16 +3248,10 @@ html[data-archive-skin="infinity"] .gb-ap-note[data-state="err"] { color: #fca5a
 @keyframes gb-welcome-eq { 0%, 100% { height: 25%; } 50% { height: 100%; } }
 @keyframes gb-welcome-blink { 0%, 100% { opacity: .3; } 50% { opacity: 1; } }
 
-/* modos leves: sem animacao nem blur nas novas telas */
-html[data-gb-lite="on"] .gb-welcome-card,
+/* movimento reduzido: sem animacao nem blur nas novas telas */
 html[data-motion="reduce"] .gb-welcome-card,
 html[data-am="off"] .gb-welcome-card { transition: none !important; opacity: 1 !important; transform: none !important; }
-html[data-gb-lite="on"] #gb-welcome,
 html[data-motion="reduce"] #gb-welcome { -webkit-backdrop-filter: none; backdrop-filter: none; }
-html[data-gb-lite="on"] .gb-welcome-hero-ring,
-html[data-gb-lite="on"] .gb-welcome-eq i,
-html[data-gb-lite="on"] .gb-welcome-music-art i,
-html[data-gb-lite="on"] .gb-welcome-update-dot,
 html[data-motion="reduce"] .gb-welcome-hero-ring,
 html[data-motion="reduce"] .gb-welcome-eq i,
 html[data-motion="reduce"] .gb-welcome-music-art i,
@@ -3658,7 +3642,7 @@ html[data-archive-skin="infinity"] .settings-screen .settings-panel [data-compon
   box-shadow: inset 0 1px #ffffff06 !important;
   transition: border-color .22s ease, box-shadow .24s var(--gb-spring);
 }
-html:not([data-motion="reduce"]):not([data-gb-lite="on"])[data-archive-skin="infinity"] .settings-screen .settings-panel [data-component="settings-list"] {
+html:not([data-motion="reduce"])[data-archive-skin="infinity"] .settings-screen .settings-panel [data-component="settings-list"] {
   animation: studio-card-in .4s var(--studio-curve) backwards;
 }
 html[data-archive-skin="infinity"] .settings-screen .settings-panel [data-component="settings-row"] {
@@ -3709,11 +3693,11 @@ html[data-archive-skin="infinity"] [data-component="switch"][data-checked] [data
   border-color: transparent !important;
   transform: translate(14px) !important;
 }
-html:not([data-motion="reduce"]):not([data-gb-lite="on"])[data-archive-skin="infinity"] .settings-screen .settings-panel [data-component="switch"] {
+html:not([data-motion="reduce"])[data-archive-skin="infinity"] .settings-screen .settings-panel [data-component="switch"] {
   transition: scale .35s cubic-bezier(.2, 1.65, .38, 1), box-shadow .25s;
 }
-html:not([data-motion="reduce"]):not([data-gb-lite="on"])[data-archive-skin="infinity"] .settings-screen .settings-panel [data-component="switch"]:hover { scale: 1.08; }
-html:not([data-motion="reduce"]):not([data-gb-lite="on"])[data-archive-skin="infinity"] .settings-screen .settings-panel [data-component="switch"]:active { scale: .94; }
+html:not([data-motion="reduce"])[data-archive-skin="infinity"] .settings-screen .settings-panel [data-component="switch"]:hover { scale: 1.08; }
+html:not([data-motion="reduce"])[data-archive-skin="infinity"] .settings-screen .settings-panel [data-component="switch"]:active { scale: .94; }
 
 /* tela estreita: a rail vira so a busca, sem cartao nem rodape */
 @container settings-screen (width<=799px) {
@@ -3739,8 +3723,8 @@ html:not([data-motion="reduce"]):not([data-gb-lite="on"])[data-archive-skin="inf
   }
 }
 
-/* modos leves e movimento reduzido */
-html[data-archive-skin="infinity"]:is([data-motion="reduce"], [data-gb-lite="on"]) .settings-screen *,
+/* movimento reduzido */
+html[data-archive-skin="infinity"][data-motion="reduce"] .settings-screen *,
 html[data-archive-skin="infinity"][data-am="off"] .settings-screen * {
   transition: none !important;
   animation: none !important;
@@ -4139,143 +4123,21 @@ html[data-archive-skin="infinity"] .archive-modal {
   background: var(--studio-surface-solid, color-mix(in srgb, var(--kit-bg-layer-01) 90%, #000)) !important;
 }
 
-/* ===== Fundo animado (camadas CSS por tema) ===== */
-html[data-archive-skin="infinity"] .gb-bgfx {
-  position: fixed;
-  inset: 0;
-  z-index: 1;
-  pointer-events: none;
-  overflow: hidden;
-  display: none;
-  /* Véu escuro sob o efeito: sobre a foto de papel de parede (clara) os traços somem;
-     o gradiente escurece a foto e dá contraste ao efeito sem tocar no composer. */
-  background:
-    radial-gradient(ellipse 92% 72% at 50% 38%, rgb(4 8 16 / .50), rgb(2 4 8 / .72) 78%),
-    linear-gradient(180deg, rgb(2 4 9 / .35), rgb(2 4 9 / .12) 40%, rgb(2 4 9 / .45));
-}
-html[data-archive-skin="infinity"][data-gb-bgfx]:is([data-gb-bgfx="aurora"], [data-gb-bgfx="stars"], [data-gb-bgfx="grid"], [data-gb-bgfx="waves"]) .gb-bgfx {
-  display: block;
-}
+/* ===== Fundo animado: Matrix (canvas) ou Liso ===== */
 /* Com foto do PC no fundo o canvas de matriz fica mais leve para a imagem aparecer junto. */
 html[data-archive-skin="infinity"][data-archive-wallpaper="on"][data-archive-wallpaper-image="on"] .gb-void-canvas { opacity: .52; }
-html[data-archive-skin="infinity"]:is([data-gb-bgfx="aurora"], [data-gb-bgfx="stars"], [data-gb-bgfx="grid"], [data-gb-bgfx="waves"], [data-gb-bgfx="none"]) .gb-void-canvas {
+html[data-archive-skin="infinity"][data-gb-bgfx="none"] .gb-void-canvas {
   display: none !important;
 }
 /* "Liso": sem fundo animado nenhum — some tambem o halo de matriz e o brilho sob o composer. */
 html[data-archive-skin="infinity"][data-gb-bgfx="none"] :is(.gb-composer-halo-canvas, [data-slot="new-session-composer"]::after) {
   display: none !important;
 }
-html[data-archive-skin="infinity"]:is([data-motion="reduce"], [data-gb-lite="on"]) .gb-bgfx,
-html[data-archive-skin="infinity"][data-am="off"] .gb-bgfx {
-  display: none !important;
-}
-
-/* aurora: manchas de luz lentas no acento do tema */
-html[data-archive-skin="infinity"][data-gb-bgfx="aurora"] .gb-bgfx i {
-  position: absolute;
-  inset: auto;
-  width: 62vmax;
-  height: 62vmax;
-  border-radius: 50%;
-  filter: blur(64px);
-  opacity: .60;
-  background: radial-gradient(circle, color-mix(in srgb, rgb(var(--studio-tint)) 55%, #38bdf8) 0%, transparent 66%);
-  animation: gb-bgfx-aurora 26s ease-in-out infinite alternate;
-}
-html[data-archive-skin="infinity"][data-gb-bgfx="aurora"] .gb-bgfx i:nth-child(1) { top: -24vmax; left: -14vmax; }
-html[data-archive-skin="infinity"][data-gb-bgfx="aurora"] .gb-bgfx i:nth-child(2) { top: -10vmax; right: -22vmax; width: 50vmax; height: 50vmax; opacity: .54; background: radial-gradient(circle, color-mix(in srgb, rgb(var(--studio-tint)) 55%, #a78bfa) 0%, transparent 66%); animation-duration: 33s; animation-delay: -8s; }
-html[data-archive-skin="infinity"][data-gb-bgfx="aurora"] .gb-bgfx i:nth-child(3) { bottom: -30vmax; left: 18vmax; width: 56vmax; height: 56vmax; opacity: .50; background: radial-gradient(circle, color-mix(in srgb, rgb(var(--studio-tint)) 55%, #2dd4bf) 0%, transparent 66%); animation-duration: 38s; animation-delay: -15s; }
-html[data-archive-skin="infinity"][data-gb-bgfx="aurora"] .gb-bgfx i:nth-child(4) { bottom: -26vmax; right: -10vmax; width: 44vmax; height: 44vmax; opacity: .46; background: radial-gradient(circle, color-mix(in srgb, rgb(var(--studio-tint)) 55%, #60a5fa) 0%, transparent 66%); animation-duration: 30s; animation-delay: -4s; }
-@keyframes gb-bgfx-aurora {
-  0% { transform: translate3d(0, 0, 0) scale(1); }
-  50% { transform: translate3d(6vmax, 4vmax, 0) scale(1.12); }
-  100% { transform: translate3d(-4vmax, 7vmax, 0) scale(.94); }
-}
-
-/* estrelas: campo de pontos em deriva lenta */
-/* O campo de estrelas substitui o background do layer: as duas primeiras camadas sao o
-   mesmo veu escuro dos outros efeitos, as demais sao os pontos. */
-html[data-archive-skin="infinity"][data-gb-bgfx="stars"] .gb-bgfx {
-  background-image:
-    radial-gradient(ellipse 92% 72% at 50% 38%, rgb(4 8 16 / .50), rgb(2 4 8 / .72) 78%),
-    linear-gradient(180deg, rgb(2 4 9 / .35), rgb(2 4 9 / .12) 40%, rgb(2 4 9 / .45)),
-    radial-gradient(2px 2px at 22px 34px, rgb(var(--studio-tint) / 1), transparent 100%),
-    radial-gradient(1.5px 1.5px at 128px 96px, rgb(var(--studio-tint) / .85), transparent 100%),
-    radial-gradient(2.5px 2.5px at 62px 148px, rgb(var(--studio-tint) / .95), transparent 100%),
-    radial-gradient(1.5px 1.5px at 190px 40px, rgb(var(--studio-tint) / .75), transparent 100%),
-    radial-gradient(2px 2px at 88px 210px, rgb(var(--studio-tint) / .90), transparent 100%),
-    radial-gradient(1.5px 1.5px at 152px 22px, rgb(var(--studio-tint) / .70), transparent 100%),
-    radial-gradient(2px 2px at 226px 172px, rgb(var(--studio-tint) / .80), transparent 100%);
-  background-size: auto, auto, 240px 240px, 320px 320px, 400px 400px, 280px 280px, 460px 460px, 360px 360px, 300px 300px;
-  opacity: .9;
-  animation: gb-bgfx-stars 90s linear infinite;
-  -webkit-mask-image: linear-gradient(180deg, transparent 0%, #000 12%, #000 88%, transparent 100%);
-  mask-image: linear-gradient(180deg, transparent 0%, #000 12%, #000 88%, transparent 100%);
-}
-@keyframes gb-bgfx-stars {
-  from { background-position: 0 0, 0 0, 0 0, 0 0, 0 0, 0 0, 0 0, 0 0, 0 0; }
-  to { background-position: 0 0, 0 0, -120px 240px, -160px 320px, -200px 400px, -140px 280px, -230px 460px, -180px 360px, -150px 300px; }
-}
-
-/* grade: horizonte neon em perspectiva */
-html[data-archive-skin="infinity"][data-gb-bgfx="grid"] .gb-bgfx::before {
-  content: "";
-  position: absolute;
-  left: -25%;
-  right: -25%;
-  bottom: -6%;
-  height: 58%;
-  background-image:
-    linear-gradient(rgb(var(--studio-tint) / .60) 1px, transparent 1px),
-    linear-gradient(90deg, rgb(var(--studio-tint) / .60) 1px, transparent 1px);
-  background-size: 48px 48px;
-  transform: perspective(520px) rotateX(63deg);
-  transform-origin: 50% 100%;
-  -webkit-mask-image: linear-gradient(180deg, transparent 0%, #000 42%);
-  mask-image: linear-gradient(180deg, transparent 0%, #000 42%);
-  opacity: .88;
-  animation: gb-bgfx-grid 2.8s linear infinite;
-}
-html[data-archive-skin="infinity"][data-gb-bgfx="grid"] .gb-bgfx::after {
-  content: "";
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 52%;
-  height: 2px;
-  background: linear-gradient(90deg, transparent, color-mix(in srgb, rgb(var(--studio-tint)) 60%, #38bdf8), transparent);
-  box-shadow: 0 0 28px 6px color-mix(in srgb, rgb(var(--studio-tint)) 45%, #38bdf8);
-  opacity: .9;
-}
-@keyframes gb-bgfx-grid {
-  from { background-position: 0 0, 0 0; }
-  to { background-position: 0 48px, 0 0; }
-}
-
-/* ondas: camadas suaves subindo e descendo */
-html[data-archive-skin="infinity"][data-gb-bgfx="waves"] .gb-bgfx i {
-  position: absolute;
-  left: -20%;
-  right: -20%;
-  bottom: -18%;
-  height: 52%;
-  border-radius: 46% 54% 0 0 / 58% 58% 0 0;
-  background: radial-gradient(ellipse at 50% 0%, color-mix(in srgb, rgb(var(--studio-tint)) 55%, #38bdf8) 0%, transparent 72%);
-  filter: blur(18px);
-  opacity: .50;
-  animation: gb-bgfx-wave 16s ease-in-out infinite alternate;
-}
-html[data-archive-skin="infinity"][data-gb-bgfx="waves"] .gb-bgfx i:nth-child(2) { left: -34%; right: 4%; height: 46%; opacity: .42; background: radial-gradient(ellipse at 50% 0%, color-mix(in srgb, rgb(var(--studio-tint)) 55%, #2dd4bf) 0%, transparent 72%); animation-duration: 21s; animation-delay: -6s; }
-html[data-archive-skin="infinity"][data-gb-bgfx="waves"] .gb-bgfx i:nth-child(3) { left: 2%; right: -36%; height: 42%; opacity: .36; background: radial-gradient(ellipse at 50% 0%, color-mix(in srgb, rgb(var(--studio-tint)) 55%, #a78bfa) 0%, transparent 72%); animation-duration: 25s; animation-delay: -12s; }
-@keyframes gb-bgfx-wave {
-  0% { transform: translate3d(-3%, 2%, 0) scaleY(.92); }
-  100% { transform: translate3d(4%, -5%, 0) scaleY(1.10); }
-}
 
 /* cartoes do seletor de fundo no painel Aparência e desempenho */
 html[data-archive-skin="infinity"] .gb-ap-bg-grid {
   display: grid;
-  grid-template-columns: repeat(6, minmax(0, 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 9px;
 }
 html[data-archive-skin="infinity"] .gb-ap-bg-card {
@@ -4317,35 +4179,6 @@ html[data-archive-skin="infinity"] .gb-ap-bg-preview::before {
   inset: 0;
   background: radial-gradient(ellipse 70% 80% at 50% 100%, rgb(var(--studio-tint) / .45), transparent 72%);
 }
-html[data-archive-skin="infinity"] .gb-ap-bg-preview[data-bgfx="aurora"]::before {
-  background:
-    radial-gradient(circle at 26% 30%, rgb(var(--studio-tint) / .65), transparent 58%),
-    radial-gradient(circle at 78% 68%, rgb(var(--studio-tint) / .45), transparent 60%);
-}
-html[data-archive-skin="infinity"] .gb-ap-bg-preview[data-bgfx="stars"]::before {
-  background-image:
-    radial-gradient(1px 1px at 14% 26%, rgb(var(--studio-tint) / .9), transparent 100%),
-    radial-gradient(1px 1px at 42% 64%, rgb(var(--studio-tint) / .7), transparent 100%),
-    radial-gradient(1px 1px at 66% 30%, rgb(var(--studio-tint) / .8), transparent 100%),
-    radial-gradient(1px 1px at 84% 72%, rgb(var(--studio-tint) / .6), transparent 100%),
-    radial-gradient(1px 1px at 30% 86%, rgb(var(--studio-tint) / .5), transparent 100%);
-}
-html[data-archive-skin="infinity"] .gb-ap-bg-preview[data-bgfx="grid"]::before {
-  inset: 40% -20% -30% -20%;
-  background-image:
-    linear-gradient(rgb(var(--studio-tint) / .7) 1px, transparent 1px),
-    linear-gradient(90deg, rgb(var(--studio-tint) / .7) 1px, transparent 1px);
-  background-size: 14px 14px;
-  transform: perspective(60px) rotateX(58deg);
-  transform-origin: 50% 100%;
-  -webkit-mask-image: linear-gradient(180deg, transparent, #000 45%);
-  mask-image: linear-gradient(180deg, transparent, #000 45%);
-}
-html[data-archive-skin="infinity"] .gb-ap-bg-preview[data-bgfx="waves"]::before {
-  inset: 40% -10% -20% -10%;
-  border-radius: 46% 54% 0 0 / 60% 60% 0 0;
-  background: radial-gradient(ellipse at 50% 0%, rgb(var(--studio-tint) / .65), transparent 72%);
-}
 html[data-archive-skin="infinity"] .gb-ap-bg-preview[data-bgfx="matrix"]::before {
   background-image: repeating-linear-gradient(180deg, rgb(var(--studio-tint) / .55) 0 2px, transparent 2px 7px);
   background-size: 9px 100%;
@@ -4361,9 +4194,6 @@ html[data-archive-skin="infinity"] .gb-ap-bg-name {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-}
-@container settings-screen (width<=680px) {
-  html[data-archive-skin="infinity"] .gb-ap-bg-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
 
 /* ===== Configurações clean: so as abas que importam ===== */

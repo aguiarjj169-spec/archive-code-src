@@ -71,7 +71,11 @@
     settings = value;
     const root = document.documentElement;
     root.style.setProperty('--archive-wallpaper-opacity', String(Number(value.opacity) || 0.72));
-    root.style.setProperty('--archive-wallpaper-blur', (Number(value.blur) || 0) + 'px');
+    const wallpaperBlur = Math.max(0, Number(value.blur) || 0);
+    root.style.setProperty('--archive-wallpaper-blur', wallpaperBlur + 'px');
+    // filter so entra quando ha desfoque: blur(0px) em tela cheia custa uma passada de
+    // composicao por quadro e nao muda nada visualmente.
+    root.dataset.archiveWallpaperBlur = wallpaperBlur > 0 ? 'on' : 'off';
     root.dataset.archiveCompact = String(!!value.compact);
     root.dataset.archivePalette = ['tropa', 'aurora', 'nebula', 'grid', 'mono'].includes(value.background) ? value.background : 'tropa';
     root.dataset.archiveWallpaper = value.wallpaper === false ? 'off' : 'on';
@@ -3641,7 +3645,6 @@
       bar.setAttribute('aria-label', 'Archive Code');
       bar.innerHTML = `
         <div class="archive-tools-group archive-tools-group-net">
-          <span class="archive-proxy" title="Estado da rede (WARP)">…</span>
           <button type="button" class="archive-rotate" title="Rotacionar o IP pelo método escolhido no botão Rede (na barra)">Rotacionar IP</button>
           <button type="button" class="archive-autowarp" aria-pressed="false" title="Auto-rotação: ao aparecer a mensagem de limite grátis no chat, troca o IP pelo método escolhido e envia a continuação">Auto-rotação</button>
           <button type="button" class="archive-system" title="Voltar à conexão normal do computador (sem WARP/VPN)">Internet normal</button>

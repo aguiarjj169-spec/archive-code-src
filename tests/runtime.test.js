@@ -1,4 +1,4 @@
-// Teste do runtime Archive Code 2.19.3: resolve caminhos, inicializa em diretorios temporarios,
+// Teste do runtime Archive Code 2.19.4: resolve caminhos, inicializa em diretorios temporarios,
 // confere conteudo semeado, sincronizacao .opencode, MCP unico archive-skills (nativo + SKW por proxy),
 // ditado de modelo unico, preferencias, atualizador GitHub, WARP em modo proxy e recursos do overlay.
 const fs = require('node:fs');
@@ -310,7 +310,7 @@ const checks = {
       e.ARCHIVE_PROFILE_ROOT === paths.profile && e.ARCHIVE_CONFIG_ROOT === paths.config && e.ARCHIVE_INSTALL_ROOT === install && !('OPENCODE_CONFIG' in e);
   })(),
   defaultPort: DEFAULT_PORT === 3088 && state.port === undefined,
-  runtimeVersion: RUNTIME_VERSION === '2.19.3' && MCP_NAME === 'archive-skills' && SKW_MCP_NAME === 'SKW-CRACKER-V3' && LEGACY_MCP_NAMES.includes('SKW-CRACKER-V3') && LEGACY_MCP_NAMES.includes('skw-crack-v3-mcp'),
+  runtimeVersion: RUNTIME_VERSION === '2.19.4' && MCP_NAME === 'archive-skills' && SKW_MCP_NAME === 'SKW-CRACKER-V3' && LEGACY_MCP_NAMES.includes('SKW-CRACKER-V3') && LEGACY_MCP_NAMES.includes('skw-crack-v3-mcp'),
   mcpEmbedded: Array.isArray(mcp?.command) && mcp.command[0] === paths.node && mcp.command[1] === paths.mcpServer && mcp.command.includes('--mcp') && mcp.command.includes('all') && mcp.enabled === true,
   mcpSingle: mcpKeys.length === 1 && mcpKeys[0] === MCP_NAME && projectMcpKeys.length === 1 && projectMcpKeys[0] === MCP_NAME,
   mcpLegacyRemoved: LEGACY_MCP_NAMES.every(n => !config.mcp?.[n]) && !projectConfig.mcp?.['SKW-CRACKER-V2'] && !projectConfig.mcp?.[SKW_MCP_NAME] && !cleanConfig.mcp?.[SKW_MCP_NAME] && !cleanConfig.mcp?.['skw-crack-v3-mcp'],
@@ -339,7 +339,7 @@ const checks = {
   syncMcp: Array.isArray(projectMcp?.command) && projectMcp.command.includes(paths.mcpServer) && projectMcp.enabled === true,
   syncSkwMerged: projectConfig.mcp?.[SKW_MCP_NAME] === undefined && projectMcpKeys.length === 1,
   syncManifestMcp: Array.isArray(sync.mcp) && sync.mcp.length === 1 && sync.mcp[0] === MCP_NAME,
-  mcpServerInit: initResult?.serverInfo?.name === 'archive-skills' && initResult?.serverInfo?.version === '2.19.3',
+  mcpServerInit: initResult?.serverInfo?.name === 'archive-skills' && initResult?.serverInfo?.version === '2.19.4',
   mcpTools: Array.isArray(toolsResult?.tools) && toolsResult.tools.some(t => t.name === 'skill_router_suggest') && toolsResult.tools.length >= 51 && ['screen_info', 'screen_capture', 'screen_ocr', 'screen_stream_start', 'screen_stream_stop', 'screen_stream_status', 'screen_look', 'screen_burst', 'screen_watch', 'window_list', 'window_focus', 'window_action', 'mouse_move', 'mouse_click', 'mouse_drag', 'mouse_scroll', 'keyboard_type', 'keyboard_key', 'keyboard_state', 'clipboard', 'ui_find', 'ui_invoke'].every(n => toolsResult.tools.some(t => t.name === n))
     && skwNames.every(n => toolsResult.tools.some(t => t.name === 'skw_' + n && /^\[SKW CRACKER V3\]/.test(t.description || ''))),
   mcpSkwProxy: skwStatusIsError === false && skwStatusText.includes('SKW CRACK V3') && skwStatusText.includes('status_cracker') && skwAmbienteText.trim().length > 0 && byId(7)?.result?.isError !== true,
@@ -741,7 +741,7 @@ checks.autoWarpRegex = (() => {
 })();
 checks.autoWarpTailScan = customJs.includes('for (let i = rows.length - 1; i >= 0; i--)') && customJs.includes("if (tag === 'UserMessage') break;") && customJs.includes("if (tag !== 'Error' && tag !== 'Notice') continue;") && !customJs.includes("last.getAttribute('data-timeline-row') !== 'Error'");
 checks.autoWarpIpc = mainCustom.includes("ipcMain.handle('archive:auto-warp-get'") && mainCustom.includes("ipcMain.handle('archive:auto-warp-set'") && mainCustom.includes('archive-auto-warp.json') && preloadIndex.includes("invoke('archive:auto-warp-get')") && preloadIndex.includes("invoke('archive:auto-warp-set'");
-const autoWarpIpOnly = !/account-limit|LIMITE CONTA|Cota gratis da conta|reset em/i.test(customJs) && !/account-limit|LIMITE CONTA|Cota gratis da conta/i.test(mainCustom) && customJs.includes("state.Reason !== 'ok' || !state.Address || state.Changed !== true") && customJs.includes('while (autoWarpEnabled)') && customJs.includes('AUTO_WARP_RETRY_MS') && customJs.includes('autoWarpAttempt(verified)') && customJs.includes("toast('Auto WARP: ' + trocado + '. Continuação enviada.'") && customJs.includes("prefix + ' · rotacionando'") && customJs.includes("prefix + ' ON'") && customJs.includes('INTERNET NORMAL') && customJs.includes("prefix + ' OFF'") && customJs.includes('IP trocado') && customJs.includes('class="archive-proxy"') && customJs.includes('class="archive-system"') && customJs.includes('>Internet normal<') && customJs.includes('async function useSystem') && customJs.includes('api.useSystem()') && customCss.includes('.archive-proxy') && customCss.includes('.archive-system') && mainCustom.includes("ipcMain.handle('archive:warp'") && mainCustom.includes("ipcMain.handle('archive:system'") && mainCustom.includes('network.useSystem()') && preloadIndex.includes("invoke('archive:warp')") && preloadIndex.includes("invoke('archive:system')") && preloadIndex.includes('useSystem:');
+const autoWarpIpOnly = !/account-limit|LIMITE CONTA|Cota gratis da conta|reset em/i.test(customJs) && !/account-limit|LIMITE CONTA|Cota gratis da conta/i.test(mainCustom) && customJs.includes("state.Reason !== 'ok' || !state.Address || state.Changed !== true") && customJs.includes('while (autoWarpEnabled)') && customJs.includes('AUTO_WARP_RETRY_MS') && customJs.includes('autoWarpAttempt(verified)') && customJs.includes("toast('Auto WARP: ' + trocado + '. Continuação enviada.'") && customJs.includes("prefix + ' · rotacionando'") && customJs.includes("prefix + ' ON'") && customJs.includes('INTERNET NORMAL') && customJs.includes("prefix + ' OFF'") && customJs.includes('IP trocado') && customJs.includes('class="archive-system"') && customJs.includes('>Internet normal<') && customJs.includes('async function useSystem') && customJs.includes('api.useSystem()') && customCss.includes('.archive-proxy') && customCss.includes('.archive-system') && mainCustom.includes("ipcMain.handle('archive:warp'") && mainCustom.includes("ipcMain.handle('archive:system'") && mainCustom.includes('network.useSystem()') && preloadIndex.includes("invoke('archive:warp')") && preloadIndex.includes("invoke('archive:system')") && preloadIndex.includes('useSystem:');
 checks.autoWarpIpOnly = autoWarpIpOnly;
 checks.warpRotateButton = customJs.includes('archive-net-pill') && customJs.includes('archive-net-panel') && customJs.includes('Rotacionar IP') && customJs.includes('async function rotateWarp') && customJs.includes('api.rotate()') && customJs.includes("bar.querySelectorAll('.archive-rotate')") && customJs.includes('class="archive-rotate" title="Rotacionar o IP') && customJs.includes('class="archive-system"') && customJs.includes('class="archive-autowarp"') && !customJs.includes('>WarpRotate<') && customJs.includes('Rotacionar, auto-rotação e internet normal ficam na barrinha do compositor.');
 // v2.19.3: a barra do compositor quebra em linhas por grupos (rede e acoes), sem nowrap,
@@ -919,17 +919,19 @@ checks.themeSurfaces = infinityCss.includes('html[data-archive-skin="infinity"] 
   && infinityCss.includes('rgb(var(--studio-tint) / .15) !important');
 checks.layerStack = customCss.includes('#root { position: relative; z-index: 3;')
   && /#archive-shade \{[^}]*z-index: 2;/.test(customCss)
-  && /html\[data-archive-skin="infinity"\] \.gb-bgfx \{[^}]*z-index: 1;/.test(infinityCss)
+  && !infinityCss.includes('.gb-bgfx')
   && /html\[data-archive-skin="infinity"\] \.gb-void-ambient \{[^}]*z-index: 1;/.test(infinityCss)
   && customJs.includes("root.dataset.archiveWallpaperImage = dataUrl ? 'on' : 'off'")
   && infinityCss.includes('[data-archive-wallpaper-image="on"] .gb-void-canvas { opacity: .52; }');
 // v2.18.0: Configurações clean — linhas inúteis podadas e abas secundárias escondidas.
 checks.settingsClean = infinityJs.includes('pruneSettingsRows') && infinityJs.includes('PRUNED_ROW_ACTIONS') && infinityJs.includes('gbRowHidden') && !infinityJs.includes('Detalhes de Natal') && !infinityJs.includes('gb-ap-account')
   && infinityCss.includes('[data-gb-row-hidden="1"]') && infinityCss.includes('[data-value="notifications"]') && infinityCss.includes('[data-value="browser"]');
-// v2.18.0: fundo animado escolhível (matriz, aurora, estrelas, grade, ondas, nenhum).
-checks.bgFx = infinityJs.includes('BG_FX') && infinityJs.includes('ensureBgFxLayer') && infinityJs.includes('data-bgfx') && infinityCss.includes('.gb-bgfx') && infinityCss.includes('data-bgfx="aurora"')
-  && ['matrix', 'aurora', 'stars', 'grid', 'waves', 'none'].every(fx => infinityJs.includes("'" + fx + "'"))
-  && fs.readFileSync(path.join(runtime, 'agents-settings.cjs'), 'utf8').includes('BG_FX');
+// v2.19.4: fundo animado só tem Matrix (canvas) e Liso; aurora/estrelas/grade/ondas saíram.
+const agentsSettingsSrc = fs.readFileSync(path.join(runtime, 'agents-settings.cjs'), 'utf8');
+checks.bgFx = infinityJs.includes('BG_FX') && infinityJs.includes('data-bgfx') && infinityCss.includes('data-bgfx="matrix"')
+  && ['matrix', 'none'].every(fx => infinityJs.includes("'" + fx + "'"))
+  && !infinityJs.includes('ensureBgFxLayer') && !infinityJs.includes("'aurora', 'Aurora'") && !infinityJs.includes("'stars', 'Estrelas'") && !infinityJs.includes("'grid', 'Grade'") && !infinityJs.includes("'waves', 'Ondas'")
+  && agentsSettingsSrc.includes("BG_FX = ['matrix', 'none']");
 // v2.19.2: fundo animado "Liso" apaga tambem o halo de matriz e o brilho sob o composer;
 // save de tema/fundo nao reverte mais no reload (overlay de pendencias + sync de settings).
 checks.bgFxLiso = infinityJs.includes('bgFxCurrent') && infinityJs.includes("bgFxCurrent() === 'none'") && infinityJs.includes("bgFxCurrent() !== 'matrix'") && infinityJs.includes("'data-gb-bgfx'")
@@ -937,14 +939,32 @@ checks.bgFxLiso = infinityJs.includes('bgFxCurrent') && infinityJs.includes("bgF
 checks.settingsSync = infinityJs.includes('let pendingPatch') && infinityJs.includes('function withPending') && infinityJs.includes('function clearPending') && infinityJs.includes('archive:settings-sync')
   && !infinityJs.includes('themeSaveTimer = setTimeout')
   && customJs.includes("addEventListener('archive:settings-sync'") && customJs.includes('if (result?.settings) apply(result.settings);');
-// v2.19.3: fundo animado ganha veu escuro e tracos mais fortes (aurora/estrelas/grade/ondas
-// somem sobre a foto clara de papel de parede); update-check usa a rede do Chromium (proxy/
-// certificados do Windows) com retry e mensagem que mostra a causa real do erro.
-checks.bgFxContrast = infinityCss.includes('radial-gradient(ellipse 92% 72% at 50% 38%, rgb(4 8 16 / .50), rgb(2 4 8 / .72) 78%)')
-  && infinityCss.includes('color-mix(in srgb, rgb(var(--studio-tint)) 55%, #38bdf8)')
-  && /\[data-gb-bgfx="stars"\] \.gb-bgfx \{[\s\S]{0,900}background-size: auto, auto, 240px 240px/.test(infinityCss)
-  && /\[data-gb-bgfx="grid"\] \.gb-bgfx::after \{[\s\S]{0,400}bottom: 52%/.test(infinityCss)
-  && /\[data-gb-bgfx="aurora"\] \.gb-bgfx i \{[\s\S]{0,320}opacity: \.60/.test(infinityCss);
+// v2.19.4: Lite Mode removido; fundo animado só Matrix/Liso (sem camadas CSS .gb-bgfx);
+// blur do papel de parede consertado; barra do composer sem o chip de proxy; scroll do
+// chat mais leve (canvas pausam durante a rolagem, linhas fora da viewport não são pintadas,
+// animação de mensagem não segura camada depois de terminar); update-check usa a rede do
+// Chromium (proxy/certificados do Windows) com retry e mensagem com a causa real do erro.
+const motionCss = fs.readFileSync(path.join(appOut, 'renderer', 'archive-motion.css'), 'utf8');
+checks.liteModeRemoved = !customJs.includes('liteMode') && !infinityJs.includes('gbLite') && !infinityJs.includes('liteMode') && !infinityJs.includes('Lite Mode') && !infinityJs.includes('data-gb-lite')
+  && !infinityCss.includes('data-gb-lite') && !agentsSettingsSrc.includes('liteMode');
+checks.bgFxOnlyMatrixLiso = !infinityCss.includes('.gb-bgfx') && !infinityCss.includes('gb-bgfx-aurora') && !infinityCss.includes('gb-bgfx-stars') && !infinityCss.includes('gb-bgfx-grid') && !infinityCss.includes('gb-bgfx-wave')
+  && !infinityCss.includes('data-bgfx="aurora"') && !infinityCss.includes('data-bgfx="stars"') && !infinityCss.includes('data-bgfx="grid"') && !infinityCss.includes('data-bgfx="waves"')
+  && !infinityCss.includes('radial-gradient(ellipse 92% 72% at 50% 38%') && !infinityCss.includes('repeat(6, minmax(0, 1fr))');
+checks.wallpaperBlurFix = customJs.includes("root.dataset.archiveWallpaperBlur = wallpaperBlur > 0 ? 'on' : 'off'")
+  && customCss.includes('--archive-wallpaper-filter: saturate(1)')
+  && customCss.includes('html[data-archive-wallpaper-blur="on"] #archive-wallpaper { filter: blur(var(--archive-wallpaper-blur)) var(--archive-wallpaper-filter, saturate(1)); }')
+  && !customCss.includes('--archive-wallpaper-filter: none');
+checks.toolbarClean = !customJs.includes('class="archive-proxy"')
+  && customCss.includes('flex-wrap: wrap; justify-content: space-between; gap: 8px 10px;')
+  && customCss.includes('.archive-tools-group-net { justify-content: flex-start; }') && customCss.includes('.archive-tools-group-actions { justify-content: flex-end; }')
+  && infinityCss.includes('justify-content: space-between !important;') && infinityCss.includes('padding: 5px 9px !important;')
+  && !infinityCss.includes('margin-right: auto !important;') && !infinityCss.includes('margin-left: auto !important;');
+checks.scrollPerf = (infinityJs.match(/document\.addEventListener\('scroll', onScroll, \{ capture: true, passive: true \}\)/g) || []).length >= 2
+  && infinityJs.includes('scrollTimer = setTimeout(() => { scrollTimer = 0; start(); }, 150)')
+  && infinityJs.includes('scrollTimer = setTimeout(() => { scrollTimer = 0; resume(); }, 150)')
+  && customCss.includes('[data-component="session-turn"] [data-timeline-row]') && customCss.includes('content-visibility: auto;') && customCss.includes('contain-intrinsic-size: auto 140px;')
+  && motionCss.includes('animation: am-msg-in .28s var(--am-ease) backwards;')
+  && customJs.includes('root.dataset.archiveWallpaperBlur');
 checks.updaterNetworkFallback = updatesMain.includes('net.fetch') && updatesMain.includes('function describeFetchError') && updatesMain.includes('function networkFetch')
   && updatesMain.includes('UPDATE_RETRY_DELAY_MS') && updatesMain.includes('Falha de rede ao consultar ')
   && !updatesMain.includes('signal: AbortSignal.timeout(GITHUB_TIMEOUT_MS)')

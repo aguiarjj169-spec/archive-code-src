@@ -139,10 +139,12 @@ form[data-component="composer"]:focus-within {
 }
 
 /* ---------- Entradas de conteúdo ---------- */
-[data-component="message"] { animation: am-msg-in .28s var(--am-ease) both; }
-dialog[open] { animation: am-dialog-in .26s var(--am-ease) both; }
-.archive-net-panel { animation: am-panel-in .24s var(--am-ease) both; }
-.archive-toast, #archive-toast { animation: am-pop-in .26s var(--am-bounce) both; }
+/* backwards (nao both): depois da animacao o transform volta a none. Com both o quadro
+   final ficava fixo e cada mensagem virava uma camada propria, o que pesava a rolagem. */
+[data-component="message"] { animation: am-msg-in .28s var(--am-ease) backwards; }
+dialog[open] { animation: am-dialog-in .26s var(--am-ease) backwards; }
+.archive-net-panel { animation: am-panel-in .24s var(--am-ease) backwards; }
+.archive-toast, #archive-toast { animation: am-pop-in .26s var(--am-bounce) backwards; }
 
 /* Brilho varrendo o título enquanto a sessão gera */
 [data-slot="session-title"][data-busy="true"] {

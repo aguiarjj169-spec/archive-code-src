@@ -2,6 +2,18 @@
 
 Mudanças notáveis do Archive Code. As versões seguem o padrão `2.x.y` do aplicativo; o histórico completo de commits fica em `git log`.
 
+## 2.19.4 — 2026-12-30
+
+### Interface
+
+- **Fundo animado só com Matrix ou Liso**: aurora, estrelas, grade e ondas saíram inteiros — camadas `.gb-bgfx` no CSS, keyframes (`gb-bgfx-aurora`, `gb-bgfx-stars`, `gb-bgfx-grid`, `gb-bgfx-wave`), cartões no seletor e o `ensureBgFxLayer` do JS. `BG_FX` agora é `['matrix', 'none']` no renderer e no runtime (`agents-settings.cjs`); valor antigo salvo (`aurora`, `stars`, `grid`, `waves`) cai em Matrix. O grid do seletor virou 2 colunas.
+- **Barra do compositor sem o chip de proxy**: o `<span class="archive-proxy">` saiu do markup; os dois grupos (`archive-tools-group-net` e `archive-tools-group-actions`) alinham por `justify-content: space-between` no CSS base e no skin Infinity, sem `margin-right/left: auto` e com padding `5px 9px` no botão do skin. O CSS de `.archive-proxy` ficou (os handlers ainda atualizam o estado quando o elemento existir).
+- **Blur do papel de parede consertado**: a paleta `tropa` declarava `--archive-wallpaper-filter: none`, o que tornava `blur(Npx) none` inválido e descartava o filtro inteiro. O fallback virou `saturate(1)` e o filtro só entra com `html[data-archive-wallpaper-blur="on"]` (`root.dataset.archiveWallpaperBlur = wallpaperBlur > 0 ? 'on' : 'off'`).
+- **Lite Mode removido**: saíram `data-gb-lite`/`liteMode` do renderer, do CSS do skin, do runtime (`agents-settings.cjs`) e do preview — atributo, regras, linha no painel, reset e observador.
+- **Scroll do chat mais leve**: os canvases de fundo e do halo pausam durante a rolagem (listener `scroll` em captura, `passive: true`) e voltam 150 ms depois do último evento; linhas `[data-timeline-row]` dentro de `session-turn` usam `content-visibility: auto` com `contain-intrinsic-size: auto 140px` e `overscroll-behavior: contain`; as animações de mensagem/diálogo/painel/toast passaram de `both` para `backwards` (não seguram camada depois de terminar).
+- **Ajuda do gateway corrigida**: o texto do provedor local agora diz `Envie Authorization: Bearer archive-local.` no lugar de "Qualquer API key é aceita.".
+- **Versão 2.19.4** no app, runtime, MCP (`archive-skills`) e instalador.
+
 ## 2.19.3 — 2026-12-30
 
 ### Interface

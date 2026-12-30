@@ -8,7 +8,7 @@
 // Estrutura: aguiarjj169-spec/archive-code-src e o repo privado com o codigo-fonte (recebe o push);
 // aguiarjj169-spec/archive-code-src e o repo publico so com releases e o instalador (o updater consulta ele).
 //
-// Uso: node tools/publish-release.cjs [--tag v2.19.3] [--repo owner/name] [--source-repo owner/name]
+// Uso: node tools/publish-release.cjs [--tag v2.19.4] [--repo owner/name] [--source-repo owner/name]
 //        [--notes tools/release-notes-<tag>.md] [--dist dist] [--keep-old] [--dry-run]
 //   --repo         repo publico que recebe a release (default aguiarjj169-spec/archive-code-src)
 //   --source-repo  repo privado que recebe o git push (default aguiarjj169-spec/archive-code-src)
@@ -31,7 +31,7 @@ const flag = name => {
   return value && !value.startsWith('--') ? value : true;
 };
 
-const tag = String(typeof flag('--tag') === 'string' ? flag('--tag') : 'v2.19.3');
+const tag = String(typeof flag('--tag') === 'string' ? flag('--tag') : 'v2.19.4');
 // repo publico: so releases (o updater do app consulta /releases/latest daqui).
 const repo = String(typeof flag('--repo') === 'string' ? flag('--repo') : 'aguiarjj169-spec/archive-code-src');
 // repo privado: codigo-fonte; origin do git local aponta para ele.
