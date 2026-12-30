@@ -3,7 +3,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/aguiarjj169-spec/archive-code/releases"><img alt="Versão" src="https://img.shields.io/badge/vers%C3%A3o-2.18.2-0a84ff?style=for-the-badge" /></a>
+  <a href="https://github.com/aguiarjj169-spec/archive-code-src/releases"><img alt="Versão" src="https://img.shields.io/badge/vers%C3%A3o-2.18.3-0a84ff?style=for-the-badge" /></a>
   <img alt="Plataforma" src="https://img.shields.io/badge/Windows-10%20%2F%2011-111827?style=for-the-badge&logo=windows11&logoColor=white" />
   <a href="LICENSE"><img alt="Licença" src="https://img.shields.io/badge/licen%C3%A7a-MIT-30d158?style=for-the-badge" /></a>
   <img alt="Base" src="https://img.shields.io/badge/base-OpenCode%202.5.2-6b7280?style=for-the-badge" />
@@ -15,7 +15,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/aguiarjj169-spec/archive-code/releases"><b>Baixar instalador</b></a>
+  <a href="https://github.com/aguiarjj169-spec/archive-code-src/releases"><b>Baixar instalador</b></a>
   &nbsp;·&nbsp;
   <a href="#o-que-tem-dentro">Recursos</a>
   &nbsp;·&nbsp;
@@ -27,7 +27,7 @@
 </p>
 
 > [!IMPORTANT]
-> **Versão 2.18.2.** Instalador sem assinatura Authenticode: o SmartScreen pode mostrar "Editor desconhecido" no primeiro download. Confira o SHA-256 publicado no release antes de executar. Requer Windows 10/11 x64 e cerca de 1,2 GB livres. Bugs e ideias vão nas [issues](https://github.com/aguiarjj169-spec/archive-code/issues).
+> **Versão 2.18.3.** Instalador sem assinatura Authenticode: o SmartScreen pode mostrar "Editor desconhecido" no primeiro download. Confira o SHA-256 publicado no release antes de executar. Requer Windows 10/11 x64 e cerca de 1,2 GB livres. Bugs e ideias vão nas [issues](https://github.com/aguiarjj169-spec/archive-code-src/issues).
 
 <p align="center">
   <img src="docs/assets/preview.png" alt="Tela inicial do Archive Code com barra de rede, compositor e microfone" width="100%" />
@@ -63,7 +63,7 @@ O motor continua sendo o OpenCode (MIT, `LICENSE`); o overlay, o runtime, o gate
 
 ## Download e instalação
 
-1. Baixe o `ArchiveCode-Setup.exe` no [release mais recente](https://github.com/aguiarjj169-spec/archive-code/releases) (cerca de 900 MB, payload embutido).
+1. Baixe o `ArchiveCode-Setup.exe` no [release mais recente](https://github.com/aguiarjj169-spec/archive-code-src/releases) (cerca de 900 MB, payload embutido).
 2. Confira o hash (o mesmo publicado em `ArchiveCode-Setup.exe.sha256` e no digest do asset):
 
    ```powershell

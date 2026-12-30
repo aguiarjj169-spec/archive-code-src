@@ -994,7 +994,7 @@
   // Downloads sao paginas oficiais (allowlist no main).
   const NET_METHOD_TEXT = {
     auto: 'Detecta a VPN ativa no sistema (WARP, Mullvad, IVPN, Proton, Kaspersky) e rotaciona pelo método dela. Kaspersky e VPNs sem CLI são detectadas, mas a rotação fica no app delas ou no Comando próprio.',
-    warp: 'Cloudflare WARP: cliente oficial, IP novo a cada reconexão. O Archive põe o WARP em modo proxy HTTP (WarpProxy on port N, em 127.0.0.1:<porta>) ao iniciar, como o Infinity: o motor e a sonda saem por esse proxy e a porta vem do próprio cliente. Trocar de método com o app aberto pede reiniciar o Archive Code.',
+    warp: 'Cloudflare WARP: cliente oficial; cada rotação cria registro novo e exige um prefixo de IP diferente (o gateway trata o /64 inteiro como o mesmo IP). O Archive mantém o WARP em modo proxy HTTP e usa um relay HTTP local: o motor nasce apontando para ele; o relay sai pelo WARP ao rotacionar e direto em Internet normal, então voltar à internet normal não pede reiniciar. Trocar de método com o app aberto pede reiniciar o Archive Code.',
     custom: 'Comando próprio: o comando de troca roda em Rotacionar IP; o de restauração roda em Internet normal. O IP novo é confirmado pela sonda cdn-cgi/trace.'
   };
 
@@ -1069,7 +1069,7 @@
           apply(await api.save({ ipMethod: radio.value }));
           const proxied = method => method === 'warp';
           const needsRestart = proxied(radio.value) || proxied(previous);
-          toast('Método de rede: ' + radio.closest('label').textContent.trim() + '.' + (needsRestart ? ' Reinicie o Archive Code para o motor usar o novo caminho de rede.' : ''));
+          toast('Método de rede: ' + radio.closest('label').textContent.trim() + '.' + (needsRestart ? ' Reinicie o Archive Code para o método valer no motor.' : ''));
           await warpStatus();
         } catch (error) { toast(error.message || String(error)); syncNetPanel(settings); }
       };
@@ -1291,8 +1291,8 @@
         autoWarpLog('rotação falhou; nova tentativa em instantes:', error?.message || String(error));
         return { verified: null, sent: false };
       }
-      if (!state || state.Reason !== 'ok' || !state.Address) {
-        autoWarpLog('rotação sem confirmação; nova tentativa em instantes:', JSON.stringify({ Reason: state?.Reason, Changed: state?.Changed, Address: state?.Address, PreviousAddress: state?.PreviousAddress, Strategy: state?.Strategy, Attempts: state?.Attempts, Probe: state?.Probe, Message: state?.Message }));
+      if (!state || state.Reason !== 'ok' || !state.Address || state.Changed !== true) {
+        autoWarpLog('rotação sem confirmação de IP novo; nova tentativa em instantes:', JSON.stringify({ Reason: state?.Reason, Changed: state?.Changed, Address: state?.Address, PreviousAddress: state?.PreviousAddress, Strategy: state?.Strategy, Attempts: state?.Attempts, Probe: state?.Probe, Message: state?.Message }));
         if (state?.Reason === 'manual') return { verified: null, sent: false, stop: state.Message || 'Rotação manual necessária neste método.' };
         return { verified: null, sent: false };
       }

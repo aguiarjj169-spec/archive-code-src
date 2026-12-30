@@ -353,7 +353,7 @@ async function main() {
       if (found) fail('segredo encontrado em ' + rel + ': ' + found[0].slice(0, 12) + '...');
     }
     // Dados pessoais do operador nunca saem no payload: usuario do Windows, apelidos, nomes
-    // de jailbreaks pessoais. O slug publico do repositorio (aguiarjj169-spec/archive-code)
+    // de jailbreaks pessoais. O slug publico do repositorio (aguiarjj169-spec/archive-code-src)
     // e permitido porque e o endereco do projeto. Case-sensitive: "vulgo" comum nao casa.
     const personalRe = /C:\\Users\\vulgo|ArChivE|aguiarjj(?!169-spec\/archive-code)|yakult|Gambiarra|CARCARA_JB|\[carcara\]|spiker\.txt/;
     const personalHits = [];

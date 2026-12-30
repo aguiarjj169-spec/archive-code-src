@@ -401,7 +401,7 @@ namespace ArchiveSetup
                     key.SetValue("EstimatedSize", (int)Math.Min(int.MaxValue, Math.Max(1024L, installedBytes / 1024L)), RegistryValueKind.DWord);
                     key.SetValue("NoModify", 1, RegistryValueKind.DWord);
                     key.SetValue("NoRepair", 1, RegistryValueKind.DWord);
-                    key.SetValue("URLInfoAbout", "https://github.com/aguiarjj169-spec/archive-code", RegistryValueKind.String);
+                    key.SetValue("URLInfoAbout", "https://github.com/aguiarjj169-spec/archive-code-src", RegistryValueKind.String);
                 }
                 return "Registro: Archive Code listado em Aplicativos/Programas e Recursos";
             }

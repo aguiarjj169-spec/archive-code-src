@@ -1,4 +1,5 @@
 const net = require('node:net');
+const http = require('node:http');
 const { initialize, resolvePaths, environment } = require('./paths.cjs');
 const createSettings = require('./agents-settings.cjs');
 const warpLib = require('./warp.cjs');
@@ -13,6 +14,119 @@ let vpnController = null;
 let configDir = '';
 let warpProxyState = { ready: false, error: '', port: 0 };
 let ipOptions = { ipMethod: 'warp', ipCommand: '', ipRestore: '', effort: 'auto' };
+
+// Relay HTTP local entre o motor e a saida escolhida. O motor nasce com HTTP_PROXY
+// apontando para ca (o env nao muda em tempo de execucao); em modo 'warp' o relay
+// encaminha para o proxy HTTP do WARP e em modo 'direct' conecta direto no destino.
+// Assim "Internet normal" funciona na hora, sem reiniciar o Archive Code, e "Rotacionar
+// IP" volta o relay para o WARP sem reiniciar o motor.
+let relayState = { server: null, port: 0, mode: 'direct', upstream: 0 };
+
+function relayTarget(authority) {
+  const text = String(authority || '').trim();
+  const match = /^\[([^\]]+)\]:(\d+)$/.exec(text) || /^([^:\/]+):(\d+)$/.exec(text);
+  if (match) return { host: match[1], port: Number(match[2]) || 443 };
+  return { host: text.replace(/^\[|\]$/g, ''), port: 443 };
+}
+
+function relayConnect(req, client, head) {
+  const target = relayTarget(req.url);
+  const useWarp = relayState.mode === 'warp' && relayState.upstream > 0;
+  const fail = () => { try { client.end('HTTP/1.1 502 Bad Gateway\r\nConnection: close\r\n\r\n'); } catch {} };
+  if (!target.host) { fail(); return; }
+  if (!useWarp) {
+    const upstream = net.connect(target.port, target.host);
+    upstream.once('connect', () => {
+      client.write('HTTP/1.1 200 Connection Established\r\n\r\n');
+      if (head && head.length) upstream.write(head);
+      upstream.pipe(client);
+      client.pipe(upstream);
+      upstream.once('close', () => client.destroy());
+      client.once('close', () => upstream.destroy());
+    });
+    upstream.once('error', fail);
+    client.once('error', () => upstream.destroy());
+    return;
+  }
+  const authority = target.host + ':' + target.port;
+  const upstream = net.connect(relayState.upstream, '127.0.0.1');
+  let header = Buffer.alloc(0);
+  let ready = false;
+  upstream.once('connect', () => {
+    upstream.write('CONNECT ' + authority + ' HTTP/1.1\r\nHost: ' + authority + '\r\n\r\n');
+  });
+  upstream.on('data', function onData(chunk) {
+    if (ready) return;
+    header = Buffer.concat([header, chunk]);
+    if (header.length > 16384 && header.indexOf('\r\n\r\n') < 0) { upstream.destroy(); fail(); return; }
+    const split = header.indexOf('\r\n\r\n');
+    if (split < 0) return;
+    upstream.removeListener('data', onData);
+    const statusLine = header.subarray(0, header.indexOf('\r\n')).toString('latin1');
+    const code = Number(statusLine.split(' ')[1]);
+    if (code !== 200) { upstream.destroy(); fail(); return; }
+    ready = true;
+    client.write('HTTP/1.1 200 Connection Established\r\n\r\n');
+    const rest = header.subarray(split + 4);
+    if (rest.length) client.write(rest);
+    if (head && head.length) upstream.write(head);
+    upstream.pipe(client);
+    client.pipe(upstream);
+    upstream.once('close', () => client.destroy());
+    client.once('close', () => upstream.destroy());
+  });
+  upstream.once('error', fail);
+  client.once('error', () => upstream.destroy());
+}
+
+function relayRequest(req, res) {
+  let target;
+  try { target = new URL(req.url); } catch { res.writeHead(400); res.end(); return; }
+  const headers = { ...req.headers, host: target.host };
+  delete headers['proxy-connection'];
+  delete headers['proxy-authorization'];
+  const useWarp = relayState.mode === 'warp' && relayState.upstream > 0;
+  const options = useWarp
+    ? { host: '127.0.0.1', port: relayState.upstream, method: req.method, path: target.href, headers }
+    : { host: target.hostname, port: Number(target.port) || 80, method: req.method, path: (target.pathname || '/') + (target.search || ''), headers };
+  const upstream = http.request(options, answer => {
+    res.writeHead(answer.statusCode || 502, answer.headers);
+    answer.pipe(res);
+  });
+  upstream.on('error', () => { try { res.writeHead(502); res.end(); } catch {} });
+  req.pipe(upstream);
+}
+
+function startRelay() {
+  if (relayState.server) return Promise.resolve(relayState.port);
+  return new Promise((resolve, reject) => {
+    const server = http.createServer(relayRequest);
+    server.on('connect', relayConnect);
+    server.once('error', reject);
+    server.listen(0, '127.0.0.1', () => {
+      server.removeListener('error', reject);
+      server.on('error', () => {});
+      server.unref();
+      relayState.server = server;
+      relayState.port = server.address().port;
+      resolve(relayState.port);
+    });
+  });
+}
+
+function setRelayMode(mode, upstreamPort) {
+  if (mode === 'warp') {
+    if (Number(upstreamPort) > 0) relayState.upstream = Number(upstreamPort);
+    relayState.mode = relayState.upstream > 0 ? 'warp' : 'direct';
+  } else {
+    relayState.mode = 'direct';
+  }
+  return { ...relayState, server: undefined };
+}
+
+function relayInfo() {
+  return { port: relayState.port, mode: relayState.mode, upstream: relayState.upstream };
+}
 
 // Le a escolha de rede salva pelo overlay (archive-ui.json no config do Archive).
 function readIpOptions() {
@@ -119,39 +233,56 @@ async function waitPortOpen(port, timeoutMs) {
   }
 }
 
-// Garante o WARP em modo proxy HTTP local e devolve a porta que o motor deve usar em
-// HTTP_PROXY. A conexao do WARP passa a existir so para quem entra pelo proxy; a sonda
-// e a rotacao do warp.cjs tambem entram por ele.
-async function ensureWarpProxyMode(deps = {}) {
-  const run = deps.run || (args => warpLib.run(args));
-  const connected = deps.connected || warpConnectedNow;
-  const waitConnected = deps.waitConnected || waitWarpConnected;
-  const waitPort = deps.waitPort || waitPortOpen;
-  let settings = await run(['settings']);
-  let port = parseWarpProxyPort(settings);
-  let switched = false;
-  if (!port) {
-    await run(['mode', 'proxy']);
-    switched = true;
-    port = parseWarpProxyPort(await run(['settings']));
-  }
-  if (!port) {
-    await run(['proxy', 'port', String(WARP_PROXY_PORT)]);
-    port = parseWarpProxyPort(await run(['settings'])) || WARP_PROXY_PORT;
-  }
-  if (!(await connected())) {
-    try { await run(['connect']); } catch {}
-    if (!(await waitConnected(true, 12000))) throw Error('O proxy local do Cloudflare WARP não conectou.');
-  }
-  if (!(await waitPort(port, switched ? 5000 : 7000))) {
-    // Troca de modo com a conexao antiga de pe: reinicia para o proxy subir.
-    try { await run(['disconnect']); } catch {}
-    await waitConnected(false, 6000);
-    try { await run(['connect']); } catch {}
-    if (!(await waitConnected(true, 12000))) throw Error('O proxy local do Cloudflare WARP não conectou.');
-    if (!(await waitPort(port, 8000))) throw Error('O proxy HTTP do Cloudflare WARP não abriu a porta ' + port + '.');
-  }
-  return port;
+// Garante o WARP em modo proxy HTTP local e devolve a porta que o relay usa para sair
+// pelo tunel. O WARP em modo proxy sobe para quem entra pelo proxy; a sonda e a rotacao
+// do warp.cjs tambem entram por ele. Uma unica chamada em voo: boot e prepare compartilham
+// a mesma tentativa em vez de disparar dois `mode proxy`/`connect` em paralelo.
+let warpProxyPending = null;
+
+function ensureWarpProxyMode(deps = {}) {
+  if (warpProxyPending) return warpProxyPending;
+  const attempt = (async () => {
+    try {
+      if (warpController && typeof warpController.systemMode === 'function' && warpController.systemMode()) return 0;
+    } catch {}
+    const run = deps.run || (args => warpLib.run(args));
+    const connected = deps.connected || warpConnectedNow;
+    const waitConnected = deps.waitConnected || waitWarpConnected;
+    const waitPort = deps.waitPort || waitPortOpen;
+    let settings = await run(['settings']);
+    let port = parseWarpProxyPort(settings);
+    let switched = false;
+    if (!port) {
+      await run(['mode', 'proxy']);
+      switched = true;
+      port = parseWarpProxyPort(await run(['settings']));
+    }
+    if (!port) {
+      await run(['proxy', 'port', String(WARP_PROXY_PORT)]);
+      port = parseWarpProxyPort(await run(['settings'])) || WARP_PROXY_PORT;
+    }
+    if (!(await connected())) {
+      try { await run(['connect']); } catch {}
+      if (!(await waitConnected(true, 12000))) throw Error('O proxy local do Cloudflare WARP não conectou.');
+    }
+    if (!(await waitPort(port, switched ? 5000 : 7000))) {
+      // Troca de modo com a conexao antiga de pe: reinicia para o proxy subir.
+      try { await run(['disconnect']); } catch {}
+      await waitConnected(false, 6000);
+      try { await run(['connect']); } catch {}
+      if (!(await waitConnected(true, 12000))) throw Error('O proxy local do Cloudflare WARP não conectou.');
+      if (!(await waitPort(port, 8000))) throw Error('O proxy HTTP do Cloudflare WARP não abriu a porta ' + port + '.');
+    }
+    setRelayMode('warp', port);
+    warpProxyState = { ready: true, error: '', port };
+    return port;
+  })();
+  const pending = attempt.catch(error => {
+    warpProxyState = { ...warpProxyState, ready: false, error: error?.message || String(error) };
+    throw error;
+  }).finally(() => { if (warpProxyPending === pending) warpProxyPending = null; });
+  warpProxyPending = pending;
+  return pending;
 }
 
 async function prepare(options = {}) {
@@ -160,17 +291,33 @@ async function prepare(options = {}) {
   const env = removeLegacyProxy(environment(paths));
   const opts = readIpOptions();
   if (opts.ipMethod === 'warp') {
-    // WARP proxy local: tenta rapido (max 6s) para NAO travar o boot.
-    // Se falhar/demorar, sobe sem proxy; a UI conecta depois pelo botao Rede.
+    // O motor sempre recebe o relay local no env; o relay comeca em 'direct' para o app
+    // funcionar mesmo sem WARP e passa a 'warp' quando o proxy do WARP responde. Se o
+    // operador escolheu Internet normal (systemMode), o relay fica direto e o WARP nao
+    // reconecta sozinho no proximo boot.
     try {
-      const p = ensureWarpProxyMode();
-      p.catch(() => {}); // evita unhandled rejection se o timeout ganhar a corrida
-      const port = await Promise.race([
-        p,
-        new Promise((_, rej) => setTimeout(() => rej(new Error('warp connect timeout')), 6000))
-      ]);
-      setProxyEnv(env, 'http://127.0.0.1:' + port);
-      warpProxyState = { ready: true, error: '', port };
+      const relayPort = await startRelay();
+      setRelayMode('direct');
+      setProxyEnv(env, 'http://127.0.0.1:' + relayPort);
+      warpProxyState = { ready: true, error: '', port: 0 };
+      const systemChosen = !!(warpController && typeof warpController.systemMode === 'function' && warpController.systemMode());
+      if (!systemChosen) {
+        // WARP proxy local: tenta rapido (max 6s) para NAO travar o boot; se demorar,
+        // o relay fica direto e passa para WARP sozinho quando a conexao terminar.
+        const p = ensureWarpProxyMode();
+        p.catch(() => {}); // evita unhandled rejection
+        try {
+          await Promise.race([
+            p,
+            new Promise((_, rej) => setTimeout(() => rej(new Error('warp connect timeout')), 6000))
+          ]);
+        } catch (error) {
+          if (relayState.mode !== 'warp') {
+            setRelayMode('direct');
+            warpProxyState = { ...warpProxyState, ready: false, error: error?.message || String(error), port: 0 };
+          }
+        }
+      }
     } catch (error) {
       warpProxyState = { ready: false, error: error?.message || String(error), port: 0 };
     }
@@ -187,12 +334,30 @@ async function status(overrides) {
   return result;
 }
 
-function rotate(overrides) {
-  return active({ ...readIpOptions(), ...(overrides || {}) }).rotate();
+async function rotate(overrides) {
+  const options = { ...readIpOptions(), ...(overrides || {}) };
+  const result = await active(options).rotate();
+  if (options.ipMethod === 'warp' && result && result.Connected) {
+    if (!(relayState.mode === 'warp' && relayState.upstream > 0)) {
+      try {
+        const port = await ensureWarpProxyMode();
+        if (port) setRelayMode('warp', port);
+      } catch {}
+    }
+  }
+  return result;
 }
 
-function useSystem(overrides) {
-  return active(overrides).useSystem();
+async function useSystem(overrides) {
+  const options = { ...readIpOptions(), ...(overrides || {}) };
+  const previousMode = relayState.mode;
+  if (options.ipMethod === 'warp') setRelayMode('direct');
+  try {
+    return await active(options).useSystem();
+  } catch (error) {
+    if (options.ipMethod === 'warp' && previousMode === 'warp' && relayState.upstream > 0) setRelayMode('warp');
+    throw error;
+  }
 }
 
 module.exports = {
@@ -203,6 +368,9 @@ module.exports = {
   setProxyEnv,
   parseWarpProxyPort,
   ensureWarpProxyMode,
+  startRelay,
+  setRelayMode,
+  relayInfo,
   status,
   rotate,
   useSystem

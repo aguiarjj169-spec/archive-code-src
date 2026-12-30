@@ -343,7 +343,7 @@ const appPkg = JSON.parse(fs.readFileSync(appPkgPath, 'utf8'));
 // `name` e identidade interna (userData/atalhos do Electron); o nome visivel e productName.
 appPkg.name = 'archive-desktop';
 appPkg.productName = 'Archive Code';
-appPkg.version = '2.18.2';
+appPkg.version = '2.18.3';
 appPkg.desktopName = 'ai.archive.desktop.desktop';
 appPkg.author = { name: 'Archive' };
 delete appPkg.homepage;
@@ -413,7 +413,7 @@ pruneAvDir(path.join(runtimeDst, 'defaults', 'skills'));
 if (avResidue) log('residuos de skills bloqueadas removidos da instalacao:', avResidue, 'entrada(s)');
 fs.writeFileSync(path.join(runtimeDst, 'package.json'), JSON.stringify({
   name: 'archive-runtime',
-  version: '2.18.2',
+  version: '2.18.3',
   private: true,
   type: 'commonjs',
   dependencies: { 'jsonc-parser': '3.3.1' }
@@ -537,8 +537,8 @@ for (const skillName of ['skw-master-orchestrator', 'anti-tamper-patcher', 'auto
 }
 if (!fs.readFileSync(path.join(runtimeDst, 'archive-skills.cjs'), 'utf8').includes('archive-skills')) fail('archive-skills.cjs sem MCP archive-skills');
 const pathsFinal = fs.readFileSync(path.join(runtimeDst, 'paths.cjs'), 'utf8');
-if (!pathsFinal.includes("const VERSION = '2.18.2'") || !pathsFinal.includes("ARCHIVE-BOOT:9") || !pathsFinal.includes('normalizeAgentModes') || !pathsFinal.includes("normalizeAgentModes(paths)") || !pathsFinal.includes('STAGE_AGENTS') || !pathsFinal.includes("entry.mode = 'subagent'") || !pathsFinal.includes("'mode: subagent'") || !pathsFinal.includes('applyEffort') || !pathsFinal.includes("'SKW-CRACKER-V3'") || !pathsFinal.includes("'SKW-CRACKER-V2'") || !pathsFinal.includes("'skw-crack-v3-mcp'") || !pathsFinal.includes('skw-cracker')) {
-  fail('paths.cjs sem VERSION 2.18.2, boot v9, agentes de etapa como subagent (seletor so com master), applyEffort ou limpeza dos MCPs SKW legados');
+if (!pathsFinal.includes("const VERSION = '2.18.3'") || !pathsFinal.includes("ARCHIVE-BOOT:9") || !pathsFinal.includes('normalizeAgentModes') || !pathsFinal.includes("normalizeAgentModes(paths)") || !pathsFinal.includes('STAGE_AGENTS') || !pathsFinal.includes("entry.mode = 'subagent'") || !pathsFinal.includes("'mode: subagent'") || !pathsFinal.includes('applyEffort') || !pathsFinal.includes("'SKW-CRACKER-V3'") || !pathsFinal.includes("'SKW-CRACKER-V2'") || !pathsFinal.includes("'skw-crack-v3-mcp'") || !pathsFinal.includes('skw-cracker')) {
+  fail('paths.cjs sem VERSION 2.18.3, boot v9, agentes de etapa como subagent (seletor so com master), applyEffort ou limpeza dos MCPs SKW legados');
 }
 if (pathsFinal.includes("entry.mode = 'all'") || /mode:\s*all\b/.test(pathsFinal)) fail('paths.cjs ainda forca agentes de etapa no seletor (mode all)');
 if (pathsFinal.includes("mcp:{'archive-skills':")) fail('paths.cjs ainda grava bloco mcp duplicado legado');
@@ -618,7 +618,7 @@ if (!cuPs1Final.includes('ArchiveNative') || !cuPs1Final.includes("'window_list'
 const streamPs1Final = fs.readFileSync(path.join(runtimeDst, 'screen-stream.ps1'), 'utf8');
 if (!streamPs1Final.includes('ArchiveScreenStream') || !streamPs1Final.includes('/frame.jpg') || !streamPs1Final.includes('/stream')) fail('screen-stream.ps1 incompleto');
 const warpFinal = fs.readFileSync(path.join(runtimeDst, 'warp.cjs'), 'utf8');
-if (!warpFinal.includes('rotate-keys') || !warpFinal.includes('warp-burned.json') || !warpFinal.includes("reason: 'rate-limit'") || !warpFinal.includes('IP novo verificado') || !warpFinal.includes('WARP reconectado; IP atual: ') || warpFinal.includes('ip-burned') || warpFinal.includes('Nenhum IP novo conseguiu') || /account-limit|ResetAt|formatDuration/.test(warpFinal)) fail('warp.cjs v3 incompleto');
+if (!warpFinal.includes('rotate-keys') || !warpFinal.includes('warp-burned.json') || !warpFinal.includes("reason: 'rate-limit'") || !warpFinal.includes('IP novo verificado') || !warpFinal.includes('WARP reconectou; IP atual: ') || warpFinal.includes('ip-burned') || warpFinal.includes('Nenhum IP novo conseguiu') || /account-limit|ResetAt|formatDuration/.test(warpFinal)) fail('warp.cjs v3 incompleto');
 if (!warpFinal.includes('traceViaProxy') || !warpFinal.includes('warpProxyPort') || !warpFinal.includes('WarpProxy on port')) fail('warp.cjs sem a sonda pelo proxy HTTP do WARP (CONNECT + settings)');
 log('runtime validado:', runtimeSkillsCount, 'skills, MCP unico archive-skills (33 nativas + 18 SKW via proxy) + computer-use');
 for (const file of [path.join(outDir, 'main', 'index.js'), path.join(outDir, 'main', desktopIndex), path.join(outDir, 'main', 'service-Cvpkkwh_.js')]) {
@@ -912,9 +912,17 @@ for (const marker of ['vertical-tabs-mount"] .gb-v6-sb-footer', 'pill.dataset.do
 if (customRendererFinal.includes('archive-skills-open') || customRendererFinal.includes('class="archive-fx"') || customRendererFinal.includes('class="archive-sound-choose"')) fail('renderer 2.18.2 ainda com linhas removidas de Preferencias');
 if (!motionJsFinal.includes("CustomEvent('archive:fx'")) fail('archive-motion.js 2.18.2 sem evento archive:fx');
 const finalPkgCheck = JSON.parse(fs.readFileSync(appPkgPath, 'utf8'));
-if (finalPkgCheck.version !== '2.18.2') fail('package.json do app com versao ' + finalPkgCheck.version + ' (esperado 2.18.2)');
+if (finalPkgCheck.version !== '2.18.3') fail('package.json do app com versao ' + finalPkgCheck.version + ' (esperado 2.18.3)');
 const runtimePkgCheck = JSON.parse(fs.readFileSync(path.join(runtimeDst, 'package.json'), 'utf8'));
-if (runtimePkgCheck.version !== '2.18.2') fail('runtime/package.json com versao ' + runtimePkgCheck.version + ' (esperado 2.18.2)');
+if (runtimePkgCheck.version !== '2.18.3') fail('runtime/package.json com versao ' + runtimePkgCheck.version + ' (esperado 2.18.3)');
+// v2.18.3: toast fora do botao Enviar, relay local do WARP (Internet normal sem reiniciar),
+// rotacao so com prefixo /64 novo, AutoWARP sem loop de limite imediato e updater no repo certo.
+if (!/\.archive-toast\s*\{[^}]*top:\s*16px[^}]*pointer-events:\s*none/s.test(customCssFinal)) fail('CSS 2.18.3 sem toast no topo e sem captura de clique');
+if (!networkFinal.includes('startRelay') || !networkFinal.includes('relayState') || !networkFinal.includes('setRelayMode') || !networkFinal.includes('function relayConnect') || !networkFinal.includes('warpProxyPending')) fail('network.cjs 2.18.3 sem relay HTTP local/single-flight do WARP');
+if (!warpFinal.includes('function ipPrefix') || !warpFinal.includes('function isFreshIp') || !warpFinal.includes("Reason: !finalIp ? 'network' : fresh ? 'ok' : 'unchanged'") || !warpFinal.includes('systemMode')) fail('warp.cjs 2.18.3 sem checagem de prefixo /64, unchanged ou systemMode');
+if (!autoWarpFinal.includes('limitStormMs') || !autoWarpFinal.includes('immediate: true') || !autoWarpFinal.includes('state.lastContinuation') || !autoWarpFinal.includes('delete state.lastContinuation[streakKey]') || !autoWarpFinal.includes('function ipPrefix') || !autoWarpFinal.includes("strategies = ['registration-new', 'reconnect', 'rotate-keys']")) fail('autowarp.mjs 2.18.3 sem backoff de limite imediato ou prefixo /64');
+if (!customRendererFinal.includes('state.Changed !== true') || !customRendererFinal.includes('relay HTTP local')) fail('renderer 2.18.3 sem exigir Changed ou sem texto do relay');
+if (!updFinal.includes('aguiarjj169-spec/archive-code-src')) fail('archive-updates.js 2.18.3 fora do repositorio archive-code-src');
 const cliCheckBuf = fs.readFileSync(cliExe);
 if (cliCheckBuf.indexOf(CLI_PATCH_TO) < 0 || cliCheckBuf.indexOf(CLI_PATCH_FROM) >= 0) fail('opencode-cli.exe sem o patch da compactacao (piso 8192)');
 if (fs.readFileSync(cliVersionFile, 'utf8').trim() !== CLI_STAGE_VERSION) fail('opencode-cli.version diferente de ' + CLI_STAGE_VERSION);

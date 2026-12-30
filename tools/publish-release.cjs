@@ -6,11 +6,11 @@
 //   4. Apaga as releases antigas e as tags delas (--keep-old desliga isso).
 //
 // Estrutura: aguiarjj169-spec/archive-code-src e o repo privado com o codigo-fonte (recebe o push);
-// aguiarjj169-spec/archive-code e o repo publico so com releases e o instalador (o updater consulta ele).
+// aguiarjj169-spec/archive-code-src e o repo publico so com releases e o instalador (o updater consulta ele).
 //
-// Uso: node tools/publish-release.cjs [--tag v2.18.2] [--repo owner/name] [--source-repo owner/name]
+// Uso: node tools/publish-release.cjs [--tag v2.18.3] [--repo owner/name] [--source-repo owner/name]
 //        [--notes tools/release-notes-<tag>.md] [--dist dist] [--keep-old] [--dry-run]
-//   --repo         repo publico que recebe a release (default aguiarjj169-spec/archive-code)
+//   --repo         repo publico que recebe a release (default aguiarjj169-spec/archive-code-src)
 //   --source-repo  repo privado que recebe o git push (default aguiarjj169-spec/archive-code-src)
 // Token: GITHUB_TOKEN ou GH_TOKEN. Clássico: escopo repo.
 // Fine-grained: Contents read/write + Releases read/write.
@@ -31,9 +31,9 @@ const flag = name => {
   return value && !value.startsWith('--') ? value : true;
 };
 
-const tag = String(typeof flag('--tag') === 'string' ? flag('--tag') : 'v2.18.2');
+const tag = String(typeof flag('--tag') === 'string' ? flag('--tag') : 'v2.18.3');
 // repo publico: so releases (o updater do app consulta /releases/latest daqui).
-const repo = String(typeof flag('--repo') === 'string' ? flag('--repo') : 'aguiarjj169-spec/archive-code');
+const repo = String(typeof flag('--repo') === 'string' ? flag('--repo') : 'aguiarjj169-spec/archive-code-src');
 // repo privado: codigo-fonte; origin do git local aponta para ele.
 const sourceRepo = String(typeof flag('--source-repo') === 'string' ? flag('--source-repo') : 'aguiarjj169-spec/archive-code-src');
 const separateRepos = sourceRepo !== repo;

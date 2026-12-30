@@ -16,7 +16,7 @@ import { spawn } from "node:child_process";
 // e fecha o app — o instalador troca os arquivos do programa e reabre o Archive Code. O botao
 // Atualizar vX na barra do compositor permite instalar na hora, sem esperar a ociosidade.
 // Chats, configuracoes e perfil ficam fora da pasta de instalacao e nao sao tocados.
-const REPO = "aguiarjj169-spec/archive-code";
+const REPO = "aguiarjj169-spec/archive-code-src";
 const SETUP_ASSET = "ArchiveCode-Setup.exe";
 const SHA_ASSET = "ArchiveCode-Setup.exe.sha256";
 const versionPattern = /^(?:0|[1-9]\d{0,7})\.(?:0|[1-9]\d{0,7})\.(?:0|[1-9]\d{0,7})$/;

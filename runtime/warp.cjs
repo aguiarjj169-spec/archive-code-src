@@ -1,12 +1,12 @@
 // Troca de IP do Archive Code: Cloudflare WARP (metodo padrao) ou comando proprio.
-// - warp: Cloudflare WARP instalado, em modo proxy local (WarpProxy on port N) como no Free do
-//   Infinity. Estrategias em ordem: reconectar, rotate-keys, registration delete+new e endpoints
-//   MASQUE alternativos. O registro novo troca o prefixo IPv6 atribuido pela Cloudflare (o que
-//   fura o IP queimado que o reconnect sozinho devolve). Cada estrategia faz UMA reconexao
-//   (disconnect/connect), tem espera curta e o IP novo e confirmado pela sonda cdn-cgi/trace. IP diferente do atual e sempre troca
-//   valida; IP igual ao anterior so avanca para a proxima estrategia (sem bloquear por IP ja
-//   visto). Se nenhuma estrategia mudar o IP, a rodada repete dentro do orcamento e o retorno
-//   segue conectado, sem mensagem falsa de falha.
+// - warp: Cloudflare WARP instalado. Estrategias em ordem: reconectar, rotate-keys, registration
+//   delete+new e endpoints MASQUE alternativos. Cada estrategia faz UMA reconexao
+//   (disconnect/connect), tem espera curta e o IP novo e confirmado pela sonda cdn-cgi/trace.
+//   So conta como IP novo o endereco que muda o prefixo /64 (IPv6) ou o proprio IPv4: reconectar
+//   no mesmo /64 troca so o sufixo e o gateway continua tratando como o mesmo IP queimado.
+//   Nesse caso a rotacao segue para a proxima estrategia. Se nenhuma estrategia mudar o
+//   prefixo, o retorno e Reason: 'unchanged' (nunca 'ok'), para quem chamou insistir em vez de
+//   mandar a continuacao pelo mesmo IP queimado.
 // - custom: o operador configura um comando (ipCommand) que troca o IP na ferramenta dele e,
 //   opcionalmente, um comando de restauracao (ipRestore) executado depois da troca e no uso da
 //   internet normal. O IP novo e confirmado pela mesma sonda.
@@ -213,6 +213,29 @@ function cleanCommand(value) {
   return typeof value === 'string' ? value.replace(/[\r\n]+/g, ' ').trim().slice(0, 2000) : '';
 }
 
+// Prefixo de rede do IP: /64 para IPv6 (primeiros quatro grupos, com zeros a esquerda
+// normalizados) e o proprio endereco para IPv4. O gateway gratuito trata o /64 inteiro
+// como o mesmo IP; reconectar e mudar so o sufixo nao fura o limite.
+function ipPrefix(address) {
+  const value = String(address || '').trim().toLowerCase();
+  if (!value) return '';
+  if (!value.includes(':')) return value;
+  const halves = value.split('::');
+  const head = halves[0] ? halves[0].split(':') : [];
+  const tail = halves.length > 1 && halves[1] ? halves[1].split(':') : [];
+  const groups = halves.length > 1
+    ? [...head, ...Array(Math.max(0, 8 - head.length - tail.length)).fill('0'), ...tail]
+    : head;
+  return groups.slice(0, 4).map(group => (group || '0').replace(/^0+(?=.)/, '')).join(':');
+}
+
+function isFreshIp(candidate, previous) {
+  if (!candidate) return false;
+  if (!previous) return true;
+  if (candidate === previous) return false;
+  return ipPrefix(candidate) !== ipPrefix(previous);
+}
+
 const WARP_PROXY_PATTERN = /Mode:\s*WarpProxy on port (\d+)\s*$/mi;
 
 function parseProxyPort(settingsText) {
@@ -332,10 +355,11 @@ function createController({
         seen: Array.isArray(raw.seen) ? raw.seen : [],
         burned: Array.isArray(raw.burned) ? raw.burned : [],
         lastAddress: typeof raw.lastAddress === 'string' ? raw.lastAddress : '',
+        systemMode: raw.systemMode === true,
         updatedAt: raw.updatedAt || ''
       };
     } catch {
-      return { seen: [], burned: [], lastAddress: '', updatedAt: '' };
+      return { seen: [], burned: [], lastAddress: '', systemMode: false, updatedAt: '' };
     }
   }
 
@@ -345,8 +369,17 @@ function createController({
       state.burned = state.burned.slice(-60);
       state.updatedAt = new Date(now()).toISOString();
       fs.mkdirSync(profile, { recursive: true });
-      fs.writeFileSync(stateFile + '.tmp', JSON.stringify(state, null, 2));
-      fs.renameSync(stateFile + '.tmp', stateFile);
+      const body = JSON.stringify(state, null, 2);
+      const tmp = stateFile + '.' + process.pid + '.tmp';
+      fs.writeFileSync(tmp, body);
+      try {
+        fs.renameSync(tmp, stateFile);
+      } catch {
+        // Rename no Windows falha com EPERM quando antivirus/indexador segura o arquivo:
+        // grava direto para nao perder o estado.
+        try { fs.rmSync(tmp, { force: true }); } catch {}
+        fs.writeFileSync(stateFile, body);
+      }
     } catch {}
   }
 
@@ -473,14 +506,18 @@ function createController({
     const burnCutoff = now() - BURN_MS;
     state.seen = state.seen.filter(entry => (Date.parse(entry.at) || 0) >= recentCutoff);
     state.burned = state.burned.filter(entry => (Date.parse(entry.at) || 0) >= burnCutoff);
+    const burnedPrefixes = new Set(state.burned.map(entry => ipPrefix(entry.ip)).filter(Boolean));
+    let proxyPortBefore = 0;
+    try { proxyPortBefore = await warpProxyPort(); } catch {}
 
-    // Ordem: reconnect -> rotate-keys -> registration new -> endpoints MASQUE. O registro novo
-    // (delete + new) e a unica estrategia observada mudando o prefixo IPv6 inteiro (2026-12-29);
-    // vem antes dos endpoints porque `tunnel endpoint set` pode derrubar a conexao.
+    // Ordem: registration new -> reconnect -> rotate-keys -> endpoints MASQUE. O registro novo
+    // (delete + new) e a estrategia que troca o prefixo IPv6 inteiro (o /64 que o gateway conta
+    // como o mesmo IP); reconnect/rotate-keys costumam devolver outro sufixo no mesmo /64.
+    // Endpoints ficam por ultimo porque `tunnel endpoint set` pode derrubar a conexao.
     const strategies = [
+      { name: 'registration' },
       { name: 'reconnect' },
       { name: 'rotate-keys' },
-      { name: 'registration' },
       ...endpoints.map(endpoint => ({ name: 'endpoint', endpoint }))
     ];
 
@@ -528,6 +565,11 @@ function createController({
                 if (!isMissingRegistration(error) && !isUnsupportedCli(error)) throw error;
               }
               await command(['registration', 'new']);
+              // O registro novo pode voltar o cliente para o modo tunel; restaura o proxy
+              // local se ele estava ativo para o motor continuar saindo pelo WARP.
+              if (proxyPortBefore) {
+                try { await command(['mode', 'proxy']); await command(['proxy', 'port', String(proxyPortBefore)]); } catch {}
+              }
               if (!(await reconnectOnce())) throw Error('O WARP não reconectou depois de criar registro novo.');
               probedIp = await traceRetry();
             } else {
@@ -561,9 +603,12 @@ function createController({
           if (!probedIp) continue;
           lastIp = probedIp;
           lastStrategy = strategy.name + (strategy.endpoint ? ':' + strategy.endpoint : '');
-          if (probedIp === previous) continue;
-          // Qualquer IP diferente do atual e troca valida. A sonda roda so como diagnostico e
-          // nunca bloqueia a entrega.
+          // So troca valida quando muda o prefixo /64 (ou o IPv4) e o prefixo nao esta marcado
+          // como queimado: reconectar no mesmo /64 devolve outro sufixo e o gateway continua
+          // no mesmo IP.
+          if (!isFreshIp(probedIp, previous)) continue;
+          if (burnedPrefixes.has(ipPrefix(probedIp))) continue;
+          // A sonda roda so como diagnostico e nunca bloqueia a entrega.
           let probeResult = null;
           try {
             probeResult = await probeFn({ ip: probedIp, model: PROBE_MODEL });
@@ -572,6 +617,11 @@ function createController({
           }
           lastProbe = probeResult;
           rememberSeen(state, probedIp, probeResult?.reason || 'ok');
+          if (probeResult?.reason === 'rate-limit') {
+            state.burned.push({ ip: probedIp, at: new Date(now()).toISOString(), reason: probeResult.type || 'rate-limit' });
+            burnedPrefixes.add(ipPrefix(probedIp));
+          }
+          state.systemMode = false;
           state.lastAddress = probedIp;
           saveState(state);
           return {
@@ -608,11 +658,18 @@ function createController({
       };
     }
 
-    // Reconectou mas o IP nao mudou (ou a rede oscilou): nao e falha de troca; devolve o IP
-    // atual como conectado para o fluxo seguir sem mensagens falsas.
+    // Nenhuma estrategia mudou o prefixo. Nao devolve Reason 'ok': quem chamou (renderer ou
+    // daemon AutoWARP) precisa ver 'unchanged' e insistir, em vez de mandar a continuacao
+    // pelo mesmo IP queimado.
     const finalIp = (await trace().catch(() => '')) || lastIp || state.lastAddress || '';
+    const fresh = !!finalIp && isFreshIp(finalIp, previous) && !burnedPrefixes.has(ipPrefix(finalIp));
     if (finalIp) state.lastAddress = finalIp;
+    if (finalIp) state.systemMode = false;
     saveState(state);
+    let message = 'O WARP não confirmou a conexão.';
+    if (finalIp && fresh) message = 'IP novo verificado';
+    else if (finalIp && finalIp === previous) message = 'WARP reconectou; IP atual: ' + finalIp;
+    else if (finalIp) message = 'O WARP reconectou mas o IP continuou no mesmo prefixo (' + ipPrefix(finalIp) + ').';
     return {
       Mode: 'warp',
       Method: 'warp',
@@ -620,12 +677,12 @@ function createController({
       Busy: false,
       Address: finalIp,
       PreviousAddress: previous,
-      Changed: !!finalIp && finalIp !== previous,
-      Reason: finalIp ? 'ok' : 'network',
+      Changed: fresh,
+      Reason: !finalIp ? 'network' : fresh ? 'ok' : 'unchanged',
       Attempts: attempts,
       Strategy: lastStrategy,
       Probe: lastProbe ? describeProbe(lastProbe) : null,
-      Message: finalIp ? 'WARP reconectado; IP atual: ' + finalIp : 'O WARP não confirmou a conexão.'
+      Message: message
     };
   }
 
@@ -741,8 +798,12 @@ function createController({
       while (now() < deadline) {
         const current = await status();
         if (current.Mode === 'system') {
-          const proxyPort = await warpProxyPort();
-          return { ...current, Busy: false, Reason: '', Changed: false, Message: 'Internet normal ativada. WARP desconectado.' + (proxyPort ? ' Reinicie o Archive Code para o motor voltar a sair direto (modo proxy do WARP).' : '') };
+          // O relay local do network.cjs ja aponta para a saida direta: o motor continua
+          // funcionando sem reiniciar o Archive Code.
+          const saved = loadState();
+          saved.systemMode = true;
+          saveState(saved);
+          return { ...current, Busy: false, Reason: '', Changed: false, Message: 'Internet normal ativada. WARP desconectado.' };
         }
         await sleep(400);
       }
@@ -751,7 +812,11 @@ function createController({
     return pending;
   }
 
-  return { status, rotate, useSystem, trace, publicIp };
+  function systemMode() {
+    return loadState().systemMode === true;
+  }
+
+  return { status, rotate, useSystem, trace, publicIp, systemMode };
 }
 
 module.exports = {
@@ -764,6 +829,8 @@ module.exports = {
   findWarpCli,
   parseProxyPort,
   parseTraceFields,
+  ipPrefix,
+  isFreshIp,
   traceViaProxy,
   ROTATION_ENDPOINTS,
   GATEWAY_URL,

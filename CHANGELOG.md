@@ -2,6 +2,26 @@
 
 Mudanças notáveis do Archive Code. As versões seguem o padrão `2.x.y` do aplicativo; o histórico completo de commits fica em `git log`.
 
+## 2.18.3 — 2026-12-30
+
+### Rede e troca de IP
+
+- **Toast fora do botão Enviar**: o aviso agora nasce no topo, centralizado (`top: 16px; left: 0; right: 0; margin: 0 auto`) e com `pointer-events: none`; some sozinho e não bloqueia mais o clique em Enviar nem o compositor.
+- **WARP só aceita IP novo de verdade**: reconectar no mesmo `/64` devolve outro sufixo e o gateway continuava tratando como o mesmo IP. A rotação agora compara o prefixo (`ipPrefix`: primeiros quatro grupos IPv6 ou o IPv4 inteiro) e só retorna `Reason: 'ok'` com `Changed: true` quando o prefixo muda; se nenhuma estratégia mudar, retorna `Reason: 'unchanged'` para o chamador insistir em vez de mandar a continuação pelo IP queimado.
+- **Estratégia de registro primeiro**: `registration delete` + `registration new` (a que troca o prefixo IPv6 inteiro) é a primeira tentativa; depois reconnect, rotate-keys e endpoints MASQUE. Prefixos marcados como queimados pelo diagnóstico 429 são pulados.
+- **Internet normal funcionando sem reiniciar**: o motor nasce com `HTTP_PROXY` apontando para um relay HTTP local em `127.0.0.1:<porta aleatória>`. Em modo WARP o relay faz `CONNECT` no proxy local do WARP; em Internet normal (`useSystem`) o relay conecta direto no destino na hora. Rotacionar IP volta o relay para o WARP sem reiniciar o Archive Code. A escolha de Internet normal é persistida (`systemMode` em `warp-burned.json`) e respeitada no boot seguinte.
+- **Troca de método** continua pedindo reinício somente porque o env do motor não muda em tempo de execução.
+
+### Auto-rotação
+
+- **Sem loop de limite imediato**: quando o limite grátis volta em até 25 s depois da continuação enviada (o IP novo não abriu o limite), o daemon AutoWARP pausa com backoff exponencial (2 min → 4 min → 8 min → teto de 10 min) em vez de rotacionar e reenviar a cada evento. O renderer também exige `Changed: true` para considerar a rotação confirmada.
+- **Daemon alinhado ao WARP novo**: compara prefixo `/64`, tenta `registration-new` primeiro, preserva o modo proxy HTTP do WARP depois do registro novo (o relay do Archive continua saindo pelo túnel) e reconecta em seguida.
+- **Estado resiliente**: `writeState` cai para gravação direta quando `rename` falha com `EPERM` no Windows (antivírus/indexador segurando `state.json`), e o `daemon.pid` é gravado com trava atômica (`wx`) para dois daemons não subirem juntos.
+
+### Atualizador
+
+- **Repositório único**: o auto-update agora consulta `aguiarjj169-spec/archive-code-src` (o repo oficial), e `tools/publish-release.cjs` publica releases e instalador no mesmo repositório. README, README público do setup e comentários do instalador foram corrigidos para o mesmo slug.
+
 ## 2.18.2 — 2026-12-30
 
 ### Pílula de tokens acima de Configurações

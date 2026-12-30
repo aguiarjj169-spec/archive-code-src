@@ -14,7 +14,7 @@ import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);
 const freeLimitReset = require('./free-limit-reset.cjs');
 const SCRIPT = fileURLToPath(import.meta.url);
-const VERSION = '1.0.3';
+const VERSION = '1.0.4';
 const HOME = os.homedir();
 const APPDATA = process.env.APPDATA || path.join(HOME, 'AppData', 'Roaming');
 const LOCALAPPDATA = process.env.LOCALAPPDATA || path.join(HOME, 'AppData', 'Local');
@@ -48,9 +48,12 @@ const DEFAULTS = {
   maxLimitStreak: 8,
   limitCooldownMinMs: 2 * 60_000,
   limitCooldownMaxMs: 10 * 60_000,
+  // Se o limite volta em menos que isso depois de uma continuação enviada, a troca de IP
+  // não resolveu: pausa com backoff em vez de rotacionar de novo em loop.
+  limitStormMs: 25000,
   // Se o WARP estiver em modo DoH (conectado mas sem túnel), põe em modo túnel na troca.
   // No modo proxy HTTP do WARP (WarpProxy on port N) o modo é preservado: a sonda entra
-  // pelo proxy e o Infinity/Archive dependem dele para sair pelo WARP.
+  // pelo proxy e o relay do Archive depende dele para sair pelo WARP.
   ensureTunnelMode: true,
   serviceFiles: [],
   limitsFiles: [],
@@ -165,15 +168,28 @@ function isAlive(pid) {
 function readState() {
   try {
     const s = JSON.parse(fs.readFileSync(STATE_FILE, 'utf8'));
-    if (s && s.version === 1) { s.handled ||= {}; s.streaks ||= {}; s.cooldowns ||= {}; s.lastEvents ||= []; s.stats ||= {}; s.services ||= []; return s; }
+    if (s && s.version === 1) {
+      s.handled ||= {}; s.streaks ||= {}; s.cooldowns ||= {}; s.lastContinuation ||= {};
+      s.lastEvents ||= []; s.stats ||= {}; s.services ||= [];
+      return s;
+    }
   } catch {}
-  return { version: 1, handled: {}, streaks: {}, cooldowns: {}, lastEvents: [], stats: { detected: 0, rotations: 0, continuations: 0, failures: 0 }, heartbeat: 0, services: [] };
+  return { version: 1, handled: {}, streaks: {}, cooldowns: {}, lastContinuation: {}, lastEvents: [], stats: { detected: 0, rotations: 0, continuations: 0, failures: 0 }, heartbeat: 0, services: [] };
 }
 function writeState(s) {
   ensureStateDir();
+  const body = JSON.stringify(s, null, 2);
   const tmp = STATE_FILE + '.' + process.pid + '.tmp';
-  fs.writeFileSync(tmp, JSON.stringify(s, null, 2));
-  fs.renameSync(tmp, STATE_FILE);
+  try {
+    fs.writeFileSync(tmp, body);
+    try { fs.renameSync(tmp, STATE_FILE); return; }
+    catch {
+      // Rename no Windows falha com EPERM quando antivirus/indexador segura o arquivo:
+      // apaga o temporario e grava direto para nao perder o estado.
+      try { fs.rmSync(tmp, { force: true }); } catch {}
+    }
+  } catch {}
+  fs.writeFileSync(STATE_FILE, body);
 }
 
 // ---------- HTTP contra o serviço OpenCode ----------
@@ -373,6 +389,22 @@ function parseTraceFields(text) {
   return fields;
 }
 
+// Prefixo de rede do IP: /64 para IPv6 (primeiros quatro grupos) e o proprio endereco
+// para IPv4. O gateway gratuito trata o /64 inteiro como o mesmo IP; so mudar o sufixo
+// nao fura o limite.
+function ipPrefix(address) {
+  const value = String(address || '').trim().toLowerCase();
+  if (!value) return '';
+  if (!value.includes(':')) return value;
+  const halves = value.split('::');
+  const head = halves[0] ? halves[0].split(':') : [];
+  const tail = halves.length > 1 && halves[1] ? halves[1].split(':') : [];
+  const groups = halves.length > 1
+    ? [...head, ...Array(Math.max(0, 8 - head.length - tail.length)).fill('0'), ...tail]
+    : head;
+  return groups.slice(0, 4).map(group => (group || '0').replace(/^0+(?=.)/, '')).join(':');
+}
+
 async function waitWarp(cfg, want, ms) {
   const deadline = Date.now() + ms;
   for (;;) {
@@ -410,9 +442,9 @@ async function traceEgress(cfg, timeoutMs = 8000) {
 }
 
 // Reconecta o túnel até o IP de saída mudar de verdade. Nunca desconecta para valer sem
-// reconectar. Estratégias em ciclos: reconnect -> rotate-keys -> registro novo
-// (registration delete + new, que troca o prefixo IPv6 atribuído pela Cloudflare e é o que
-// fura o IP queimado que o reconnect sozinho devolve).
+// reconectar. Estratégias em ciclos: registro novo primeiro (registration delete + new, que
+// troca o prefixo IPv6 atribuído pela Cloudflare e é o que fura o IP queimado que o
+// reconnect sozinho devolve) -> reconnect -> rotate-keys. Só aceita prefixo /64 diferente.
 async function rotateWarp(cfg) {
   let base = '';
   let before = null;
@@ -452,11 +484,13 @@ async function rotateWarp(cfg) {
 
   const cur = await readEgress();
   if (!cur) throw new Error('o tráfego não está saindo pelo WARP depois de conectar');
-  if (!base || cur.ip !== base) return { ip: cur.ip, attempts: 0, strategy: 'none' };
+  if (!base || ipPrefix(cur.ip) !== ipPrefix(base)) return { ip: cur.ip, attempts: 0, strategy: 'none' };
 
   let last = cur.ip;
   const skipped = new Set();
-  const strategies = ['reconnect', 'rotate-keys', 'registration-new'];
+  // Registro novo primeiro: e a estrategia que troca o prefixo IPv6 inteiro; reconnect e
+  // rotate-keys costumam devolver outro sufixo no mesmo /64 do IP queimado.
+  const strategies = ['registration-new', 'reconnect', 'rotate-keys'];
   let attempt = 0;
   for (let round = 0; round < 2; round++) {
     for (const strategy of strategies) {
@@ -475,7 +509,12 @@ async function rotateWarp(cfg) {
         } else {
           try { await warpRun(cfg, ['registration', 'delete']); } catch (e) { log('WARP: registration delete avisou: ' + e.message); }
           await warpRun(cfg, ['registration', 'new'], 60000);
-          if (!(await warpConnected(cfg))) { await warpRun(cfg, ['connect']); await waitWarp(cfg, true, 45000); }
+          // O registro novo pode voltar o cliente para o modo tunel; preserva o proxy
+          // local se ele estava ativo para o relay do Archive continuar saindo pelo WARP.
+          if (proxyPort) {
+            try { await warpRun(cfg, ['mode', 'proxy']); await warpRun(cfg, ['proxy', 'port', String(proxyPort)]); } catch {}
+          }
+          await reconnect();
         }
       } catch (e) {
         if (/unrecognized|unknown|invalid subcommand|no such subcommand/i.test(e.message)) { skipped.add(strategy); continue; }
@@ -485,7 +524,7 @@ async function rotateWarp(cfg) {
       }
       const egress = await readEgress();
       if (!egress) { log(`WARP: verificação sem resposta na tentativa ${attempt} (${strategy})`); await interruptibleSleep(1500); continue; }
-      if (egress.ip !== base) return { ip: egress.ip, attempts: attempt, strategy };
+      if (ipPrefix(egress.ip) !== ipPrefix(base)) return { ip: egress.ip, attempts: attempt, strategy };
       last = egress.ip;
       await interruptibleSleep(800 + attempt * 150);
     }
@@ -599,15 +638,17 @@ async function scanServices(cfg, services, state, startedAt, queue) {
       if ((state.streaks[key] || state.cooldowns?.[key]) && msgs.some(m => m.type === 'idle' && m.outcome === 'succeeded' && (m.time?.created || 0) > lastEv)) {
         delete state.streaks[key];
         if (state.cooldowns) delete state.cooldowns[key];
+        if (state.lastContinuation) delete state.lastContinuation[key];
       }
 
       // pausa após muitas continuações que voltaram ao mesmo limite: não reenfileira nem
-      // conta evento enquanto a espera não termina.
+      // conta evento enquanto a espera não termina. Na pausa por limite imediato o streak
+      // é preservado para o backoff seguir dobrando até o teto.
       const cooldown = state.cooldowns?.[key];
       if (cooldown) {
         if ((cooldown.until || 0) > now) continue;
         delete state.cooldowns[key];
-        delete state.streaks[key];
+        if (!cooldown.immediate) delete state.streaks[key];
         log(`pausa de limite encerrada em ${svc.label} · ${shortTitle(s)}; retomando`);
       }
 
@@ -662,10 +703,32 @@ async function handleEvent(cfg, state, ev) {
       return;
     }
 
-    // 2) muitas continuações seguidas e o limite sempre volta: pausa em vez de insistir
-    // a cada 60 s e empilhar mensagens de continuação na conversa.
+    // 2) o limite voltou em segundos depois da continuação que acabamos de enviar: a
+    // troca de IP não abriu o limite (o gateway pode contar por identidade, não só por
+    // IP). Pausa com backoff em vez de rotacionar e reenviar em loop.
     const streak = state.streaks[streakKey] || 0;
     const maxStreak = Math.max(1, Number(cfg.maxLimitStreak) || 8);
+    const stormMs = Math.max(1000, Number(cfg.limitStormMs) || 25000);
+    const lastCont = state.lastContinuation?.[streakKey];
+    if (lastCont && ev.time > lastCont.errorTime && ev.time - lastCont.at <= stormMs) {
+      const tries = Math.max(1, Math.min(maxStreak, streak));
+      const minMs = Math.max(1000, Number(cfg.limitCooldownMinMs) || 120000);
+      const maxMs = Math.max(minMs, Number(cfg.limitCooldownMaxMs) || 600000);
+      const cooldownMs = Math.min(maxMs, minMs * Math.pow(2, Math.min(3, tries - 1)));
+      const until = Date.now() + cooldownMs;
+      state.cooldowns ||= {};
+      state.cooldowns[streakKey] = { at: Date.now(), until, retryAfterMs: 0, attempts: tries, immediate: true };
+      // O mesmo evento deve ser tentado de novo quando a pausa acabar: apaga a marca da
+      // continuacao anterior para o backoff nao se rearmar sobre o mesmo erro para sempre.
+      if (state.lastContinuation) delete state.lastContinuation[streakKey];
+      const untilLabel = new Date(until).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+      log(`${tag}: limite voltou imediatamente depois da continuação (${tries}x); pausando ${Math.round(cooldownMs / 1000)}s até ${untilLabel} sem rotacionar`);
+      recordEvent(state, ev, lastCont.ip || '', `pausa (limite imediato; retoma ${untilLabel})`);
+      return;
+    }
+
+    // 3) muitas continuações seguidas e o limite sempre volta: pausa em vez de insistir
+    // a cada 60 s e empilhar mensagens de continuação na conversa.
     if (streak >= maxStreak) {
       const retryAfterMs = retryAfterMsOf(ev.error);
       const minMs = Math.max(1000, Number(cfg.limitCooldownMinMs) || 120000);
@@ -732,6 +795,8 @@ async function handleEvent(cfg, state, ev) {
           clearFreeLimitState(tag);
           state.stats.continuations = (state.stats.continuations || 0) + 1;
           state.streaks[streakKey] = streak + 1;
+          state.lastContinuation ||= {};
+          state.lastContinuation[streakKey] = { at: Date.now(), errorTime: ev.time, ip };
           log(`${tag}: continuação enviada com o IP ${ip}`);
           recordEvent(state, ev, ip, 'continuação enviada');
           done = true;
@@ -757,7 +822,20 @@ async function daemonMain(foreground) {
   try { fs.rmSync(STOP_FILE, { force: true }); } catch {}
   const prior = readPid();
   if (prior && prior !== process.pid && isAlive(prior)) { log(`AutoWARP já está rodando (pid ${prior}); saindo`); return; }
-  fs.writeFileSync(PID_FILE, String(process.pid));
+  // Trava atomica: dois daemons subindo juntos nao podem assumir o mesmo pid file.
+  try {
+    fs.writeFileSync(PID_FILE, String(process.pid), { flag: 'wx' });
+  } catch (error) {
+    if (error.code === 'EEXIST') {
+      const holder = readPid();
+      if (holder && holder !== process.pid && isAlive(holder)) { log(`AutoWARP já está rodando (pid ${holder}); saindo`); return; }
+      try { fs.rmSync(PID_FILE, { force: true }); } catch {}
+      fs.writeFileSync(PID_FILE, String(process.pid));
+    } else {
+      // Arquivo preso por antivirus/indexador: sobrescreve para o daemon nao ficar sem pid.
+      fs.writeFileSync(PID_FILE, String(process.pid));
+    }
+  }
   process.on('unhandledRejection', e => log('rejeição não tratada: ' + (e?.stack || e?.message || e)));
   process.on('SIGINT', () => { stopping = true; });
   process.on('SIGTERM', () => { stopping = true; });
@@ -795,6 +873,7 @@ async function daemonMain(foreground) {
       const cutoff = Date.now() - 30 * 86400_000;
       for (const [k, v] of Object.entries(state.handled)) if (!(v > cutoff)) delete state.handled[k];
       for (const [k, v] of Object.entries(state.cooldowns || {})) if (!(v?.until > cutoff)) delete state.cooldowns[k];
+      for (const [k, v] of Object.entries(state.lastContinuation || {})) if (!(v?.at > cutoff)) delete state.lastContinuation[k];
       for (const [k, v] of messageCache) if (Date.now() - (v.at || 0) > 3600000) messageCache.delete(k);
       try { writeState(state); } catch (e) { log('aviso: não gravei state.json: ' + e.message); }
       await interruptibleSleep(cfg.pollMs);

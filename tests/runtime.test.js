@@ -1,4 +1,4 @@
-// Teste do runtime Archive Code 2.18.2: resolve caminhos, inicializa em diretorios temporarios,
+// Teste do runtime Archive Code 2.18.3: resolve caminhos, inicializa em diretorios temporarios,
 // confere conteudo semeado, sincronizacao .opencode, MCP unico archive-skills (nativo + SKW por proxy),
 // ditado de modelo unico, preferencias, atualizador GitHub, WARP em modo proxy e recursos do overlay.
 const fs = require('node:fs');
@@ -307,7 +307,7 @@ const checks = {
       e.ARCHIVE_PROFILE_ROOT === paths.profile && e.ARCHIVE_CONFIG_ROOT === paths.config && e.ARCHIVE_INSTALL_ROOT === install && !('OPENCODE_CONFIG' in e);
   })(),
   defaultPort: DEFAULT_PORT === 3088 && state.port === undefined,
-  runtimeVersion: RUNTIME_VERSION === '2.18.2' && MCP_NAME === 'archive-skills' && SKW_MCP_NAME === 'SKW-CRACKER-V3' && LEGACY_MCP_NAMES.includes('SKW-CRACKER-V3') && LEGACY_MCP_NAMES.includes('skw-crack-v3-mcp'),
+  runtimeVersion: RUNTIME_VERSION === '2.18.3' && MCP_NAME === 'archive-skills' && SKW_MCP_NAME === 'SKW-CRACKER-V3' && LEGACY_MCP_NAMES.includes('SKW-CRACKER-V3') && LEGACY_MCP_NAMES.includes('skw-crack-v3-mcp'),
   mcpEmbedded: Array.isArray(mcp?.command) && mcp.command[0] === paths.node && mcp.command[1] === paths.mcpServer && mcp.command.includes('--mcp') && mcp.command.includes('all') && mcp.enabled === true,
   mcpSingle: mcpKeys.length === 1 && mcpKeys[0] === MCP_NAME && projectMcpKeys.length === 1 && projectMcpKeys[0] === MCP_NAME,
   mcpLegacyRemoved: LEGACY_MCP_NAMES.every(n => !config.mcp?.[n]) && !projectConfig.mcp?.['SKW-CRACKER-V2'] && !projectConfig.mcp?.[SKW_MCP_NAME] && !cleanConfig.mcp?.[SKW_MCP_NAME] && !cleanConfig.mcp?.['skw-crack-v3-mcp'],
@@ -336,7 +336,7 @@ const checks = {
   syncMcp: Array.isArray(projectMcp?.command) && projectMcp.command.includes(paths.mcpServer) && projectMcp.enabled === true,
   syncSkwMerged: projectConfig.mcp?.[SKW_MCP_NAME] === undefined && projectMcpKeys.length === 1,
   syncManifestMcp: Array.isArray(sync.mcp) && sync.mcp.length === 1 && sync.mcp[0] === MCP_NAME,
-  mcpServerInit: initResult?.serverInfo?.name === 'archive-skills' && initResult?.serverInfo?.version === '2.18.2',
+  mcpServerInit: initResult?.serverInfo?.name === 'archive-skills' && initResult?.serverInfo?.version === '2.18.3',
   mcpTools: Array.isArray(toolsResult?.tools) && toolsResult.tools.some(t => t.name === 'skill_router_suggest') && toolsResult.tools.length >= 51 && ['screen_info', 'screen_capture', 'screen_ocr', 'screen_stream_start', 'screen_stream_stop', 'screen_stream_status', 'screen_look', 'screen_burst', 'screen_watch', 'window_list', 'window_focus', 'window_action', 'mouse_move', 'mouse_click', 'mouse_drag', 'mouse_scroll', 'keyboard_type', 'keyboard_key', 'keyboard_state', 'clipboard', 'ui_find', 'ui_invoke'].every(n => toolsResult.tools.some(t => t.name === n))
     && skwNames.every(n => toolsResult.tools.some(t => t.name === 'skw_' + n && /^\[SKW CRACKER V3\]/.test(t.description || ''))),
   mcpSkwProxy: skwStatusIsError === false && skwStatusText.includes('SKW CRACK V3') && skwStatusText.includes('status_cracker') && skwAmbienteText.trim().length > 0 && byId(7)?.result?.isError !== true,
@@ -618,7 +618,7 @@ checks.autoWarpRegex = (() => {
 })();
 checks.autoWarpTailScan = customJs.includes('for (let i = rows.length - 1; i >= 0; i--)') && customJs.includes("if (tag === 'UserMessage') break;") && customJs.includes("if (tag !== 'Error' && tag !== 'Notice') continue;") && !customJs.includes("last.getAttribute('data-timeline-row') !== 'Error'");
 checks.autoWarpIpc = mainCustom.includes("ipcMain.handle('archive:auto-warp-get'") && mainCustom.includes("ipcMain.handle('archive:auto-warp-set'") && mainCustom.includes('archive-auto-warp.json') && preloadIndex.includes("invoke('archive:auto-warp-get')") && preloadIndex.includes("invoke('archive:auto-warp-set'");
-const autoWarpIpOnly = !/account-limit|LIMITE CONTA|Cota gratis da conta|reset em/i.test(customJs) && !/account-limit|LIMITE CONTA|Cota gratis da conta/i.test(mainCustom) && customJs.includes("state.Reason !== 'ok' || !state.Address") && !customJs.includes('!state.Changed') && customJs.includes('while (autoWarpEnabled)') && customJs.includes('AUTO_WARP_RETRY_MS') && customJs.includes('autoWarpAttempt(verified)') && customJs.includes("toast('Auto WARP: ' + trocado + '. Continuação enviada.'") && customJs.includes("prefix + ' · rotacionando'") && customJs.includes("prefix + ' ON'") && customJs.includes('INTERNET NORMAL') && customJs.includes("prefix + ' OFF'") && customJs.includes('IP trocado') && customJs.includes('class="archive-proxy"') && customJs.includes('class="archive-system"') && customJs.includes('>Internet normal<') && customJs.includes('async function useSystem') && customJs.includes('api.useSystem()') && customCss.includes('.archive-proxy') && customCss.includes('.archive-system') && mainCustom.includes("ipcMain.handle('archive:warp'") && mainCustom.includes("ipcMain.handle('archive:system'") && mainCustom.includes('network.useSystem()') && preloadIndex.includes("invoke('archive:warp')") && preloadIndex.includes("invoke('archive:system')") && preloadIndex.includes('useSystem:');
+const autoWarpIpOnly = !/account-limit|LIMITE CONTA|Cota gratis da conta|reset em/i.test(customJs) && !/account-limit|LIMITE CONTA|Cota gratis da conta/i.test(mainCustom) && customJs.includes("state.Reason !== 'ok' || !state.Address || state.Changed !== true") && customJs.includes('while (autoWarpEnabled)') && customJs.includes('AUTO_WARP_RETRY_MS') && customJs.includes('autoWarpAttempt(verified)') && customJs.includes("toast('Auto WARP: ' + trocado + '. Continuação enviada.'") && customJs.includes("prefix + ' · rotacionando'") && customJs.includes("prefix + ' ON'") && customJs.includes('INTERNET NORMAL') && customJs.includes("prefix + ' OFF'") && customJs.includes('IP trocado') && customJs.includes('class="archive-proxy"') && customJs.includes('class="archive-system"') && customJs.includes('>Internet normal<') && customJs.includes('async function useSystem') && customJs.includes('api.useSystem()') && customCss.includes('.archive-proxy') && customCss.includes('.archive-system') && mainCustom.includes("ipcMain.handle('archive:warp'") && mainCustom.includes("ipcMain.handle('archive:system'") && mainCustom.includes('network.useSystem()') && preloadIndex.includes("invoke('archive:warp')") && preloadIndex.includes("invoke('archive:system')") && preloadIndex.includes('useSystem:');
 checks.autoWarpIpOnly = autoWarpIpOnly;
 checks.warpRotateButton = customJs.includes('archive-net-pill') && customJs.includes('archive-net-panel') && customJs.includes('Rotacionar IP') && customJs.includes('async function rotateWarp') && customJs.includes('api.rotate()') && customJs.includes("bar.querySelectorAll('.archive-rotate')") && customJs.includes('class="archive-rotate" title="Rotacionar o IP') && customJs.includes('class="archive-system"') && customJs.includes('class="archive-autowarp"') && !customJs.includes('>WarpRotate<') && customJs.includes('Rotacionar, auto-rotação e internet normal ficam na barrinha do compositor.');
 checks.toolbarNowrap = customCss.includes('flex-wrap: nowrap') && customCss.includes('.archive-tools > * { flex: 0 0 auto; }') && customCss.includes('data-density="narrow"') && customCss.includes('data-density="tight"') && customJs.includes('ResizeObserver') && customJs.includes('updateToolbarDensity') && customJs.includes("observer.observe(bar, { box: 'border-box' })") && customJs.includes('refreshToolbarDensity');
@@ -661,6 +661,8 @@ checks.analyzerMcp = fs.existsSync(path.join(runtime, 'file-analyzer.cjs')) && f
 checks.autoWarpFast = (() => {
   const src = fs.readFileSync(path.join(runtime, 'autowarp.mjs'), 'utf8');
   return src.includes('pollMs: 500') && src.includes('messageCacheTtlMs: 4000') && src.includes('lastRotation.at > ev.time')
+    && src.includes('limitStormMs') && src.includes('lastContinuation') && src.includes('immediate: true') && src.includes('delete state.lastContinuation[streakKey]')
+    && src.includes('function ipPrefix') && src.includes("strategies = ['registration-new', 'reconnect', 'rotate-keys']")
     && !src.includes('Math.min(90000') && src.includes('interruptibleSleep(750)')
     && mainCustom.includes('stop.flag') && mainCustom.includes('}, 400).unref') && !mainCustom.includes('runAutoWarpCli')
     && customJs.includes('AUTO_WARP_RETRY_MS = 700') && customJs.includes('delay = 120');
@@ -715,7 +717,7 @@ checks.wallpaperUi = customJs.includes('openWallpaperModal') && customJs.include
   && preloadIndex.includes('wallpaperChoose:') && preloadIndex.includes('wallpaperGet:')
   && customCss.includes('--archive-wallpaper-image') && customCss.includes('.archive-wallpaper-modal') && !customCss.includes('.archive-tools .archive-wallpaper') && customCss.includes('.archive-wp-preview');
 
-checks.netWidget = customJs.includes('archive-net-panel') && customJs.includes('archive-net-pill') && customJs.includes('mountNet') && customJs.includes('api.openExternal') && !customJs.includes('protonvpn.com') && customJs.includes('value="auto"') && customJs.includes('value="warp"') && !customJs.includes('value="local"') && !customJs.includes('archive-net-local') && !customJs.includes('archive-net-proxy') && !customJs.includes('archive-net-saveproxy') && !customJs.includes('Proxy local') && !customJs.includes('proxy local') && !customJs.includes('archive-net-tor') && !customJs.includes('api.torChoose') && !customJs.includes('torproject') && !customJs.includes('proxifier') && customJs.includes('archive-net-detected') && !customJs.includes('value="tor"') && customJs.includes('NET_METHOD_TEXT') && customJs.includes('WarpProxy') && !customCss.includes('archive-net-local') && !customCss.includes('archive-net-tor')
+checks.netWidget = customJs.includes('archive-net-panel') && customJs.includes('archive-net-pill') && customJs.includes('mountNet') && customJs.includes('api.openExternal') && !customJs.includes('protonvpn.com') && customJs.includes('value="auto"') && customJs.includes('value="warp"') && !customJs.includes('value="local"') && !customJs.includes('archive-net-local') && !customJs.includes('archive-net-proxy') && !customJs.includes('archive-net-saveproxy') && !customJs.includes('Proxy local') && !customJs.includes('proxy local') && !customJs.includes('archive-net-tor') && !customJs.includes('api.torChoose') && !customJs.includes('torproject') && !customJs.includes('proxifier') && customJs.includes('archive-net-detected') && !customJs.includes('value="tor"') && customJs.includes('NET_METHOD_TEXT') && customJs.includes('relay HTTP local') && !customCss.includes('archive-net-local') && !customCss.includes('archive-net-tor')
   && mainCustom.includes('EXTERNAL_HOSTS') && mainCustom.includes("ipcMain.handle('archive:open-external'") && !mainCustom.includes('archive:tor-choose') && !mainCustom.includes('archive:proxifier-profile') && !mainCustom.includes('proxifier.cjs')
   && preloadIndex.includes("invoke('archive:open-external',value)") && !preloadIndex.includes('torChoose') && !preloadIndex.includes('proxifierProfile')
   && customCss.includes('.archive-net-panel') && customCss.includes('.archive-net-pill') && customCss.includes('.archive-effort');
@@ -883,7 +885,7 @@ async function warpTests() {
     const ctrl = warpLib.createController({ command: env.command, sleep, request: env.request, now: env.now, profile, credential: { access: 'tok', org: 'org' }, probe: env.probeFn });
     const r = await ctrl.rotate();
     const saved = JSON.parse(fs.readFileSync(path.join(profile, 'warp-burned.json'), 'utf8'));
-    warpChecks.rotateOk = r.Reason === 'ok' && r.Address === '104.28.197.10' && r.Changed === true && r.PreviousAddress === '104.28.197.1' && r.Strategy === 'rotate-keys' && r.Attempts === 2 && env.probes.length === 1 && env.probes[0] === '104.28.197.10' && saved.lastAddress === '104.28.197.10' && env.connected === true && r.Message === 'IP novo verificado';
+    warpChecks.rotateOk = r.Reason === 'ok' && r.Address === '104.28.197.10' && r.Changed === true && r.PreviousAddress === '104.28.197.1' && r.Strategy === 'reconnect' && r.Attempts === 2 && env.probes.length === 1 && env.probes[0] === '104.28.197.10' && saved.lastAddress === '104.28.197.10' && env.connected === true && r.Message === 'IP novo verificado';
   }
   // 2) 429 (inclusive FreeUsageLimitError) na sonda e so diagnostico: o IP novo e entregue, a troca nao para,
   //    o motivo fica registrado em seen e a proxima rotacao entrega outro IP sem cache de conta nem reset.
@@ -908,8 +910,8 @@ async function warpTests() {
       && r2.Reason === 'ok' && r2.Address === '104.28.197.21' && r2.PreviousAddress === '104.28.197.20' && r2.Changed === true && r2.Attempts === 1
       && env.probes.join(',') === '104.28.197.20,104.28.197.21';
   }
-  // 3) IP marcado como queimado no estado NAO bloqueia a troca: se difere do IP atual, e
-  //    entregue como sucesso normal e a sonda registra o diagnostico.
+  // 3) Prefixo marcado como queimado no estado e pulado: o primeiro IP novo (.30) cai no
+  //    prefixo queimado e a estrategia seguinte entrega .31; a sonda so ve o IP entregue.
   {
     const env = makeWarpEnv({ initialIp: '104.28.197.1', pool: ['104.28.197.30', '104.28.197.31'] });
     const profile = mk('burn');
@@ -919,9 +921,9 @@ async function warpTests() {
     const ctrl = warpLib.createController({ command: env.command, sleep, request: env.request, now: env.now, profile, probe: env.probeFn });
     const r = await ctrl.rotate();
     const saved = JSON.parse(fs.readFileSync(path.join(profile, 'warp-burned.json'), 'utf8'));
-    warpChecks.burnedDoesNotBlock = r.Reason === 'ok' && r.Address === '104.28.197.30' && r.PreviousAddress === '104.28.197.1' && r.Changed === true && r.Attempts === 1 && r.Message === 'IP novo verificado'
-      && env.probes.length === 1 && env.probes[0] === '104.28.197.30' && env.connected === true
-      && saved.lastAddress === '104.28.197.30' && saved.seen.some(s => s.ip === '104.28.197.30');
+    warpChecks.burnedPrefixSkipped = r.Reason === 'ok' && r.Address === '104.28.197.31' && r.PreviousAddress === '104.28.197.1' && r.Changed === true && r.Attempts === 2 && r.Strategy === 'reconnect' && r.Message === 'IP novo verificado'
+      && env.probes.length === 1 && env.probes[0] === '104.28.197.31' && env.connected === true
+      && saved.lastAddress === '104.28.197.31' && saved.seen.some(s => s.ip === '104.28.197.31');
   }
   // 4) Endpoint alternativo: seta o endpoint, reconecta uma vez, sonda o IP novo e reseta o
   //    endpoint antes de entregar; o endpoint seguinte nunca e tocado.
@@ -936,9 +938,10 @@ async function warpTests() {
       && lastEndpointCall === 'tunnel endpoint reset' && env.probes[0] === '104.28.197.40' && env.calls.filter(c => c === 'tunnel endpoint reset').length === 1
       && env.connected === true && !env.calls.includes('tunnel endpoint set 162.159.198.4:443');
   }
-  // 5) Todos os IPs iguais ao atual: nenhuma estrategia muda o IP, as duas rodadas rodam,
-  //    endpoints sao resetados e o retorno segue conectado (Reason ok, Changed false) com o
-  //    IP atual, sem mensagem falsa de falha; chamar de novo roda outra vez (sem cooldown).
+  // 5) Todos os IPs no mesmo prefixo do atual: nenhuma estrategia muda o prefixo, as duas
+  //    rodadas rodam, endpoints sao resetados e o retorno e 'unchanged' (nunca 'ok') com
+  //    Changed false — o chamador insiste em vez de mandar a continuacao pelo IP queimado.
+  //    Chamar de novo roda outra vez (sem cooldown) e continua 'unchanged'.
   {
     const env = makeWarpEnv({ initialIp: '104.28.197.1', pool: ['104.28.197.1', '104.28.197.1'], endpointIp: '104.28.197.1' });
     const profile = mk('allsame');
@@ -946,13 +949,13 @@ async function warpTests() {
     const r = await ctrl.rotate();
     const sets = env.calls.filter(c => c.startsWith('tunnel endpoint set ')).length;
     const resets = env.calls.filter(c => c === 'tunnel endpoint reset').length;
-    warpChecks.allSameOk = r.Reason === 'ok' && r.Connected === true && r.Changed === false && r.Address === '104.28.197.1' && r.PreviousAddress === '104.28.197.1'
+    warpChecks.allSameUnchanged = r.Reason === 'unchanged' && r.Connected === true && r.Changed === false && r.Address === '104.28.197.1' && r.PreviousAddress === '104.28.197.1'
       && r.Attempts === 10 && r.Probe === null && env.probes.length === 0 && sets === 4 && resets === 4
       && env.calls[env.calls.length - 1] !== 'tunnel endpoint set 162.159.198.4:443' && env.connected === true
-      && /^WARP reconectado; IP atual: 104\.28\.197\.1$/.test(r.Message) && !/Nenhum IP novo|não foi possível|ip-burned/i.test(r.Message);
+      && /^WARP reconectou; IP atual: 104\.28\.197\.1$/.test(r.Message) && !/Nenhum IP novo|não foi possível|ip-burned/i.test(r.Message);
     const callsBefore = env.calls.length;
     const again = await ctrl.rotate();
-    warpChecks.noCooldownOnOk = again.Cooldown === undefined && again.Reason === 'ok' && again.Attempts === 10 && env.calls.length > callsBefore;
+    warpChecks.noCooldownOnUnchanged = again.Cooldown === undefined && again.Reason === 'unchanged' && again.Changed === false && again.Attempts === 10 && env.calls.length > callsBefore;
   }
   // 6) Credencial recusada: o IP novo e entregue e a sonda fica registrada como auth no diagnostico.
   {
@@ -1004,7 +1007,7 @@ async function warpTests() {
     const profile = mk('system');
     const ctrl = warpLib.createController({ command: env.command, sleep, request: env.request, now: env.now, profile, probe: env.probeFn });
     const r = await ctrl.useSystem();
-    warpChecks.useSystem = r.Mode === 'system' && r.Connected === false && r.Busy === false && r.Message === 'Internet normal ativada. WARP desconectado.' && env.connected === false && env.calls.includes('disconnect');
+    warpChecks.useSystem = r.Mode === 'system' && r.Connected === false && r.Busy === false && r.Message === 'Internet normal ativada. WARP desconectado.' && env.connected === false && env.calls.includes('disconnect') && ctrl.systemMode() === true;
   }
   // 10) Metodo por comando proprio: roda ipCommand, confirma o IP novo pela sonda, roda
   //     ipRestore e registra o IP no estado.
@@ -1062,6 +1065,12 @@ async function warpTests() {
   }
   const networkLib = require(path.join(runtime, 'network.cjs'));
   warpChecks.exports = !('formatDuration' in warpLib) && typeof warpLib.createController === 'function' && typeof warpLib.defaultProbe === 'function' && typeof warpLib.readCredential === 'function' && typeof warpLib.rotate === 'function' && typeof warpLib.status === 'function' && typeof warpLib.useSystem === 'function' && typeof warpLib.trace === 'function'
+    && typeof warpLib.ipPrefix === 'function' && typeof warpLib.isFreshIp === 'function'
+    && warpLib.ipPrefix('2a09:bac5:f88:3cd::61:28b') === '2a09:bac5:f88:3cd'
+    && warpLib.isFreshIp('2a09:bac5:f8b:274b::3ea:20', '2a09:bac5:f88:3cd::61:28b') === true
+    && warpLib.isFreshIp('2a09:bac5:f88:3cd::9999', '2a09:bac5:f88:3cd::61:28b') === false
+    && warpLib.isFreshIp('104.28.197.10', '104.28.197.1') === true
+    && warpLib.isFreshIp('104.28.197.1', '104.28.197.1') === false
     && typeof warpLib.runShell === 'function' && Array.isArray(warpLib.IP_METHODS) && warpLib.IP_METHODS.join(',') === 'warp,custom'
     && typeof networkLib.prepare === 'function' && typeof networkLib.rotate === 'function' && typeof networkLib.status === 'function' && typeof networkLib.useSystem === 'function' && typeof networkLib.configure === 'function' && typeof networkLib.readIpOptions === 'function'
     && warpLib.PROBE_MODEL === 'deepseek-v4.1-flash-free' && warpLib.GATEWAY_URL === 'https://opencode.ai/inference/openai/v1/chat/completions' && Array.isArray(warpLib.ROTATION_ENDPOINTS) && warpLib.ROTATION_ENDPOINTS.length >= 7;
