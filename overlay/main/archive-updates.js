@@ -146,10 +146,58 @@ async function fetchLatest() {
   return usable;
 }
 
+// A API REST do GitHub limita por IP (60 consultas por hora sem token) e o IP de saida de
+// VPN/proxy e compartilhado: com a cota zerada /releases/latest responde 403 e o updater
+// ficava sem verificar. A pagina publica de releases nao tem essa cota — /releases/latest
+// redireciona para /releases/tag/<tag> e os assets usam /releases/download/<tag>/<nome>,
+// o mesmo esquema de URL do API. O .sha256 publicado e lido para preencher o digest, entao
+// o download continua conferindo o SHA-256 sem depender do campo digest do API.
+function webReleaseFromTag(tag) {
+  const clean = String(tag || "");
+  if (!/^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/.test(clean)) throw new Error("Tag de release inválida no GitHub: " + JSON.stringify(clean));
+  const base = `https://github.com/${REPO}/releases/download/${encodeURIComponent(clean)}/`;
+  return {
+    tag_name: clean,
+    html_url: `https://github.com/${REPO}/releases/tag/${encodeURIComponent(clean)}`,
+    assets: [
+      { name: SETUP_ASSET, browser_download_url: base + SETUP_ASSET, size: 0, digest: "" },
+      { name: SHA_ASSET, browser_download_url: base + SHA_ASSET, size: 0, digest: "" }
+    ]
+  };
+}
+
+async function fetchLatestFromWeb() {
+  const response = await networkFetch(`https://github.com/${REPO}/releases/latest`, { Accept: "text/html", "User-Agent": "Archive-Code-Updater" }, "a página de releases do GitHub");
+  const finalUrl = String(response.url || "");
+  if (!response.ok) {
+    try { await response.body?.cancel?.(); } catch {}
+    const failure = new Error("GitHub respondeu HTTP " + response.status + " ao consultar releases.");
+    failure.status = response.status;
+    throw failure;
+  }
+  const match = finalUrl.match(/\/releases\/tag\/([^/?#]+)\/?$/);
+  try { await response.body?.cancel?.(); } catch {}
+  if (!match) throw new Error("Não foi possível identificar o release mais recente em " + (finalUrl || "github.com") + ".");
+  const release = webReleaseFromTag(decodeURIComponent(match[1]));
+  const version = release.tag_name.replace(/^v/, "");
+  const shaResponse = await networkFetch(release.assets[1].browser_download_url, { "User-Agent": "Archive-Code-Updater" }, "o SHA-256 publicado");
+  let shaText = "";
+  if (shaResponse.ok) shaText = await shaResponse.text();
+  else {
+    try { await shaResponse.body?.cancel?.(); } catch {}
+    if (shaResponse.status === 404) throw new Error("A versão " + version + " ainda está sendo publicada no GitHub (SHA-256 do instalador ainda não subiu).");
+    throw new Error("GitHub respondeu HTTP " + shaResponse.status + " ao consultar o SHA-256 publicado.");
+  }
+  const sha = shaText.match(/[0-9a-f]{64}/i);
+  if (!sha) throw new Error("O SHA-256 publicado da versão " + version + " não foi reconhecido.");
+  release.assets[0].digest = "sha256:" + sha[0].toLowerCase();
+  return release;
+}
+
 // O publish cria o release e so depois envia o ArchiveCode-Setup.exe (mais de 1 GB, leva
 // minutos). Se o release mais novo ainda esta sem o asset, usa o ultimo release que ja tem
 // instalador e avisa que a versao nova esta sendo publicada.
-async function resolveRelease() {
+async function resolveReleaseFromApi() {
   const release = await fetchLatest();
   if (findAsset(release, SETUP_ASSET)) return { release, note: "" };
   let withSetup = null;
@@ -159,6 +207,24 @@ async function resolveRelease() {
   const fallback = String(withSetup.tag_name || "").replace(/^v/, "");
   const pending = versionPattern.test(newest) && versionPattern.test(fallback) && newerVersion(newest, fallback);
   return { release: withSetup, note: pending ? " A versão " + newest + " ainda está sendo publicada no GitHub (instalador em envio)." : "" };
+}
+
+async function resolveRelease() {
+  try {
+    return await resolveReleaseFromApi();
+  } catch (apiError) {
+    // 403 por cota da API (VPN/proxy com IP compartilhado), 5xx ou falha de rede: a pagina
+    // publica resolve. Erro real do API so aparece se as duas vias falharem.
+    let release;
+    try {
+      release = await fetchLatestFromWeb();
+    } catch (webError) {
+      const primary = String(apiError?.message || apiError);
+      const secondary = String(webError?.message || webError);
+      throw new Error(primary + " Alternativa pública: " + secondary);
+    }
+    return { release, note: "" };
+  }
 }
 
 async function checkLatest() {

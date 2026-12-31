@@ -343,7 +343,7 @@ const appPkg = JSON.parse(fs.readFileSync(appPkgPath, 'utf8'));
 // `name` e identidade interna (userData/atalhos do Electron); o nome visivel e productName.
 appPkg.name = 'archive-desktop';
 appPkg.productName = 'Archive Code';
-appPkg.version = '2.19.4';
+appPkg.version = '2.19.5';
 appPkg.desktopName = 'ai.archive.desktop.desktop';
 appPkg.author = { name: 'Archive' };
 delete appPkg.homepage;
@@ -413,7 +413,7 @@ pruneAvDir(path.join(runtimeDst, 'defaults', 'skills'));
 if (avResidue) log('residuos de skills bloqueadas removidos da instalacao:', avResidue, 'entrada(s)');
 fs.writeFileSync(path.join(runtimeDst, 'package.json'), JSON.stringify({
   name: 'archive-runtime',
-  version: '2.19.4',
+  version: '2.19.5',
   private: true,
   type: 'commonjs',
   dependencies: { 'jsonc-parser': '3.3.1' }
@@ -537,8 +537,8 @@ for (const skillName of ['skw-master-orchestrator', 'anti-tamper-patcher', 'auto
 }
 if (!fs.readFileSync(path.join(runtimeDst, 'archive-skills.cjs'), 'utf8').includes('archive-skills')) fail('archive-skills.cjs sem MCP archive-skills');
 const pathsFinal = fs.readFileSync(path.join(runtimeDst, 'paths.cjs'), 'utf8');
-if (!pathsFinal.includes("const VERSION = '2.19.4'") || !pathsFinal.includes("ARCHIVE-BOOT:9") || !pathsFinal.includes('normalizeAgentModes') || !pathsFinal.includes("normalizeAgentModes(paths)") || !pathsFinal.includes('STAGE_AGENTS') || !pathsFinal.includes("entry.mode = 'subagent'") || !pathsFinal.includes("'mode: subagent'") || !pathsFinal.includes('applyEffort') || !pathsFinal.includes("'SKW-CRACKER-V3'") || !pathsFinal.includes("'SKW-CRACKER-V2'") || !pathsFinal.includes("'skw-crack-v3-mcp'") || !pathsFinal.includes('skw-cracker') || !pathsFinal.includes('archive-egress-identity.js')) {
-  fail('paths.cjs sem VERSION 2.19.4, boot v9, agentes de etapa como subagent (seletor so com master), applyEffort, plugin de egresso ou limpeza dos MCPs SKW legados');
+if (!pathsFinal.includes("const VERSION = '2.19.5'") || !pathsFinal.includes("ARCHIVE-BOOT:9") || !pathsFinal.includes('normalizeAgentModes') || !pathsFinal.includes("normalizeAgentModes(paths)") || !pathsFinal.includes('STAGE_AGENTS') || !pathsFinal.includes("entry.mode = 'subagent'") || !pathsFinal.includes("'mode: subagent'") || !pathsFinal.includes('applyEffort') || !pathsFinal.includes("'SKW-CRACKER-V3'") || !pathsFinal.includes("'SKW-CRACKER-V2'") || !pathsFinal.includes("'skw-crack-v3-mcp'") || !pathsFinal.includes('skw-cracker') || !pathsFinal.includes('archive-egress-identity.js')) {
+  fail('paths.cjs sem VERSION 2.19.5, boot v9, agentes de etapa como subagent (seletor so com master), applyEffort, plugin de egresso ou limpeza dos MCPs SKW legados');
 }
 if (pathsFinal.includes("entry.mode = 'all'") || /mode:\s*all\b/.test(pathsFinal)) fail('paths.cjs ainda forca agentes de etapa no seletor (mode all)');
 if (pathsFinal.includes("mcp:{'archive-skills':")) fail('paths.cjs ainda grava bloco mcp duplicado legado');
@@ -919,9 +919,9 @@ for (const marker of ['vertical-tabs-mount"] .gb-v6-sb-footer', 'pill.dataset.do
 if (customRendererFinal.includes('archive-skills-open') || customRendererFinal.includes('class="archive-fx"') || customRendererFinal.includes('class="archive-sound-choose"')) fail('renderer 2.18.2 ainda com linhas removidas de Preferencias');
 if (!motionJsFinal.includes("CustomEvent('archive:fx'")) fail('archive-motion.js 2.18.2 sem evento archive:fx');
 const finalPkgCheck = JSON.parse(fs.readFileSync(appPkgPath, 'utf8'));
-if (finalPkgCheck.version !== '2.19.4') fail('package.json do app com versao ' + finalPkgCheck.version + ' (esperado 2.19.4)');
+if (finalPkgCheck.version !== '2.19.5') fail('package.json do app com versao ' + finalPkgCheck.version + ' (esperado 2.19.5)');
 const runtimePkgCheck = JSON.parse(fs.readFileSync(path.join(runtimeDst, 'package.json'), 'utf8'));
-if (runtimePkgCheck.version !== '2.19.4') fail('runtime/package.json com versao ' + runtimePkgCheck.version + ' (esperado 2.19.4)');
+if (runtimePkgCheck.version !== '2.19.5') fail('runtime/package.json com versao ' + runtimePkgCheck.version + ' (esperado 2.19.5)');
 // v2.18.3: toast fora do botao Enviar, relay local do WARP (Internet normal sem reiniciar),
 // rotacao so com prefixo /64 novo e updater no repo certo.
 // v2.19.0: relay em porta fixa com troca de modo em quente (Internet normal sem reiniciar e
@@ -993,11 +993,15 @@ if (!customRendererFinal.includes("root.dataset.archiveWallpaperBlur = wallpaper
 if ((infinityJsFinal.match(/addEventListener\('scroll', onScroll, \{ capture: true, passive: true \}\)/g) || []).length < 2 || !infinityJsFinal.includes('scrollTimer = setTimeout(() => { scrollTimer = 0; start(); }, 150)') || !infinityJsFinal.includes('scrollTimer = setTimeout(() => { scrollTimer = 0; resume(); }, 150)')) fail('archive-infinity.js 2.19.4 sem pausa dos canvases durante a rolagem');
 if (!customCssFinal.includes('[data-component="session-turn"] [data-timeline-row]') || !customCssFinal.includes('contain-intrinsic-size: auto 140px;') || !motionCssFinal.includes('animation: am-msg-in .28s var(--am-ease) backwards;')) fail('CSS 2.19.4 sem content-visibility das linhas ou animacao backwards');
 if (!updFinal.includes('net.fetch') || !updFinal.includes('function describeFetchError') || !updFinal.includes('function networkFetch') || !updFinal.includes('UPDATE_RETRY_DELAY_MS') || !updFinal.includes('Falha de rede ao consultar ')) fail('archive-updates.js 2.19.3 sem fallback Chromium/retry/mensagem de causa');
+// v2.19.5: updater com fallback sem API quando a cota do GitHub estoura (403 em IP de
+// VPN/proxy compartilhado): a pagina publica /releases/latest -> /releases/tag/<tag> da a
+// versao e o .sha256 publicado da o digest; o instalador baixa por /releases/download/<tag>/.
+if (!updFinal.includes('function webReleaseFromTag') || !updFinal.includes('function fetchLatestFromWeb') || !updFinal.includes('async function resolveReleaseFromApi') || !updFinal.includes('Alternativa pública: ') || !updFinal.includes('/releases/tag/')) fail('archive-updates.js 2.19.5 sem fallback da pagina publica para cota estourada da API do GitHub');
 if (!customRendererFinal.includes('Error invoking remote method') || !customRendererFinal.includes('Falha ao verificar: ')) fail('renderer 2.19.3 sem limpeza da mensagem de update-check');
 const setupCsc = fs.readFileSync(path.join(__dirname, 'build-setup.cjs'), 'utf8');
 if (!setupCsc.includes('stampSetupVersion') || !setupCsc.includes('verifyExeVersion') || !setupCsc.includes("const VERSION = '([^']+)';")) fail('build-setup.cjs 2.19.3 sem injecao/verificacao da versao do instalador');
 const setupCsSrc = fs.readFileSync(path.join(__dirname, 'setup', 'ArchiveCodeSetup.cs'), 'utf8');
-if (!setupCsSrc.includes('AssemblyVersion("2.19.4.0")') || !setupCsSrc.includes('public const string Version = "2.19.4";')) fail('ArchiveCodeSetup.cs com versao divergente de 2.19.4');
+if (!setupCsSrc.includes('AssemblyVersion("2.19.5.0")') || !setupCsSrc.includes('public const string Version = "2.19.5";')) fail('ArchiveCodeSetup.cs com versao divergente de 2.19.5');
 const cliCheckBuf = fs.readFileSync(cliExe);
 if (cliCheckBuf.indexOf(CLI_PATCH_TO) < 0 || cliCheckBuf.indexOf(CLI_PATCH_FROM) >= 0) fail('opencode-cli.exe sem o patch da compactacao (piso 8192)');
 if (fs.readFileSync(cliVersionFile, 'utf8').trim() !== CLI_STAGE_VERSION) fail('opencode-cli.version diferente de ' + CLI_STAGE_VERSION);

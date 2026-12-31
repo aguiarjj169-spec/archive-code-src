@@ -2,6 +2,14 @@
 
 Mudanças notáveis do Archive Code. As versões seguem o padrão `2.x.y` do aplicativo; o histórico completo de commits fica em `git log`.
 
+## 2.19.5 — 2026-12-30
+
+### Atualização
+
+- **Updater sem depender da cota da API do GitHub**: a API REST limita por IP (60 consultas/h sem token) e em VPN/proxy o IP de saída é compartilhado — com a cota zerada, `/repos/.../releases/latest` responde `403 rate limit exceeded` e o painel mostrava `Falha ao verificar: GitHub respondeu HTTP 403 ao consultar releases.`. Agora, quando a via da API falha, o `archive-updates.js` cai para a página pública de releases: `https://github.com/<repo>/releases/latest` redireciona para `/releases/tag/<tag>` (versão mais recente, sem cota) e o `ArchiveCode-Setup.exe.sha256` publicado preenche o `expectedSha`; o instalador baixa de `https://github.com/<repo>/releases/download/<tag>/ArchiveCode-Setup.exe` e o SHA-256 continua sendo conferido antes de instalar. O caminho pela API (digest, tamanho e lista de releases para o fallback de publicação em andamento) continua sendo o primeiro; o erro só aparece se a API e a página pública falharem, com as duas causas na mensagem.
+- **Release em envio detectada pelo `.sha256`**: se a tag mais nova ainda não tem o `.sha256` publicado, a mensagem diz que a versão ainda está sendo publicada no GitHub.
+- **Versão 2.19.5** no app, runtime, MCP (`archive-skills`) e instalador.
+
 ## 2.19.4 — 2026-12-30
 
 ### Interface

@@ -1,4 +1,4 @@
-// Teste do runtime Archive Code 2.19.4: resolve caminhos, inicializa em diretorios temporarios,
+// Teste do runtime Archive Code 2.19.5: resolve caminhos, inicializa em diretorios temporarios,
 // confere conteudo semeado, sincronizacao .opencode, MCP unico archive-skills (nativo + SKW por proxy),
 // ditado de modelo unico, preferencias, atualizador GitHub, WARP em modo proxy e recursos do overlay.
 const fs = require('node:fs');
@@ -310,7 +310,7 @@ const checks = {
       e.ARCHIVE_PROFILE_ROOT === paths.profile && e.ARCHIVE_CONFIG_ROOT === paths.config && e.ARCHIVE_INSTALL_ROOT === install && !('OPENCODE_CONFIG' in e);
   })(),
   defaultPort: DEFAULT_PORT === 3088 && state.port === undefined,
-  runtimeVersion: RUNTIME_VERSION === '2.19.4' && MCP_NAME === 'archive-skills' && SKW_MCP_NAME === 'SKW-CRACKER-V3' && LEGACY_MCP_NAMES.includes('SKW-CRACKER-V3') && LEGACY_MCP_NAMES.includes('skw-crack-v3-mcp'),
+  runtimeVersion: RUNTIME_VERSION === '2.19.5' && MCP_NAME === 'archive-skills' && SKW_MCP_NAME === 'SKW-CRACKER-V3' && LEGACY_MCP_NAMES.includes('SKW-CRACKER-V3') && LEGACY_MCP_NAMES.includes('skw-crack-v3-mcp'),
   mcpEmbedded: Array.isArray(mcp?.command) && mcp.command[0] === paths.node && mcp.command[1] === paths.mcpServer && mcp.command.includes('--mcp') && mcp.command.includes('all') && mcp.enabled === true,
   mcpSingle: mcpKeys.length === 1 && mcpKeys[0] === MCP_NAME && projectMcpKeys.length === 1 && projectMcpKeys[0] === MCP_NAME,
   mcpLegacyRemoved: LEGACY_MCP_NAMES.every(n => !config.mcp?.[n]) && !projectConfig.mcp?.['SKW-CRACKER-V2'] && !projectConfig.mcp?.[SKW_MCP_NAME] && !cleanConfig.mcp?.[SKW_MCP_NAME] && !cleanConfig.mcp?.['skw-crack-v3-mcp'],
@@ -339,7 +339,7 @@ const checks = {
   syncMcp: Array.isArray(projectMcp?.command) && projectMcp.command.includes(paths.mcpServer) && projectMcp.enabled === true,
   syncSkwMerged: projectConfig.mcp?.[SKW_MCP_NAME] === undefined && projectMcpKeys.length === 1,
   syncManifestMcp: Array.isArray(sync.mcp) && sync.mcp.length === 1 && sync.mcp[0] === MCP_NAME,
-  mcpServerInit: initResult?.serverInfo?.name === 'archive-skills' && initResult?.serverInfo?.version === '2.19.4',
+  mcpServerInit: initResult?.serverInfo?.name === 'archive-skills' && initResult?.serverInfo?.version === '2.19.5',
   mcpTools: Array.isArray(toolsResult?.tools) && toolsResult.tools.some(t => t.name === 'skill_router_suggest') && toolsResult.tools.length >= 51 && ['screen_info', 'screen_capture', 'screen_ocr', 'screen_stream_start', 'screen_stream_stop', 'screen_stream_status', 'screen_look', 'screen_burst', 'screen_watch', 'window_list', 'window_focus', 'window_action', 'mouse_move', 'mouse_click', 'mouse_drag', 'mouse_scroll', 'keyboard_type', 'keyboard_key', 'keyboard_state', 'clipboard', 'ui_find', 'ui_invoke'].every(n => toolsResult.tools.some(t => t.name === n))
     && skwNames.every(n => toolsResult.tools.some(t => t.name === 'skw_' + n && /^\[SKW CRACKER V3\]/.test(t.description || ''))),
   mcpSkwProxy: skwStatusIsError === false && skwStatusText.includes('SKW CRACK V3') && skwStatusText.includes('status_cracker') && skwAmbienteText.trim().length > 0 && byId(7)?.result?.isError !== true,
@@ -616,7 +616,53 @@ const updaterFallbackCheckPromise = (async () => {
     try { await modH.fetchLatest(); } catch (error) { retryError = String(error.message || error); }
     const okH = /Falha de rede ao consultar o GitHub/.test(retryError) && /node: fetch failed \(ECONNREFUSED: connect ECONNREFUSED/.test(retryError);
 
-    return okA && okB && okC && okD && okE && okF && okG && okH;
+    // v2.19.5: API com cota estourada (403 rate limit, IP compartilhado de VPN) cai para a
+    // pagina publica: /releases/latest redireciona para a tag e o .sha256 publicado vira o
+    // expectedSha; o assetUrl aponta para /releases/download/<tag>/.
+    const webTagUrl = 'https://github.com/aguiarjj169-spec/archive-code-src/releases/tag/v2.19.5';
+    const webSha = 'b'.repeat(64);
+    const webResponse = (status, extra = {}) => ({ ok: status >= 200 && status < 300, status, ...extra });
+    const modI = make(url => {
+      if (/^https:\/\/api\.github\.com\//.test(url)) return Promise.resolve(webResponse(403, { json: async () => ({ message: 'API rate limit exceeded' }) }));
+      if (/\/releases\/latest$/.test(url)) return Promise.resolve(webResponse(200, { url: webTagUrl, body: { cancel: async () => {} }, text: async () => '' }));
+      if (/ArchiveCode-Setup\.exe\.sha256$/.test(url)) return Promise.resolve(webResponse(200, { text: async () => webSha + '  ArchiveCode-Setup.exe\n' }));
+      return Promise.resolve(webResponse(404, { text: async () => '' }));
+    }, '2.19.4');
+    const checkedI = await modI.checkLatest();
+    const okI = checkedI.ok === true && checkedI.latestVersion === '2.19.5' && checkedI.tag === 'v2.19.5' && checkedI.upToDate === false
+      && checkedI.expectedSha === webSha
+      && checkedI.assetUrl === 'https://github.com/aguiarjj169-spec/archive-code-src/releases/download/v2.19.5/ArchiveCode-Setup.exe'
+      && checkedI.shaUrl === 'https://github.com/aguiarjj169-spec/archive-code-src/releases/download/v2.19.5/ArchiveCode-Setup.exe.sha256'
+      && checkedI.message === 'Versão 2.19.5 disponível (você está na 2.19.4).';
+
+    // J) API 403 e pagina publica tambem falhando: o erro final mostra as duas causas.
+    let bothError = '';
+    const modJ = make(() => Promise.resolve(webResponse(403, { json: async () => ({}) })));
+    try { await modJ.checkLatest(); } catch (error) { bothError = String(error.message || error); }
+    const okJ = /GitHub respondeu HTTP 403 ao consultar releases\./.test(bothError) && /Alternativa pública: /.test(bothError);
+
+    // K) API 403 e tag nova sem .sha256 publicado (release em envio): erro diz que esta sendo publicada.
+    let pendingError = '';
+    const modK = make(url => {
+      if (/^https:\/\/api\.github\.com\//.test(url)) return Promise.resolve(webResponse(403, { json: async () => ({}) }));
+      if (/\/releases\/latest$/.test(url)) return Promise.resolve(webResponse(200, { url: webTagUrl, body: { cancel: async () => {} } }));
+      return Promise.resolve(webResponse(404, { text: async () => '' }));
+    });
+    try { await modK.checkLatest(); } catch (error) { pendingError = String(error.message || error); }
+    const okK = /A versão 2\.19\.5 ainda está sendo publicada no GitHub/.test(pendingError) && /Alternativa pública: /.test(pendingError);
+
+    // L) API 403 com release ja publicado: upToDate pela pagina publica (sem asset download).
+    const modL = make(url => {
+      if (/^https:\/\/api\.github\.com\//.test(url)) return Promise.resolve(webResponse(403, { json: async () => ({}) }));
+      if (/\/releases\/latest$/.test(url)) return Promise.resolve(webResponse(200, { url: webTagUrl, body: { cancel: async () => {} } }));
+      if (/ArchiveCode-Setup\.exe\.sha256$/.test(url)) return Promise.resolve(webResponse(200, { text: async () => webSha + '  ArchiveCode-Setup.exe\n' }));
+      return Promise.resolve(webResponse(404, { text: async () => '' }));
+    }, '2.19.5');
+    const checkedL = await modL.checkLatest();
+    const okL = checkedL.ok === true && checkedL.upToDate === true && checkedL.latestVersion === '2.19.5' && checkedL.expectedSha === webSha
+      && checkedL.message === 'Você já está na versão mais recente (2.19.5).';
+
+    return okA && okB && okC && okD && okE && okF && okG && okH && okI && okJ && okK && okL;
   } finally {
     if (previousDisable === undefined) delete process.env.ARCHIVE_DISABLE_UPDATE;
     else process.env.ARCHIVE_DISABLE_UPDATE = previousDisable;
