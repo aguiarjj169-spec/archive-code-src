@@ -18,7 +18,7 @@ let warpController = null;
 let vpnController = null;
 let configDir = '';
 let warpProxyState = { ready: false, error: '', port: 0 };
-let ipOptions = { ipMethod: 'warp', ipCommand: '', ipRestore: '', effort: 'auto' };
+let ipOptions = { ipMethod: 'auto', ipCommand: '', ipRestore: '', effort: 'auto' };
 
 // Relay HTTP local entre o motor e a saida escolhida. O motor nasce com HTTP_PROXY
 // apontando para ca (o env nao muda em tempo de execucao); em modo 'warp' o relay
@@ -234,6 +234,13 @@ function systemModeActive() {
   return systemRequested || isSystemMode();
 }
 
+// O relay + proxy local do WARP so valem para os metodos que usam o WARP (warp e auto).
+// Comando proprio (e VPN de terceiros no auto) nao pode herdar a saida pelo tunel do WARP.
+function warpProxyAllowed() {
+  const method = readIpOptions().ipMethod;
+  return method === 'warp' || method === 'auto';
+}
+
 function applyRelayMode(mode, upstreamPort) {
   if (mode === 'warp') {
     if (systemModeActive()) { relayState.mode = 'direct'; return; }
@@ -407,7 +414,7 @@ let warpProxyPending = null;
 function ensureWarpProxyMode(deps = {}) {
   if (warpProxyPending) return warpProxyPending;
   const attempt = (async () => {
-    const abort = () => systemModeActive() || readIpOptions().ipMethod !== 'warp';
+    const abort = () => systemModeActive() || !warpProxyAllowed();
     if (abort()) return 0;
     const run = deps.run || (args => warpLib.run(args));
     const connected = deps.connected || warpConnectedNow;
@@ -455,7 +462,7 @@ function ensureWarpProxyMode(deps = {}) {
     return port;
   })();
   const pending = attempt.catch(error => {
-    if (systemModeActive() || readIpOptions().ipMethod !== 'warp') return 0;
+    if (systemModeActive() || !warpProxyAllowed()) return 0;
     warpProxyState = { ...warpProxyState, ready: false, error: error?.message || String(error) };
     throw error;
   }).finally(() => { if (warpProxyPending === pending) warpProxyPending = null; });
@@ -468,7 +475,18 @@ async function prepare(options = {}) {
   configure(paths.profile, { config: paths.config });
   const env = removeLegacyProxy(environment(paths));
   const opts = readIpOptions();
-  if (opts.ipMethod === 'warp') {
+  // VPN universal (auto): a VPN ativa do sistema decide a saida. WARP (ou nenhuma VPN mas
+  // com warp-cli instalado) usa o relay + proxy local do WARP; Windscribe, Proton, Mullvad,
+  // IVPN, Kaspersky e outras saem pelo tunel do proprio app, sem proxy no motor.
+  let viaWarp = opts.ipMethod === 'warp';
+  if (opts.ipMethod === 'auto') {
+    try {
+      const info = await vpn().detect();
+      const detected = info.detected;
+      viaWarp = detected ? detected.id === 'warp' : !!warpLib.findWarpCli();
+    } catch { viaWarp = true; }
+  }
+  if (viaWarp) {
     // O motor sempre recebe o relay local no env; o relay comeca em 'direct' para o app
     // funcionar mesmo sem WARP e passa a 'warp' quando o proxy do WARP responde. Se o
     // operador escolheu Internet normal (systemMode), o relay fica direto e o WARP nao
@@ -514,7 +532,8 @@ async function prepare(options = {}) {
 async function status(overrides) {
   const merged = { ...readIpOptions(), ...(overrides && typeof overrides === 'object' ? overrides : {}) };
   const result = await active(merged).status();
-  if (merged.ipMethod === 'warp' && warpProxyState.error && !warpProxyState.ready && !result.Connected) {
+  const autoWarp = merged.ipMethod === 'auto' && result && result.Method === 'warp';
+  if ((merged.ipMethod === 'warp' || autoWarp) && warpProxyState.error && !warpProxyState.ready && !result.Connected) {
     return { ...result, Reason: 'start-failed', Message: warpProxyState.error };
   }
   return result;
@@ -523,7 +542,8 @@ async function status(overrides) {
 async function rotate(overrides) {
   const options = { ...readIpOptions(), ...(overrides || {}) };
   const result = await active(options).rotate();
-  if (options.ipMethod === 'warp' && result && result.Connected) {
+  const rotatedWarp = result && result.Method === 'warp';
+  if ((options.ipMethod === 'warp' || (options.ipMethod === 'auto' && rotatedWarp)) && result && result.Connected) {
     try {
       const port = await ensureWarpProxyMode();
       if (port) await syncRelayMode('warp', port);
@@ -540,7 +560,8 @@ async function useSystem(overrides) {
   const options = { ...readIpOptions(), ...(overrides || {}) };
   const previousMode = relayState.mode;
   const previousUpstream = relayState.upstream;
-  if (options.ipMethod === 'warp') {
+  const viaRelay = options.ipMethod === 'warp' || options.ipMethod === 'auto';
+  if (viaRelay) {
     systemRequested = true;
     await syncRelayMode('direct');
   }
@@ -548,10 +569,10 @@ async function useSystem(overrides) {
     const result = await active(options).useSystem();
     // Reforca o direto depois da desconexao: o disconnect leva alguns segundos e uma ordem
     // atrasada nao pode deixar o relay em 'warp' apontando para uma porta morta.
-    if (options.ipMethod === 'warp') await syncRelayMode('direct');
+    if (viaRelay) await syncRelayMode('direct');
     return result;
   } catch (error) {
-    if (options.ipMethod === 'warp' && previousMode === 'warp' && previousUpstream > 0) {
+    if (viaRelay && previousMode === 'warp' && previousUpstream > 0) {
       systemRequested = false;
       await syncRelayMode('warp', previousUpstream);
     }

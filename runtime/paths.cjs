@@ -4,10 +4,19 @@ const os = require('node:os');
 const crypto = require('node:crypto');
 const jailbreaks = require('./jailbreaks.cjs');
 
-const VERSION = '2.19.5';
+const VERSION = '2.19.6';
 // Agentes de etapa do produto: selecionaveis no compositor (mode all) e ainda delegaveis
 // pelo master como subagentes. O master continua o default_agent.
-const STAGE_AGENTS = ['analisador', 'roteirista', 'pesquisador', 'diretor-criativo', 'storyboard', 'prompt-visual', 'gerador-imagens', 'animador', 'locutor', 'trilha-sonora', 'editor-video', 'legendas', 'renderizador', 'publicador', 'programador', 'designer-ui', 'redator', 'revisor', 'seguranca-re'];
+const STAGE_AGENTS = ['analisador', 'roteirista', 'pesquisador', 'diretor-criativo', 'storyboard', 'prompt-visual', 'gerador-imagens', 'animador', 'locutor', 'trilha-sonora', 'editor-video', 'legendas', 'renderizador', 'publicador', 'programador', 'designer-ui', 'redator', 'revisor', 'seguranca-re', 'devops', 'qa-testes', 'documentador'];
+// Reducao de queima de tokens: os thresholds de truncagem de saida de ferramenta do motor
+// sao max_lines 2000 e max_bytes 51200 (defaults observados no binario CLI); aqui cortam
+// 5x em linhas e ~3x em bytes. O buffer de compactacao de 30% antecipa a compactacao
+// automatica para 70% da janela. Aplicado so quando a chave nao existe (escolha do
+// operador sempre vence).
+const TOKEN_BURN_DEFAULTS = {
+  tool_output: { max_lines: 400, max_bytes: 16384 },
+  compaction: { auto: true, background: true, buffer: '30%' }
+};
 const APP_ID = 'ai.archive.desktop';
 const CONFIG_DIRNAME = 'archive';
 const DEFAULT_PORT = 3088;
@@ -189,6 +198,25 @@ function normalizeAgentModes(paths) {
   }
 }
 
+// Semeia os defaults de reducao de queima de tokens no opencode.json do perfil quando a
+// chave ainda nao existe; nunca sobrescreve o que o operador ajustou. So mexe no json puro;
+// um opencode.jsonc com comentarios fica intacto.
+function seedTokenBurn(paths) {
+  const file = path.join(paths.config, 'opencode.json');
+  if (!fs.existsSync(file)) return;
+  let data;
+  try { data = JSON.parse(fs.readFileSync(file, 'utf8')); } catch { return; }
+  if (!data || typeof data !== 'object' || Array.isArray(data)) return;
+  const before = JSON.stringify(data);
+  if (!data.tool_output || typeof data.tool_output !== 'object' || Array.isArray(data.tool_output)) {
+    data.tool_output = { ...TOKEN_BURN_DEFAULTS.tool_output };
+  }
+  if (!data.compaction || typeof data.compaction !== 'object' || Array.isArray(data.compaction)) {
+    data.compaction = { ...TOKEN_BURN_DEFAULTS.compaction };
+  }
+  if (JSON.stringify(data) !== before) fs.writeFileSync(file, JSON.stringify(data, null, 2) + '\n');
+}
+
 // Esforco escolhido na barra (archive-ui.json: effort auto|low|medium|high|max) vira o
 // variant do agente master no opencode.json. Modelos sem variantes ignoram variant no
 // motor; o seletor nativo de variante do compositor continua sendo a fonte por modelo.
@@ -315,6 +343,7 @@ function initialize(paths) {
   // ferramentas nativas e o pacote SKW. Remove registros legados de builds anteriores.
   embedMcpServer(paths);
   configureAgents(paths);
+  seedTokenBurn(paths);
   if (savedEffort) { try { applyEffort(paths.config, savedEffort); } catch {} }
 
   const plugin = path.join(paths.config, 'plugins', 'archive-agents-control.js');
@@ -397,4 +426,4 @@ function environment(paths) {
   return env;
 }
 
-module.exports = { VERSION, APP_ID, CONFIG_DIRNAME, DEFAULT_PORT, SERVICE_FILE, MCP_NAME, SKW_MCP_NAME, LEGACY_MCP_NAMES, LEGACY_THEME_FILES, LEGACY_PLUGIN_FILES, STAGE_AGENTS, resolvePaths, initialize, environment, copyMissing, copyOverwrite, embedMcpServer, configureAgents, normalizeAgentModes, applyEffort };
+module.exports = { VERSION, APP_ID, CONFIG_DIRNAME, DEFAULT_PORT, SERVICE_FILE, MCP_NAME, SKW_MCP_NAME, LEGACY_MCP_NAMES, LEGACY_THEME_FILES, LEGACY_PLUGIN_FILES, STAGE_AGENTS, TOKEN_BURN_DEFAULTS, resolvePaths, initialize, environment, copyMissing, copyOverwrite, embedMcpServer, configureAgents, seedTokenBurn, normalizeAgentModes, applyEffort };

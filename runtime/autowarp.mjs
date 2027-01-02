@@ -465,9 +465,10 @@ function burnStateFile() {
 
 // ---------- metodo de rede escolhido no painel Rede do Archive ----------
 // O daemon roda separado do app e le a escolha viva em archive-ui.json (mesmo arquivo que
-// agents-settings.cjs le em paths.config): so mexe no WARP quando ipMethod === 'warp'.
-// Com 'custom' roda o ipCommand; com 'auto' delega a VPN detectada; com Internet normal
-// (systemMode no warp-burned.json) nao reconecta o WARP por conta propria.
+// agents-settings.cjs le em paths.config): 'auto' (padrao, VPN universal) delega a rotacao
+// a VPN detectada (runtime/vpn.cjs — WARP, Windscribe, Proton, Mullvad, IVPN); 'warp' forca
+// o WARP; 'custom' roda o ipCommand; com Internet normal (systemMode no warp-burned.json)
+// nao reconecta o WARP por conta propria.
 const IP_METHODS = ['auto', 'warp', 'custom'];
 
 function archiveConfigDir() {
@@ -489,7 +490,7 @@ function readArchiveNet() {
     if (raw && typeof raw === 'object' && !Array.isArray(raw)) saved = raw;
   } catch {}
   return {
-    ipMethod: IP_METHODS.includes(saved.ipMethod) ? saved.ipMethod : 'warp',
+    ipMethod: IP_METHODS.includes(saved.ipMethod) ? saved.ipMethod : 'auto',
     ipCommand: cleanCommandLine(saved.ipCommand),
     ipRestore: cleanCommandLine(saved.ipRestore),
   };
@@ -661,9 +662,10 @@ async function syncRelayAfterRotation(cfg) {
 
 // Reconecta o túnel até o IP de saída mudar de verdade e ser bom: prefixo /64 (ou IPv4)
 // diferente do atual e fora da lista de vistos/queimados compartilhada com o app. Nunca
-// desconecta para valer sem reconectar. Estratégias em ciclos: registro novo primeiro
-// (registration delete + new, que troca o prefixo IPv6 atribuído pela Cloudflare e é o que
-// fura o IP queimado que o reconnect sozinho devolve) -> reconnect -> rotate-keys.
+// desconecta para valer sem reconectar. Estratégias em ciclos: reconnect -> rotate-keys ->
+// registration new. O registro é criado com `registration new` e NUNCA apagado: `registration
+// delete` derruba a sessão e desloga o cliente (MissingRegistration). Se o registro sumir,
+// a recuperação cria outro com `registration new`, restaura o proxy local e reconecta.
 async function rotateWarp(cfg) {
   let base = '';
   let before = null;
@@ -721,9 +723,20 @@ async function rotateWarp(cfg) {
 
   let last = cur.ip;
   const skipped = new Set();
-  // Registro novo primeiro: e a estrategia que troca o prefixo IPv6 inteiro; reconnect e
-  // rotate-keys costumam devolver outro sufixo no mesmo /64 do IP queimado.
-  const strategies = ['registration-new', 'reconnect', 'rotate-keys'];
+  const isMissingRegistration = e => /missing registration|not registered|registration.*(required|missing|needed|first)|no registration/i.test(String(e?.message || e || ''));
+  const registerNew = async () => {
+    await warpRun(cfg, ['registration', 'new'], 60000);
+    // O registro novo pode voltar o cliente para o modo tunel; preserva o proxy local se
+    // ele estava ativo para o relay do Archive continuar saindo pelo WARP.
+    if (proxyPort) {
+      try { await warpRun(cfg, ['mode', 'proxy']); await warpRun(cfg, ['proxy', 'port', String(proxyPort)]); } catch {}
+    }
+    await reconnect();
+  };
+  // Reconnect e rotate-keys nao mexem no registro (nao deslogam o cliente) e costumam
+  // devolver outro sufixo/prefixo; o registro novo (sem delete) troca o /64 inteiro.
+  const strategies = ['reconnect', 'rotate-keys', 'registration-new'];
+  let recoveredRegistration = false;
   let attempt = 0;
   for (let round = 0; round < 2; round++) {
     for (const strategy of strategies) {
@@ -733,6 +746,7 @@ async function rotateWarp(cfg) {
         throw new Error(`o WARP reconectou ${attempt} vezes e não devolveu nenhum IP novo/bom (último ${last})`);
       }
       attempt++;
+      let recovered = false;
       try {
         if (strategy === 'reconnect') {
           await reconnect();
@@ -740,20 +754,21 @@ async function rotateWarp(cfg) {
           await warpRun(cfg, ['tunnel', 'rotate-keys']);
           await reconnect();
         } else {
-          try { await warpRun(cfg, ['registration', 'delete']); } catch (e) { log('WARP: registration delete avisou: ' + e.message); }
-          await warpRun(cfg, ['registration', 'new'], 60000);
-          // O registro novo pode voltar o cliente para o modo tunel; preserva o proxy
-          // local se ele estava ativo para o relay do Archive continuar saindo pelo WARP.
-          if (proxyPort) {
-            try { await warpRun(cfg, ['mode', 'proxy']); await warpRun(cfg, ['proxy', 'port', String(proxyPort)]); } catch {}
-          }
-          await reconnect();
+          await registerNew();
         }
       } catch (e) {
         if (/unrecognized|unknown|invalid subcommand|no such subcommand/i.test(e.message)) { skipped.add(strategy); continue; }
-        log(`WARP: estratégia ${strategy} falhou na tentativa ${attempt}: ${e.message}`);
-        await interruptibleSleep(1500);
-        continue;
+        if (isMissingRegistration(e) && !recoveredRegistration) {
+          recoveredRegistration = true;
+          log('WARP: registro ausente (' + e.message + '); criando registro novo sem delete e reconectando');
+          try { await registerNew(); recovered = true; }
+          catch (recoveryError) { log('WARP: recuperacao do registro falhou: ' + recoveryError.message); }
+        }
+        if (!recovered) {
+          log(`WARP: estratégia ${strategy} falhou na tentativa ${attempt}: ${e.message}`);
+          await interruptibleSleep(1500);
+          continue;
+        }
       }
       const egress = await readEgress();
       if (!egress) { log(`WARP: verificação sem resposta na tentativa ${attempt} (${strategy})`); await interruptibleSleep(1500); continue; }
@@ -1416,7 +1431,7 @@ async function statusReport() {
     console.log(`Saída: PROXY ativo ${st.proxy.url} (desde ${fmtDateTime(st.proxy.since)})`);
   } else {
     const method = readArchiveNet().ipMethod;
-    console.log('Saída: ' + (method === 'warp' ? 'WARP (padrão)' : method === 'custom' ? 'Comando próprio (ipCommand)' : 'VPN detectada (auto)'));
+    console.log('Saída: ' + (method === 'warp' ? 'WARP (opcional)' : method === 'custom' ? 'Comando próprio (ipCommand)' : 'VPN universal (auto, padrão)'));
   }
   const evs = (st.lastEvents || []).slice(-6);
   if (evs.length) {

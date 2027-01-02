@@ -1,0 +1,16 @@
+{
+    "libraries":  [
+                      {
+                          "name":  "astravante-sfx",
+                          "path":  "C:/AI-VIDEO-STUDIO/sound-effects"
+                      }
+                  ],
+    "uisfx":  {
+                  "path":  "vendor/node_modules/uisfx",
+                  "default_pack":  "studio"
+              },
+    "skip_dir_names":  [
+                           "_mister horse previews"
+                       ],
+    "index_path":  "library_index.json"
+}

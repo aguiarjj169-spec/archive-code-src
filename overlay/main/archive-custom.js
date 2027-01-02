@@ -13,6 +13,7 @@ const root=globalThis.archivePaths.install;
 const network=require(path.join(root,'runtime','network.cjs'));
 const providers=require(path.join(root,'runtime','providers.cjs'));
 const gatewayLib=require(path.join(root,'runtime','gateway.cjs'));
+const freeRouterLib=require(path.join(root,'runtime','free-router.cjs'));
 const createSettings=require(path.join(root,'runtime','agents-settings.cjs'));
 const { createLibrary }=require(path.join(root,'runtime','jailbreaks.cjs'));
 const projectLib=require(path.join(root,'runtime','project.cjs'));
@@ -283,6 +284,7 @@ const localGateway = gatewayLib.createGateway({
   request: serviceRequest,
   loadConfig: readGatewayFile,
   storeConfig: writeGatewayFile,
+  freeRouter: freeRouterLib.createFreeRouter({ profile, log: message => console.log(message) }),
   log: message => console.log(message)
 });
 async function gatewayReport() {

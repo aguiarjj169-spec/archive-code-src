@@ -1,0 +1,148 @@
+{
+  "price": {
+    "label": "Objeção: preço",
+    "hear": [
+      "too expensive",
+      "too much",
+      "can't afford",
+      "cannot afford",
+      "out of (our|my) budget",
+      "over (our|my) budget",
+      "no budget",
+      "cheaper",
+      "pricey",
+      "costs? (a lot|too much)",
+      "that's a lot",
+      "steep",
+      "(lower|better) price",
+      "discount",
+      "caro",
+      "muito caro",
+      "achei caro",
+      "sai caro",
+      "fora do (meu|nosso) or[cç]amento",
+      "n[aã]o tenho (verba|dinheiro)",
+      "n[aã]o cabe no (bolso|or[cç]amento)",
+      "mais barato",
+      "desconto",
+      "valor alto",
+      "pre[cç]o alto"
+    ],
+    "say": "Entendo. {value_line} Que tal começar com {plan_b}?",
+    "why": "Concorde primeiro, mostre o preço pequeno perto do retorno e ofereça um primeiro passo menor. Nunca baixe o preço sem mudar o que a pessoa recebe.",
+    "ptbr": true
+  },
+  "timing": {
+    "label": "Objeção: momento",
+    "hear": [
+      "not (the )?right (time|now)",
+      "bad time",
+      "busy season",
+      "next (year|quarter|month)",
+      "after the holidays",
+      "come back (to me )?(later|in)",
+      "maybe later",
+      "not yet",
+      "too busy",
+      "n[aã]o [eé] (a )?hora",
+      "momento (errado|ruim)",
+      "agora n[aã]o",
+      "mais pra frente",
+      "depois (do|das) (festas|f[eé]rias)",
+      "ano que vem",
+      "m[eê]s que vem",
+      "estou (muito )?corrido"
+    ],
+    "say": "Faz sentido. O que precisaria acontecer para ser a hora certa? Podemos fazer o trabalho agora e publicar quando você quiser.",
+    "why": "Descubra se o motivo real é o momento. Se for, combine uma data.",
+    "ptbr": true
+  },
+  "think": {
+    "label": "Objeção: precisa pensar",
+    "hear": [
+      "think about it",
+      "think it over",
+      "sleep on it",
+      "mull it over",
+      "let me think",
+      "get back to you",
+      "vou pensar",
+      "deixa eu pensar",
+      "preciso pensar",
+      "te retorno",
+      "te dou um retorno",
+      "falo com voc[eê] depois"
+    ],
+    "say": "Claro. Para eu ajudar: é o preço, o momento ou se vai funcionar para você?",
+    "why": "\"Vou pensar\" costuma esconder uma dúvida. Pergunte qual, uma vez, com gentileza.",
+    "ptbr": true
+  },
+  "authority": {
+    "label": "Objeção: outra pessoa decide",
+    "hear": [
+      "talk to my (partner|wife|husband|boss|team|business partner|accountant)",
+      "run it by",
+      "check with",
+      "not my (call|decision)",
+      "need approval",
+      "the board",
+      "falar com (meu|minha) (s[oó]cio|s[oó]cia|esposa|marido|chefe|contador|contadora)",
+      "preciso (consultar|perguntar)",
+      "vou ver com"
+    ],
+    "say": "Faz sentido. O que eles vão querer saber? Posso enviar um resumo curto para você repassar.",
+    "why": "Ofereça material para quem decide e combine o próximo passo com data.",
+    "ptbr": true
+  },
+  "incumbent": {
+    "label": "Objeção: já tem fornecedor",
+    "hear": [
+      "already have (a|an|someone|somebody)",
+      "we use",
+      "my (nephew|cousin|friend) (does|built|made)",
+      "happy with (our|my)",
+      "already working with",
+      "in-house",
+      "j[aá] (tenho|temos) (site|p[aá]gina|ag[eê]ncia|algu[eé]m|um (site|desenvolvedor))",
+      "meu (primo|sobrinho|amigo) faz",
+      "j[aá] temos"
+    ],
+    "say": "Ótimo, então você já sabe que importa. Há algo que você gostaria que funcionasse melhor hoje?",
+    "why": "Não critique o atual. Descubra uma lacuna e mostre o complemento.",
+    "ptbr": true
+  },
+  "proof": {
+    "label": "Objeção: prova",
+    "hear": [
+      "does (it|this) (actually )?work",
+      "how do i know",
+      "guarantee",
+      "results",
+      "proof",
+      "tried (this|that) before",
+      "burned before",
+      "didn't work",
+      "funciona mesmo",
+      "como (eu )?sei que",
+      "tem (exemplo|resultado|portf[oó]lio)",
+      "quem (j[aá] )?fez"
+    ],
+    "say": "Pergunta justa. Posso mostrar um exemplo real do nosso portfólio: https://astravante-studio.pages.dev/",
+    "why": "Use só prova verdadeira; não invente resultados.",
+    "ptbr": true
+  },
+  "send_info": {
+    "label": "Pedido de informações",
+    "hear": [
+      "send (me )?(some )?(info|information|details|something)",
+      "email me (the )?(details|info)",
+      "put it in an email",
+      "me (manda|envia|passa) (mais )?(informa[cç][oõ]es|detalhes|valores|or[cç]amento)",
+      "manda (no|por) (whats|zap|e-?mail)",
+      "envia (no|por) (whats|zap|e-?mail)"
+    ],
+    "say": "Com prazer. Para enviar o certo: o que mais importa para você, aparêcer no Google, receber pedidos pelo WhatsApp ou passar confiança?",
+    "why": "Pergunte o que importa e envie uma proposta curta.",
+    "ptbr": true
+  }
+}

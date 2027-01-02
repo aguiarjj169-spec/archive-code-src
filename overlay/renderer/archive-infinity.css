@@ -500,33 +500,34 @@ html[data-archive-skin="infinity"] [data-slot="composer-actions"] > :first-child
   scrollbar-width: none;
 }
 
-/* Barra do Archive dentro do composer: rede a esquerda, acoes a direita. Os grupos
-   quebram inteiros para a linha seguinte e, dentro de cada grupo, os botoes quebram
-   quando ainda falta espaco. Sem rolagem escondida, sem corte de rotulo, sem fonte
-   comprimida: o botao tem sempre o mesmo tamanho (28px de altura). */
+/* Barra do Archive dentro do composer: rede a esquerda, acoes a direita, sempre em uma
+   unica linha. Os grupos encolhem com min-width:0 e o rotulo que nao cabe corta com
+   reticencias; o botao mantem 28px de altura. */
 html[data-archive-skin="infinity"] .archive-tools {
-  flex-wrap: wrap !important;
+  flex-wrap: nowrap !important;
   justify-content: space-between !important;
-  overflow: visible !important;
+  overflow: hidden !important;
   border-bottom: 1px solid rgb(var(--studio-accent) / .08) !important;
   background: linear-gradient(90deg, rgb(var(--studio-accent) / .05), rgb(var(--studio-accent) / .015)) !important;
   border-radius: 19px 19px 0 0 !important;
-  padding: 8px 9px !important;
-  gap: 6px 8px !important;
+  padding: 7px 8px !important;
+  gap: 6px !important;
   font-family: Inter, ui-sans-serif, system-ui, sans-serif;
 }
 html[data-archive-skin="infinity"] .archive-tools-group {
   display: flex !important;
   align-items: center !important;
-  flex-wrap: wrap !important;
-  gap: 6px !important;
+  flex-wrap: nowrap !important;
+  gap: 4px !important;
   min-width: 0 !important;
   max-width: 100% !important;
   flex: 0 1 auto !important;
+  overflow: hidden !important;
 }
-html[data-archive-skin="infinity"] .archive-tools-group-net { justify-content: flex-start !important; }
+html[data-archive-skin="infinity"] .archive-tools-group-net { flex: 1 1 auto !important; justify-content: flex-start !important; }
 html[data-archive-skin="infinity"] .archive-tools-group-actions { justify-content: flex-end !important; }
-html[data-archive-skin="infinity"] .archive-tools-group > * { flex: 0 0 auto; }
+html[data-archive-skin="infinity"] .archive-tools-group > * { flex: 0 1 auto; min-width: 0; }
+html[data-archive-skin="infinity"] .archive-tools-group button { overflow: hidden; text-overflow: ellipsis; }
 html[data-archive-skin="infinity"] .archive-tools button {
   display: inline-flex !important;
   align-items: center !important;
@@ -537,7 +538,7 @@ html[data-archive-skin="infinity"] .archive-tools button {
   background: rgba(255, 255, 255, .055) !important;
   border: 1px solid rgba(255, 255, 255, .10) !important;
   border-radius: 999px !important;
-  padding: 5px 9px !important;
+  padding: 4px 8px !important;
   font-family: Inter, ui-sans-serif, system-ui, sans-serif !important;
   font-size: 12px !important;
   line-height: 16px !important;

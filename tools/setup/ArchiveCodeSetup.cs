@@ -1,6 +1,6 @@
-// Archive Code Setup - instalador do Archive Code (OpenCode modificado + Auto WARP).
+// Archive Code Setup - instalador do Archive Code (OpenCode modificado + VPN universal).
 // Compilado por tools/build-setup.cjs com o csc.exe do .NET Framework 4.x (C# 5).
-// Uso: ArchiveCode-Setup.exe [/dir=<pasta>] [/silent] [/no-shortcuts] [/no-warp] [/no-launch] [/wait-pid=<pid>] [/log=<arquivo>]
+// Uso: ArchiveCode-Setup.exe [/dir=<pasta>] [/silent] [/no-shortcuts] [/no-launch] [/wait-pid=<pid>] [/log=<arquivo>]
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -9,7 +9,6 @@ using System.Globalization;
 using System.IO;
 using System.IO.Compression;
 using System.Linq;
-using System.Net;
 using System.Reflection;
 using System.Threading.Tasks;
 using System.Windows.Forms;
@@ -17,11 +16,11 @@ using Microsoft.Win32;
 
 [assembly: AssemblyTitle("Archive Code Setup")]
 [assembly: AssemblyProduct("Archive Code")]
-[assembly: AssemblyDescription("Instalador do Archive Code: OpenCode modificado + Auto WARP")]
+[assembly: AssemblyDescription("Instalador do Archive Code: OpenCode modificado + VPN universal")]
 [assembly: AssemblyCompany("Archive Code")]
-[assembly: AssemblyVersion("2.19.5.0")]
-[assembly: AssemblyFileVersion("2.19.5.0")]
-[assembly: AssemblyInformationalVersion("2.19.5")]
+[assembly: AssemblyVersion("2.19.6.0")]
+[assembly: AssemblyFileVersion("2.19.6.0")]
+[assembly: AssemblyInformationalVersion("2.19.6")]
 
 namespace ArchiveSetup
 {
@@ -30,7 +29,6 @@ namespace ArchiveSetup
         public string InstallDir;
         public bool Silent;
         public bool NoShortcuts;
-        public bool NoWarp;
         public bool NoLaunch;
         public string LogFile;
         public int WaitPid;
@@ -38,9 +36,8 @@ namespace ArchiveSetup
 
     internal static class Program
     {
-        public const string Version = "2.19.5";
+        public const string Version = "2.19.6";
         public const string ResourceName = "payload.zip";
-        public const string WarpMsiUrl = "https://1111-releases.cloudflareclient.com/windows/Cloudflare_WARP_Release-x64.msi";
 
         [STAThread]
         private static int Main(string[] args)
@@ -96,7 +93,6 @@ namespace ArchiveSetup
                 string a = raw.Trim().Trim('"');
                 if (a.Equals("/silent", StringComparison.OrdinalIgnoreCase) || a.Equals("--silent", StringComparison.OrdinalIgnoreCase)) o.Silent = true;
                 else if (a.Equals("/no-shortcuts", StringComparison.OrdinalIgnoreCase)) o.NoShortcuts = true;
-                else if (a.Equals("/no-warp", StringComparison.OrdinalIgnoreCase)) o.NoWarp = true;
                 else if (a.Equals("/no-launch", StringComparison.OrdinalIgnoreCase)) o.NoLaunch = true;
                 else if (a.StartsWith("/dir=", StringComparison.OrdinalIgnoreCase)) o.InstallDir = a.Substring(5).Trim('"');
                 else if (a.StartsWith("--dir=", StringComparison.OrdinalIgnoreCase)) o.InstallDir = a.Substring(6).Trim('"');
@@ -264,15 +260,6 @@ namespace ArchiveSetup
 
             notes.Add(RegisterUninstall(installDir, total));
 
-            if (options.NoWarp)
-            {
-                notes.Add("WARP: verificacao ignorada (/no-warp)");
-            }
-            else
-            {
-                notes.Add(EnsureWarp(progress));
-            }
-
             progress(100, "Instalado em " + installDir + " (" + Mb(new DriveInfo(root).AvailableFreeSpace) + " livres)");
             foreach (string note in notes)
             {
@@ -392,7 +379,7 @@ namespace ArchiveSetup
                     key.SetValue("DisplayName", "Archive Code", RegistryValueKind.String);
                     key.SetValue("DisplayVersion", Program.Version, RegistryValueKind.String);
                     key.SetValue("Publisher", "Archive Code", RegistryValueKind.String);
-                    key.SetValue("Comments", "OpenCode modificado + Auto WARP, visao em tempo real e ditado local", RegistryValueKind.String);
+                    key.SetValue("Comments", "OpenCode modificado com VPN universal, visao em tempo real e ditado local", RegistryValueKind.String);
                     key.SetValue("InstallLocation", installDir, RegistryValueKind.String);
                     key.SetValue("DisplayIcon", Path.Combine(installDir, "shortcuts", "icon.ico") + ",0", RegistryValueKind.String);
                     key.SetValue("UninstallString", "\"" + uninstaller + "\"", RegistryValueKind.String);
@@ -411,50 +398,6 @@ namespace ArchiveSetup
             }
         }
 
-        private static string EnsureWarp(Action<int, string> progress)
-        {
-            string cli = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "Cloudflare", "Cloudflare WARP", "warp-cli.exe");
-            if (File.Exists(cli)) return "WARP: cliente Cloudflare WARP ja instalado";
-            progress(-1, "Cloudflare WARP ausente; baixando o cliente oficial...");
-            string msi = Path.Combine(Path.GetTempPath(), "Cloudflare_WARP_Release-x64.msi");
-            try
-            {
-                ServicePointManager.SecurityProtocol = (SecurityProtocolType)3072;
-                using (WebClient client = new WebClient())
-                {
-                    client.Headers.Add("User-Agent", "ArchiveCodeSetup/" + Program.Version);
-                    client.DownloadFile(Program.WarpMsiUrl, msi);
-                }
-                if (!File.Exists(msi) || new FileInfo(msi).Length < 1024 * 1024) return "WARP: download invalido; instale o Cloudflare WARP manualmente";
-                progress(-1, "Instalando Cloudflare WARP (msiexec /qn)...");
-                ProcessStartInfo psi = new ProcessStartInfo("msiexec.exe", "/i \"" + msi + "\" /qn /norestart");
-                // Setup roda sem admin: o MSI por maquina pede elevacao so aqui; recusar nao falha a instalacao.
-                psi.UseShellExecute = true;
-                psi.Verb = "runas";
-                using (Process p = Process.Start(psi))
-                {
-                    if (!p.WaitForExit(600000))
-                    {
-                        try { p.Kill(); } catch { }
-                        return "WARP: instalacao do MSI excedeu 10 minutos";
-                    }
-                }
-                return File.Exists(cli) ? "WARP: cliente instalado agora (ative o Auto WARP na barra do app)" : "WARP: MSI executado, warp-cli.exe nao encontrado; instale manualmente";
-            }
-            catch (System.ComponentModel.Win32Exception ex)
-            {
-                if (ex.NativeErrorCode == 1223) return "WARP: elevacao cancelada; instale o Cloudflare WARP manualmente";
-                return "WARP: falha ao instalar (" + ex.Message + "); instale o Cloudflare WARP manualmente";
-            }
-            catch (Exception ex)
-            {
-                return "WARP: falha ao instalar (" + ex.Message + "); instale o Cloudflare WARP manualmente";
-            }
-            finally
-            {
-                try { if (File.Exists(msi)) File.Delete(msi); } catch { }
-            }
-        }
     }
 
     internal sealed class SetupForm : Form
@@ -495,7 +438,7 @@ namespace ArchiveSetup
             Controls.Add(titleLabel);
 
             subLabel = new Label();
-            subLabel.Text = "OpenCode modificado + Auto WARP, visao em tempo real e ditado local - v" + Program.Version;
+            subLabel.Text = "OpenCode modificado com VPN universal, visao em tempo real e ditado local - v" + Program.Version;
             subLabel.ForeColor = Color.FromArgb(160, 168, 180);
             subLabel.AutoSize = false;
             subLabel.Location = new Point(26, 56);
@@ -589,7 +532,7 @@ namespace ArchiveSetup
             if (IsDisposed) return;
             if (percent >= 0) bar.Value = Math.Max(0, Math.Min(100, percent));
             if (text == null) return;
-            if (percent < 0 && (text.StartsWith("WARP:", StringComparison.Ordinal) || text.StartsWith("Atalhos:", StringComparison.Ordinal)))
+            if (percent < 0 && text.StartsWith("Atalhos:", StringComparison.Ordinal))
             {
                 notes.Add(text);
                 statusLabel.Text = text;

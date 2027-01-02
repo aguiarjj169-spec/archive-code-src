@@ -243,6 +243,12 @@ function classifyServiceError(res) {
   return new GatewayError(502, 'api_error', 'provider_error', message);
 }
 
+function isFreeLimitError(error) {
+  if (!error || error.name !== 'GatewayError') return false;
+  if (error.status === 429) return true;
+  return /free[- ]?limit|usage limit|rate limit|quota|limite gratuito|limite de uso/i.test(String(error.message || ''));
+}
+
 function createGateway(options) {
   const opts = options && typeof options === 'object' ? options : {};
   const request = opts.request;
@@ -250,6 +256,9 @@ function createGateway(options) {
   const loadConfig = typeof opts.loadConfig === 'function' ? opts.loadConfig : () => ({});
   const storeConfig = typeof opts.storeConfig === 'function' ? opts.storeConfig : () => {};
   const log = typeof opts.log === 'function' ? opts.log : () => {};
+  // Rotacionador free opcional: quando o serviço local responde 429/limite grátis, o
+  // gateway tenta as rotas keyless (Kilo/OVHcloud/Pollinations) em vez de devolver o erro.
+  const freeRouter = opts.freeRouter && typeof opts.freeRouter.complete === 'function' ? opts.freeRouter : null;
 
   let config = normalizeConfig(readConfig());
   let server = null;
@@ -299,7 +308,22 @@ function createGateway(options) {
     return chatModels(res.data.data);
   }
 
-  async function generate(ref, prompt) {
+  async function generateFree(prompt, messages) {
+    if (!freeRouter) return null;
+    try {
+      const result = await freeRouter.complete({ prompt, messages, maxTokens: 1024, maxWaitMs: 12000 });
+      if (result && result.ok && typeof result.text === 'string' && result.text.trim()) {
+        log('[Archive] gateway: resposta pela rotacao free (' + (result.route ? result.route.id : '?') + ')');
+        return result.text;
+      }
+      if (result) log('[Archive] gateway: rotacao free sem resposta (' + (result.error || 'erro') + ')');
+    } catch (error) {
+      log('[Archive] gateway: falha na rotacao free: ' + (error && error.message ? error.message : error));
+    }
+    return null;
+  }
+
+  async function generate(ref, prompt, messages) {
     let res;
     try { res = await request('POST', '/api/experimental/generate/text', { prompt, model: ref }, GENERATE_TIMEOUT); }
     catch (error) {
@@ -309,7 +333,12 @@ function createGateway(options) {
       ? res.data.data.text
       : null;
     if (text !== null) return text;
-    throw classifyServiceError(res || { status: 0, data: {} });
+    const error = classifyServiceError(res || { status: 0, data: {} });
+    if (isFreeLimitError(error)) {
+      const fallback = await generateFree(prompt, messages);
+      if (fallback !== null) return fallback;
+    }
+    throw error;
   }
 
   function reserve() {
@@ -346,7 +375,7 @@ function createGateway(options) {
     const resolved = resolveModel(models, body.model);
     const release = reserve();
     let text;
-    try { text = await generate(resolved.ref, prompt); }
+    try { text = await generate(resolved.ref, prompt, messages); }
     finally { release(); }
     const id = 'chatcmpl-' + crypto.randomBytes(12).toString('hex');
     const created = Math.floor(Date.now() / 1000);
@@ -382,7 +411,7 @@ function createGateway(options) {
     const resolved = resolveModel(models, body.model);
     const release = reserve();
     let text;
-    try { text = await generate(resolved.ref, prompt); }
+    try { text = await generate(resolved.ref, prompt, [{ role: 'user', content: prompt }]); }
     finally { release(); }
     const id = 'cmpl-' + crypto.randomBytes(12).toString('hex');
     const created = Math.floor(Date.now() / 1000);
@@ -566,5 +595,6 @@ module.exports = {
   resolveModel,
   parseMessages,
   buildPrompt,
+  isFreeLimitError,
   createGateway
 };

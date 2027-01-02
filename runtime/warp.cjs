@@ -1,12 +1,16 @@
-// Troca de IP do Archive Code: Cloudflare WARP (metodo padrao) ou comando proprio.
-// - warp: Cloudflare WARP instalado. Estrategias em ordem: registration (delete + new),
-//   reconnect, rotate-keys e endpoints MASQUE alternativos. Cada estrategia reconecta
+// Troca de IP do Archive Code: VPN universal detectada (auto, padrao), Cloudflare WARP ou
+// comando proprio.
+// - auto/warp: Cloudflare WARP instalado. Estrategias em ordem: reconnect, rotate-keys,
+//   registration new (nunca `registration delete`: apagar o registro derruba a sessao e
+//   desloga o cliente) e endpoints MASQUE alternativos. Cada estrategia reconecta
 //   (disconnect/connect) e confirma o IP novo pela sonda cdn-cgi/trace. So conta como IP novo
 //   o endereco que muda o prefixo /64 (IPv6) ou o proprio IPv4 e que nao esta na lista de
 //   vistos/queimados (warp-burned.json): reconectar no mesmo /64 troca so o sufixo e o gateway
 //   continua tratando como o mesmo IP queimado. Nesse caso a rotacao segue para a proxima
-//   estrategia. Se nenhuma estrategia mudar o prefixo, o retorno e Reason: 'unchanged' (nunca
-//   'ok'), para quem chamou insistir em vez de mandar a continuacao pelo mesmo IP queimado.
+//   estrategia. Se o registro sumir (MissingRegistration), a recuperacao cria um registro novo
+//   com `registration new`, restaura o proxy local e reconecta — sem nunca apagar registro.
+//   Se nenhuma estrategia mudar o prefixo, o retorno e Reason: 'unchanged' (nunca 'ok'), para
+//   quem chamou insistir em vez de mandar a continuacao pelo mesmo IP queimado.
 // - custom: o operador configura um comando (ipCommand) que troca o IP na ferramenta dele e,
 //   opcionalmente, um comando de restauracao (ipRestore) executado depois da troca e no uso da
 //   internet normal. O IP novo e confirmado pela mesma sonda.
@@ -35,7 +39,7 @@ const ROTATION_ENDPOINTS = [
 ];
 const RECENT_MS = 6 * 60 * 60 * 1000;
 const BURN_MS = 12 * 60 * 60 * 1000;
-const IP_METHODS = ['warp', 'custom'];
+const IP_METHODS = ['auto', 'warp', 'custom'];
 // Orcamento da rotacao inteira no WARP: passou disso, para de tentar estrategias.
 const ROTATE_BUDGET_MS = 42000;
 const TRACE_ATTEMPTS = 4;
@@ -341,7 +345,7 @@ function createController({
     try { value = typeof ipOptions === 'function' ? ipOptions() : ipOptions; } catch {}
     value = value && typeof value === 'object' ? value : {};
     return {
-      ipMethod: IP_METHODS.includes(value.ipMethod) ? value.ipMethod : 'warp',
+      ipMethod: IP_METHODS.includes(value.ipMethod) ? value.ipMethod : 'auto',
       ipCommand: cleanCommand(value.ipCommand),
       ipRestore: cleanCommand(value.ipRestore)
     };
@@ -524,14 +528,14 @@ function createController({
     let proxyPortBefore = 0;
     try { proxyPortBefore = await warpProxyPort(); } catch {}
 
-    // Ordem: registration new -> reconnect -> rotate-keys -> endpoints MASQUE. O registro novo
-    // (delete + new) e a estrategia que troca o prefixo IPv6 inteiro (o /64 que o gateway conta
-    // como o mesmo IP); reconnect/rotate-keys costumam devolver outro sufixo no mesmo /64.
+    // Ordem: reconnect -> rotate-keys -> registration new -> endpoints MASQUE. Reconnect e
+    // rotate-keys nao mexem no registro (nao deslogam o cliente); o registro novo fica em
+    // seguida e nunca apaga o atual: `registration new` substitui o registro sem `delete`.
     // Endpoints ficam por ultimo porque `tunnel endpoint set` pode derrubar a conexao.
     const strategies = [
-      { name: 'registration' },
       { name: 'reconnect' },
       { name: 'rotate-keys' },
+      { name: 'registration' },
       ...endpoints.map(endpoint => ({ name: 'endpoint', endpoint }))
     ];
 
@@ -546,8 +550,20 @@ function createController({
     let lastStrategy = '';
     let networkFails = 0;
     let registrationError = null;
+    let registrationRecovered = false;
     const unsupported = new Set();
     lastCliError = null;
+    // Cria registro novo (sem `delete`), devolve o cliente ao modo proxy local quando ele
+    // estava ativo e reconecta. Usado pela estrategia `registration` e pela recuperacao de
+    // MissingRegistration: apagar o registro derruba a sessao e desloga o WARP.
+    const createRegistration = async () => {
+      await command(['registration', 'new']);
+      if (proxyPortBefore) {
+        try { await command(['mode', 'proxy']); await command(['proxy', 'port', String(proxyPortBefore)]); } catch {}
+      }
+      if (!(await reconnectOnce())) throw Error('O WARP não reconectou depois de criar registro novo.');
+      return traceRetry();
+    };
     const resetEndpoint = async () => {
       if (!endpointTouched) return;
       try { await command(['tunnel', 'endpoint', 'reset']); }
@@ -574,18 +590,7 @@ function createController({
               if (!(await reconnectOnce())) throw Error('O WARP não reconectou depois de rotate-keys.');
               probedIp = await traceRetry();
             } else if (strategy.name === 'registration') {
-              // `registration new` recusa registro existente: apaga o atual e cria outro.
-              try { await command(['registration', 'delete']); } catch (error) {
-                if (!isMissingRegistration(error) && !isUnsupportedCli(error)) throw error;
-              }
-              await command(['registration', 'new']);
-              // O registro novo pode voltar o cliente para o modo tunel; restaura o proxy
-              // local se ele estava ativo para o motor continuar saindo pelo WARP.
-              if (proxyPortBefore) {
-                try { await command(['mode', 'proxy']); await command(['proxy', 'port', String(proxyPortBefore)]); } catch {}
-              }
-              if (!(await reconnectOnce())) throw Error('O WARP não reconectou depois de criar registro novo.');
-              probedIp = await traceRetry();
+              probedIp = await createRegistration();
             } else {
               await command(['tunnel', 'endpoint', 'set', strategy.endpoint]);
               endpointTouched = true;
@@ -603,15 +608,30 @@ function createController({
               continue;
             }
             if (isMissingRegistration(error) || (lastCliError && isMissingRegistration(lastCliError))) {
-              registrationError = isMissingRegistration(error) ? error : lastCliError;
+              // Registro ausente (logout ou atualizacao do cliente): recupera uma vez com
+              // `registration new` (nunca `delete`), restaura o proxy e segue com a rotacao.
+              if (!registrationRecovered) {
+                registrationRecovered = true;
+                try {
+                  lastCliError = null;
+                  probedIp = await createRegistration();
+                } catch (recoveryError) {
+                  registrationError = recoveryError;
+                  await resetEndpoint();
+                  break;
+                }
+              } else {
+                registrationError = isMissingRegistration(error) ? error : lastCliError;
+                await resetEndpoint();
+                break;
+              }
+            } else {
+              lastProbe = { ok: false, status: 0, reason: 'network', message: error?.message || String(error), retryAfter: 0 };
               await resetEndpoint();
-              break;
+              networkFails++;
+              if (networkFails >= 2) break;
+              continue;
             }
-            lastProbe = { ok: false, status: 0, reason: 'network', message: error?.message || String(error), retryAfter: 0 };
-            await resetEndpoint();
-            networkFails++;
-            if (networkFails >= 2) break;
-            continue;
           }
           networkFails = 0;
           if (!probedIp) continue;
@@ -794,7 +814,7 @@ function createController({
   function rotate(overrides) {
     if (pending) return pending;
     const options = { ...currentIpOptions(), ...(overrides && typeof overrides === 'object' ? overrides : {}) };
-    const method = IP_METHODS.includes(options.ipMethod) ? options.ipMethod : 'warp';
+    const method = IP_METHODS.includes(options.ipMethod) ? options.ipMethod : 'auto';
     // Sem cooldown: cada chamada roda a rotacao de novo ate trocar o IP.
     operation = 'rotate';
     pending = (async () => (

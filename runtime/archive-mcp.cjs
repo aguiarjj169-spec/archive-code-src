@@ -11,6 +11,12 @@ const lib = require('./archive-skills.cjs');
 const computerUse = require('./computer-use.cjs');
 const screenStream = require('./screen-stream.cjs');
 const fileAnalyzer = require('./file-analyzer.cjs');
+const { createFreeRouter } = require('./free-router.cjs');
+// O estado do rotacionador free vive no perfil de configuracao do app (ARCHIVE_CONFIG_ROOT
+// no env do motor; fallback ~/.config/archive), o mesmo arquivo que o gateway local usa.
+const freeRouter = createFreeRouter({
+  profile: process.env.ARCHIVE_CONFIG_ROOT || path.join(require('node:os').homedir(), '.config', 'archive')
+});
 
 // ---------- Proxy do pacote SKW CRACKER V3 ----------
 // O pacote e um servidor MCP ESM proprio (runtime/skw-cracker/dist/index.js). Em vez de
@@ -417,6 +423,16 @@ const tools = [
       hwnd: { type: 'number' }, pid: { type: 'integer' }, title: { type: 'string' },
       name: { type: 'string' }, query: { type: 'string' }, controlType: { type: 'string' }, value: { type: 'string' }, index: { type: 'integer', minimum: 0, default: 0 }
     } }
+  },
+  {
+    name: 'free_status',
+    description: 'Rotacao infinita de provedores free: mostra as rotas keyless (Kilo, OVHcloud, Pollinations), quais estao prontas, em descanso por limite e o cooldown restante.',
+    inputSchema: { type: 'object', additionalProperties: false, properties: {} }
+  },
+  {
+    name: 'free_rotate',
+    description: 'Rotacao infinita de provedores free: forca a troca imediata de rota, colocando a rota usada por ultimo em descanso de 1 minuto e zerando cooldowns vencidos.',
+    inputSchema: { type: 'object', additionalProperties: false, properties: {} }
   }
 ];
 
@@ -585,6 +601,12 @@ async function callTool(name, args = {}) {
       const format = String(args.format || 'markdown').toLowerCase() === 'json' ? 'json' : 'markdown';
       return textResult(format === 'json' ? JSON.stringify(report, null, 2) : fileAnalyzer.formatReportText(report));
     }
+    case 'free_status': {
+      return textResult(JSON.stringify(freeRouter.status(), null, 2));
+    }
+    case 'free_rotate': {
+      return textResult(JSON.stringify(freeRouter.rotate(), null, 2));
+    }
     default:
       throw new Error('Ferramenta desconhecida: ' + name);
   }
@@ -606,7 +628,7 @@ async function handle(msg) {
       send({ jsonrpc: '2.0', id, result: {
         protocolVersion: params?.protocolVersion || '2024-11-05',
         capabilities: { tools: { listChanged: false } },
-        serverInfo: { name: 'archive-skills', version: '2.19.5' },
+        serverInfo: { name: 'archive-skills', version: '2.19.6' },
         instructions: `Archive Code: MCP unico (perfil ${profile}) com as ferramentas nativas e o pacote SKW CRACKER V3 (prefixo skw_). Use skill_router_suggest para rotear a tarefa, skill_get para carregar o corpo da skill escolhida, project_sync para sincronizar <projeto>/.opencode, memory_* para a memoria do projeto, file_analyze para analisar arquivos (.exe/.dll/scripts/documentos) estaticamente e as ferramentas skw_* para crack e engenharia reversa (skw_crackear e a porta de entrada).`
       } });
     } else if (method === 'ping') {

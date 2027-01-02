@@ -2,8 +2,10 @@
 // - Cloudflare WARP: warp-cli existente (runtime/warp.cjs).
 // - Mullvad: CLI oficial `mullvad reconnect`.
 // - IVPN: CLI oficial `ivpn disconnect` + `ivpn connect`.
+// - Windscribe: CLI oficial `windscribe-cli ip rotate` (fallback disconnect + connect best).
 // - Proton VPN: sem CLI oficial de reconexao no Windows; encerra o app e abre de novo
-//   (o servico reconecta o tunel, normalmente com outro IP de saida).
+//   (ProtonVPN.Launcher.exe / ProtonVPN.Client.exe v5; o servico reconecta o tunel,
+//   normalmente com outro IP de saida).
 // - Outra VPN/tunel desconhecido: detecta e nomeia o adaptador, mas rotacionar exige
 //   o comando proprio nas Configuracoes de rede (metodo manual do painel Rede).
 const fs = require('node:fs');
@@ -44,19 +46,46 @@ function findExe(name, extraCandidates = []) {
 
 // Proton VPN Windows: instalador atual usa %LOCALAPPDATA%\Programs\ProtonVPN\ProtonVPN.exe;
 // versoes antigas ficam em Program Files\Proton\VPN\ProtonVPN.exe ou ProtonVPN\ProtonVPN.exe.
+// O cliente v5 instala em Program Files\Proton\VPN\v<versao>\ com ProtonVPN.Client.exe (UI)
+// e ProtonVPN.Launcher.exe na raiz da pasta VPN; a pasta de versao muda a cada update.
 function findProtonExe() {
   const local = process.env.LOCALAPPDATA || '';
+  const programFiles = process.env.ProgramFiles || 'C:\\Program Files';
   const candidates = [
     local ? path.join(local, 'Programs', 'ProtonVPN', 'ProtonVPN.exe') : '',
     local ? path.join(local, 'Programs', 'Proton', 'VPN', 'ProtonVPN.exe') : '',
     findExe(path.join('Proton', 'VPN', 'ProtonVPN.exe')),
+    findExe(path.join('Proton', 'VPN', 'ProtonVPN.Launcher.exe')),
     findExe(path.join('ProtonVPN', 'ProtonVPN.exe')),
     findExe('ProtonVPN.exe')
   ];
+  const vpnRoot = path.join(programFiles, 'Proton', 'VPN');
+  try {
+    const dirs = fs.readdirSync(vpnRoot, { withFileTypes: true })
+      .filter(entry => entry.isDirectory() && /^v\d/i.test(entry.name))
+      .map(entry => path.join(vpnRoot, entry.name))
+      .sort()
+      .reverse();
+    for (const dir of dirs) {
+      candidates.push(path.join(dir, 'ProtonVPN.Client.exe'), path.join(dir, 'ProtonVPN.Launcher.exe'));
+    }
+  } catch {}
   for (const candidate of candidates) {
     try { if (candidate && fs.existsSync(candidate)) return candidate; } catch {}
   }
   return '';
+}
+
+// Windscribe: o instalador padrao traz windscribe-cli.exe em Program Files\Windscribe
+// (CLI com `ip rotate`, `disconnect`, `connect`, `status`, `ip`). O app tambem roda
+// windscribe.exe/windscribeService.exe; sem a CLI o adaptador ainda e detectado mas a
+// rotacao automatica nao tem comando.
+function findWindscribeCli() {
+  return findExe('windscribe-cli.exe', [
+    path.join(process.env.ProgramFiles || 'C:\\Program Files', 'Windscribe', 'windscribe-cli.exe'),
+    path.join(process.env['ProgramFiles(x86)'] || 'C:\\Program Files (x86)', 'Windscribe', 'windscribe-cli.exe'),
+    path.join(process.env.LOCALAPPDATA || '', 'Programs', 'Windscribe', 'windscribe-cli.exe')
+  ]);
 }
 
 async function listAdapters(powershell = null) {
@@ -92,7 +121,9 @@ const KNOWN_PROCESSES = {
   'ksde.exe': 'kaspersky', 'ksdeui.exe': 'kaspersky', 'kldw.exe': 'kaspersky',
   'nordvpnservice.exe': 'nord', 'nordvpn.exe': 'nord',
   'surfsharkservice.exe': 'surfshark', 'expressvpnservice.exe': 'express',
-  'windscribe.exe': 'windscribe', 'tunnelbear.exe': 'tunnelbear',
+  'windscribe.exe': 'windscribe', 'windscribe-cli.exe': 'windscribe',
+  'windscribeservice.exe': 'windscribe', 'windscribectrld.exe': 'windscribe',
+  'tunnelbear.exe': 'tunnelbear',
   'pia-service.exe': 'pia', 'privateinternetaccess.exe': 'pia',
   'tailscale.exe': 'tailscale', 'zerotier-one_x64.exe': 'zerotier'
 };
@@ -127,6 +158,7 @@ function classify({ adapters, processes, which }) {
       case 'mullvad': return which('mullvad.exe') || findExe(path.join('Mullvad VPN', 'mullvad.exe'));
       case 'ivpn': return which('ivpn.exe') || findExe(path.join('IVPN', 'ivpn', 'ivpn.exe'));
       case 'proton': return which('ProtonVPN.exe') || findProtonExe();
+      case 'windscribe': return findWindscribeCli();
       case 'kaspersky': return findKasperskyExe();
       default: return '';
     }
@@ -142,13 +174,13 @@ function classify({ adapters, processes, which }) {
   if (byProcess.warp || tunnelAdapters.some(a => /warp|cloudflare/i.test(a.name + a.description))) {
     candidates.push({ id: 'warp', name: 'Cloudflare WARP', method: 'warp-cli', detail: 'warp-cli (reconecta e troca as chaves)' });
   }
-  for (const key of ['mullvad', 'ivpn', 'proton']) {
+  for (const key of ['mullvad', 'ivpn', 'proton', 'windscribe']) {
     if (byProcess[key]) {
       const exePath = exeFor(key);
       candidates.push({
         id: key,
-        name: { mullvad: 'Mullvad VPN', ivpn: 'IVPN', proton: 'Proton VPN' }[key],
-        method: key === 'mullvad' ? 'mullvad reconnect' : key === 'ivpn' ? 'ivpn reconnect' : 'proton restart app',
+        name: { mullvad: 'Mullvad VPN', ivpn: 'IVPN', proton: 'Proton VPN', windscribe: 'Windscribe' }[key],
+        method: key === 'mullvad' ? 'mullvad reconnect' : key === 'ivpn' ? 'ivpn reconnect' : key === 'windscribe' ? 'windscribe-cli' : 'proton restart app',
         executable: exePath,
         detail: exePath || ('processo ' + byProcess[key] + ' em execucao')
       });
@@ -174,6 +206,19 @@ function classify({ adapters, processes, which }) {
       if (!candidates.length) candidates.push({ id: 'adapter', name: adapter.name, method: 'unknown', detail: 'adaptador ' + adapter.name + ' (' + adapter.description + ')', connected: true });
     }
   }
+  // O servico do WARP sobe sempre (mesmo desconectado), assim como servicos de Proton e
+  // Windscribe; o VPN realmente conectado agora e o que tem adaptador de tunel Up. Quem
+  // esta com o tunel Up vence a ordem de insercao; sem nenhum adaptador Up, a ordem antiga
+  // (WARP primeiro) continua valendo.
+  const adapterPatterns = {
+    warp: /warp|cloudflare/i, mullvad: /mullvad/i, ivpn: /ivpn/i,
+    proton: /proton/i, windscribe: /windscribe/i, kaspersky: /kaspersky|klvpn/i
+  };
+  for (const candidate of candidates) {
+    const pattern = adapterPatterns[candidate.id];
+    candidate.adapterUp = !!pattern && tunnelAdapters.some(adapter => pattern.test(adapter.name + ' ' + adapter.description));
+  }
+  candidates.sort((a, b) => Number(!!b.adapterUp) - Number(!!a.adapterUp));
   return { adapters, processes, tunnelAdapters, kasperskyAdapter, candidates, detected: candidates[0] || null };
 }
 
@@ -213,7 +258,8 @@ function createVpnController({
     for (const candidate of info.candidates) {
       if (candidate.id === 'mullvad' && !candidate.executable) candidate.executable = await which('mullvad.exe');
       if (candidate.id === 'ivpn' && !candidate.executable) candidate.executable = await which('ivpn.exe');
-      if (candidate.id === 'proton' && !candidate.executable) candidate.executable = await which('ProtonVPN.exe');
+      if (candidate.id === 'proton' && !candidate.executable) candidate.executable = await which('ProtonVPN.exe') || findProtonExe();
+      if (candidate.id === 'windscribe' && !candidate.executable) candidate.executable = await which('windscribe-cli.exe') || findWindscribeCli();
       if (candidate.id === 'mullvad' && !candidate.executable) candidate.executable = findExe(path.join('Mullvad VPN', 'mullvad.exe')) || findExe('mullvad.exe');
       if (candidate.id === 'ivpn' && !candidate.executable) candidate.executable = findExe(path.join('IVPN', 'ivpn', 'ivpn.exe')) || findExe(path.join('IVPN', 'ivpn.exe')) || findExe('ivpn.exe');
       if (candidate.id === 'proton' && !candidate.executable) candidate.executable = findProtonExe();
@@ -250,12 +296,14 @@ function createVpnController({
           : 'VPN detectada: ' + detected.name + ' (' + detected.method + '). Rotacionar IP usa esse metodo.')
         : info.kasperskyAdapter
           ? 'Kaspersky VPN encontrado, mas desconectado (' + info.kasperskyAdapter.status + '). Conecte no app para detectar; ou use WARP ou Comando proprio.'
-          : 'Nenhuma VPN detectada no sistema. Instale o WARP ou uma VPN conhecida (Mullvad, IVPN, Proton, Kaspersky) — ou use o metodo manual.'
+          : 'Nenhuma VPN detectada no sistema. Instale ou conecte sua VPN (WARP, Windscribe, Proton, Mullvad, IVPN, Kaspersky) — ou use o metodo manual.'
     };
   }
 
   async function rotateCandidate(candidate) {
     if (candidate.method === 'warp-cli') return warpController.rotate();
+    let before = lastIp;
+    try { before = (await warpController.publicIp()) || before; } catch {}
     if (candidate.method === 'mullvad reconnect') {
       const exePath = candidate.executable || await which('mullvad.exe');
       if (!exePath) throw Error('CLI do Mullvad (mullvad.exe) nao encontrado no PATH.');
@@ -266,6 +314,23 @@ function createVpnController({
       try { await runCli(exePath, ['disconnect'], 60000); } catch {}
       await sleep(1500);
       await runCli(exePath, ['connect'], 90000);
+    } else if (candidate.method === 'windscribe-cli') {
+      const exePath = candidate.executable || await which('windscribe-cli.exe') || findWindscribeCli();
+      if (!exePath) throw Error('CLI do Windscribe (windscribe-cli.exe) nao encontrada neste PC. Use o app Windscribe ou o metodo Comando proprio.');
+      // `ip rotate` troca o IP no mesmo servidor (exige cliente conectado e localizacao no
+      // plano); se recusar — cliente free ou desconectado — desconecta e conecta no melhor
+      // servidor para sair por outro ponto de saida.
+      let rotated = false;
+      try {
+        await runCli(exePath, ['ip', 'rotate'], 90000);
+        rotated = true;
+      } catch {}
+      if (!rotated) {
+        try { await runCli(exePath, ['disconnect'], 30000); } catch {}
+        await sleep(1500);
+        await runCli(exePath, ['connect', 'best'], 90000);
+      }
+      await sleep(1500);
     } else if (candidate.method === 'proton restart app') {
       const exePath = candidate.executable || await which('ProtonVPN.exe') || findProtonExe();
       if (!exePath) throw Error('App do Proton VPN (ProtonVPN.exe) nao encontrado neste PC para reabrir depois do reinicio.');
@@ -281,7 +346,7 @@ function createVpnController({
     } else {
       throw Error('VPN detectada (' + candidate.name + ') nao tem metodo de rotacao automatico. Use o metodo manual com o comando da sua VPN.');
     }
-    const previous = lastIp;
+    const previous = before;
     let observed = '';
     try { observed = await warpController.publicIp(); } catch {}
     if (observed && observed !== previous) lastIp = observed;
@@ -333,6 +398,11 @@ function createVpnController({
       try { await runCli(candidate.executable, ['disconnect'], 60000); acted = true; } catch {}
     } else if (candidate?.method === 'ivpn reconnect' && candidate.executable) {
       try { await runCli(candidate.executable, ['disconnect'], 60000); acted = true; } catch {}
+    } else if (candidate?.method === 'windscribe-cli') {
+      const exePath = candidate.executable || findWindscribeCli();
+      if (exePath) {
+        try { await runCli(exePath, ['disconnect'], 60000); acted = true; } catch {}
+      }
     }
     return {
       Mode: 'system', Method: 'auto', Connected: false, Busy: false,
@@ -356,6 +426,7 @@ module.exports = {
   classify,
   findExe,
   findProtonExe,
+  findWindscribeCli,
   findKasperskyExe,
   KNOWN_PROCESSES,
   TUNNEL_RE

@@ -2,6 +2,31 @@
 
 Mudanças notáveis do Archive Code. As versões seguem o padrão `2.x.y` do aplicativo; o histórico completo de commits fica em `git log`.
 
+## 2.19.6 — 2027-01-01
+
+### Rede — VPN universal
+
+- **Método padrão `auto` (VPN universal)**: o painel Rede nasce em `VPN universal (detectar automaticamente)`. O runtime (`runtime/vpn.cjs`, `runtime/network.cjs`, `runtime/agents-settings.cjs`) olha adaptadores e processos do Windows, reconhece a VPN conectada e o `Rotacionar IP` roda pelo método dela: Windscribe (`windscribe-cli ip rotate`, fallback `disconnect` + `connect best`), Proton (reinício do cliente), Mullvad (`mullvad reconnect`), IVPN (`ivpn disconnect` + `ivpn connect`), WARP (`reconnect`, `rotate-keys`, `registration new`, endpoints MASQUE); Kaspersky é detectado e a troca é manual no app. Entre VPNs reconhecidas, ganha a que tem adaptador de túnel `Up` — serviço rodando sem túnel não conta. VPN desconhecida cai no Comando próprio. `IP_METHODS` virou `['auto', 'warp', 'custom']`; valor antigo ou inválido cai em `auto`. WARP continua como opção explícita.
+- **WARP sem deslogar**: o fluxo de rotação não usa mais `['registration', 'delete']` — o registro nunca é apagado, então o cliente não perde a sessão. A ordem virou `reconnect` → `tunnel rotate-keys` → `registration new` (só quando necessário) → endpoints MASQUE; `createRegistration()` restaura o modo proxy/porta e reconecta. Se o cliente responder `MissingRegistration`, a recuperação roda uma vez com `registration new` e reconecta. O daemon AutoWARP 3.1.0 (`runtime/autowarp.mjs`) usa as mesmas estratégias (`['reconnect', 'rotate-keys', 'registration-new']`) e o mesmo `registerNew()` sem `delete`.
+- **Instalador sem WARP**: `ArchiveCodeSetup.cs` não instala mais o Cloudflare WARP — saíram `EnsureWarp`, `WarpMsiUrl`, a flag `/no-warp` e o `using System.Net`; o texto virou "VPN universal". O instalador só extrai o app, cria atalhos e registra em Aplicativos instalados, sem UAC.
+- **Barra do compositor em uma única linha**: `.archive-tools` usa `flex-wrap: nowrap` (CSS base e skin Infinity) com os grupos `rede` (`flex: 1 1 auto`) e `ações` (`flex: 0 1 auto`), `min-width: 0` e rótulo longo em reticências; botão do skin com `padding: 4px 8px !important`. Nada mais quebra para a segunda linha.
+
+### Rotação grátis e tokens
+
+- **Rotacionador free automático** (`runtime/free-router.cjs` + `runtime/gateway.cjs`): quando o provedor conectado devolve 429 ou limite grátis, o gateway tenta rotas keyless em rodízio por uso menos recente (Kilo Auto Free, OVHcloud AI Endpoints, Pollinations); cada rota que toma limite entra em descanso com backoff (base 60 s, erro 15 s, teto 1 h) e, se todas descansam, o gateway espera o menor cooldown (até 12 s) antes de devolver o erro original. Estado em `free-router-state.json` no perfil de configuração. Duas ferramentas MCP novas: `free_status` (rotas, descanso, última falha) e `free_rotate` (força a troca de rota).
+- **Queima de tokens domada no perfil**: `seedTokenBurn` (`runtime/paths.cjs`) grava `tool_output` (`max_lines: 400`, `max_bytes: 16384`) e `compaction` (`buffer: "30%"`) no `opencode.json` do perfil — só quando a chave ainda não existe; escolha do operador vence. `TOKEN_BURN_DEFAULTS` é exportado para o teste.
+
+### Agentes, skills e MCP
+
+- **3 agentes de etapa novos**: `devops`, `qa-testes` e `documentador` em `runtime/defaults/agents/` (todos `mode: subagent`, pelo roteador de skills) — o runtime agora tem 22 agentes de etapa + `master` (23 personas).
+- **Biblioteca com 5.010 skills instaladas**: cresceu de 2.586 para 5.011 diretórios com `SKILL.md` no código-fonte (2.425 novos, incluindo o merge do arquivo ClawHub `javimosch/open-claw-skills`; filtro de frontmatter válido, tamanho 900–20000 bytes, padrão suspeito excluído e deduplicação por slug). A skill legada duplicada `jailbreak-creatorsk-v12` fica de fora da instalação — 5.010 indexadas em `runtime/defaults/skills-index.json`, regenerado no build.
+- **MCP `archive-skills`**: 54 ferramentas (`36` nativas + `18` SKW via proxy), agora com `free_status` e `free_rotate`.
+- **Documentação**: README com a seção "VPN universal — passo a passo" (10 passos com check por passo, tabela de detecção/troca por VPN e exemplos de Comando próprio), contagens atualizadas (23 personas, 5.010 skills, 54 ferramentas) e texto do instalador sem WARP.
+
+### Versão
+
+- **Versão 2.19.6** no app, runtime, MCP (`archive-skills`) e instalador.
+
 ## 2.19.5 — 2026-12-30
 
 ### Atualização

@@ -1,0 +1,1 @@
+Adaptação interna PT-BR da Astravante Digital. Base MIT em https://github.com/gvelasquez85/linkedin-prospector/blob/7d967a0c5a6d3e13da5a321ecf8b8bc1ae0d4fd7/SKILL.md. Original e histórico no bundle C:\OPERACAO-LOCAL\laboratorios\commercial-linkedin-001\linkedin-prospector.bundle.

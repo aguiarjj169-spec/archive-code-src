@@ -1,0 +1,1 @@
+Adaptação interna PT-BR da Astravante Digital. Base MIT em https://github.com/Jakeschincariol/linkedin-agent-skill/blob/add2c23882fe79180737d242ff80a5da205eda6a/skills/li-plan/SKILL.md. Original e histórico no bundle C:\OPERACAO-LOCAL\laboratorios\commercial-linkedin-001\linkedin-agent.bundle.

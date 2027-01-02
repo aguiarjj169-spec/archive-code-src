@@ -343,7 +343,7 @@ const appPkg = JSON.parse(fs.readFileSync(appPkgPath, 'utf8'));
 // `name` e identidade interna (userData/atalhos do Electron); o nome visivel e productName.
 appPkg.name = 'archive-desktop';
 appPkg.productName = 'Archive Code';
-appPkg.version = '2.19.5';
+appPkg.version = '2.19.6';
 appPkg.desktopName = 'ai.archive.desktop.desktop';
 appPkg.author = { name: 'Archive' };
 delete appPkg.homepage;
@@ -413,7 +413,7 @@ pruneAvDir(path.join(runtimeDst, 'defaults', 'skills'));
 if (avResidue) log('residuos de skills bloqueadas removidos da instalacao:', avResidue, 'entrada(s)');
 fs.writeFileSync(path.join(runtimeDst, 'package.json'), JSON.stringify({
   name: 'archive-runtime',
-  version: '2.19.5',
+  version: '2.19.6',
   private: true,
   type: 'commonjs',
   dependencies: { 'jsonc-parser': '3.3.1' }
@@ -537,8 +537,8 @@ for (const skillName of ['skw-master-orchestrator', 'anti-tamper-patcher', 'auto
 }
 if (!fs.readFileSync(path.join(runtimeDst, 'archive-skills.cjs'), 'utf8').includes('archive-skills')) fail('archive-skills.cjs sem MCP archive-skills');
 const pathsFinal = fs.readFileSync(path.join(runtimeDst, 'paths.cjs'), 'utf8');
-if (!pathsFinal.includes("const VERSION = '2.19.5'") || !pathsFinal.includes("ARCHIVE-BOOT:9") || !pathsFinal.includes('normalizeAgentModes') || !pathsFinal.includes("normalizeAgentModes(paths)") || !pathsFinal.includes('STAGE_AGENTS') || !pathsFinal.includes("entry.mode = 'subagent'") || !pathsFinal.includes("'mode: subagent'") || !pathsFinal.includes('applyEffort') || !pathsFinal.includes("'SKW-CRACKER-V3'") || !pathsFinal.includes("'SKW-CRACKER-V2'") || !pathsFinal.includes("'skw-crack-v3-mcp'") || !pathsFinal.includes('skw-cracker') || !pathsFinal.includes('archive-egress-identity.js')) {
-  fail('paths.cjs sem VERSION 2.19.5, boot v9, agentes de etapa como subagent (seletor so com master), applyEffort, plugin de egresso ou limpeza dos MCPs SKW legados');
+if (!pathsFinal.includes("const VERSION = '2.19.6'") || !pathsFinal.includes("ARCHIVE-BOOT:9") || !pathsFinal.includes('normalizeAgentModes') || !pathsFinal.includes("normalizeAgentModes(paths)") || !pathsFinal.includes('STAGE_AGENTS') || !pathsFinal.includes("entry.mode = 'subagent'") || !pathsFinal.includes("'mode: subagent'") || !pathsFinal.includes('applyEffort') || !pathsFinal.includes("'SKW-CRACKER-V3'") || !pathsFinal.includes("'SKW-CRACKER-V2'") || !pathsFinal.includes("'skw-crack-v3-mcp'") || !pathsFinal.includes('skw-cracker') || !pathsFinal.includes('archive-egress-identity.js') || !pathsFinal.includes('seedTokenBurn') || !pathsFinal.includes('TOKEN_BURN_DEFAULTS') || !pathsFinal.includes("seedTokenBurn(paths)")) {
+  fail('paths.cjs sem VERSION 2.19.6, boot v9, agentes de etapa como subagent (seletor so com master), applyEffort, plugin de egresso, seed de queima de tokens ou limpeza dos MCPs SKW legados');
 }
 if (pathsFinal.includes("entry.mode = 'all'") || /mode:\s*all\b/.test(pathsFinal)) fail('paths.cjs ainda forca agentes de etapa no seletor (mode all)');
 if (pathsFinal.includes("mcp:{'archive-skills':")) fail('paths.cjs ainda grava bloco mcp duplicado legado');
@@ -547,7 +547,7 @@ if (!skillsModuleFinal.includes("const PROJECT_MCP_NAME = 'archive-skills'") || 
 if (!skillsModuleFinal.includes('writeSkillsIndex') || !skillsModuleFinal.includes('skillsIndexFile') || !skillsModuleFinal.includes('INDEX_VERSION') || !skillsModuleFinal.includes('fromIndexEntry') || !skillsModuleFinal.includes('Object.defineProperty(skill')) fail('archive-skills.cjs sem indice de skills ou text lazy');
 if (!fs.existsSync(path.join(runtimeDst, 'defaults', 'skills-index.json'))) fail('indice de skills ausente em runtime/defaults/skills-index.json');
 const agentsDefaultsDir = path.join(runtimeDst, 'defaults', 'agents');
-for (const agentName of ['master', 'analisador', 'roteirista', 'pesquisador', 'diretor-criativo', 'storyboard', 'prompt-visual', 'gerador-imagens', 'animador', 'locutor', 'trilha-sonora', 'editor-video', 'legendas', 'renderizador', 'publicador', 'programador', 'designer-ui', 'redator', 'revisor', 'seguranca-re']) {
+for (const agentName of ['master', 'analisador', 'roteirista', 'pesquisador', 'diretor-criativo', 'storyboard', 'prompt-visual', 'gerador-imagens', 'animador', 'locutor', 'trilha-sonora', 'editor-video', 'legendas', 'renderizador', 'publicador', 'programador', 'designer-ui', 'redator', 'revisor', 'seguranca-re', 'devops', 'qa-testes', 'documentador']) {
   if (!fs.existsSync(path.join(agentsDefaultsDir, agentName + '.md'))) fail('agente ausente em runtime/defaults/agents: ' + agentName);
 }
 const agentsDefaultsText = fs.readFileSync(path.join(runtimeDst, 'defaults', 'AGENTS.md'), 'utf8');
@@ -566,9 +566,10 @@ const mcpProxyFinal = fs.readFileSync(path.join(runtimeDst, 'archive-mcp.cjs'), 
 if (!mcpProxyFinal.includes('skwStart') || !mcpProxyFinal.includes('skwCall') || !mcpProxyFinal.includes('skw_') || !mcpProxyFinal.includes('ARCHIVE_SKW_PROXY')) {
   fail('archive-mcp.cjs sem proxy SKW integrado (MCP unico archive-skills)');
 }
+if (!mcpProxyFinal.includes("name: 'free_status'") || !mcpProxyFinal.includes("name: 'free_rotate'") || !mcpProxyFinal.includes('createFreeRouter')) fail('archive-mcp.cjs sem as ferramentas free_status/free_rotate do rotacionador free');
 const settingsFinal = fs.readFileSync(path.join(runtimeDst, 'agents-settings.cjs'), 'utf8');
 if (!settingsFinal.includes("'aurora'") || !settingsFinal.includes('backgroundCustom') || !settingsFinal.includes('autocorrect') || !settingsFinal.includes('dashboard')) fail('agents-settings.cjs sem dashboard/autocorrecao/fundos');
-if (!settingsFinal.includes("IP_METHODS = ['auto', 'warp', 'custom']") || !settingsFinal.includes("IP_METHODS.includes(saved.ipMethod) ? saved.ipMethod : 'warp'") || !settingsFinal.includes('EFFORTS') || !settingsFinal.includes('autoUpdate') || !settingsFinal.includes("'auto'") || settingsFinal.includes('torPath')) fail('agents-settings.cjs sem WARP como metodo padrao, effort ou autoUpdate');
+if (!settingsFinal.includes("IP_METHODS = ['auto', 'warp', 'custom']") || !settingsFinal.includes("IP_METHODS.includes(saved.ipMethod) ? saved.ipMethod : 'auto'") || !settingsFinal.includes('EFFORTS') || !settingsFinal.includes('autoUpdate') || !settingsFinal.includes("'auto'") || settingsFinal.includes('torPath')) fail('agents-settings.cjs sem VPN universal (auto) como metodo padrao, effort ou autoUpdate');
 const jbShippedDir = path.join(runtimeDst, 'defaults', 'jailbreaks');
 const jbShipped = fs.existsSync(jbShippedDir) ? fs.readdirSync(jbShippedDir).filter(n => n.toLowerCase().endsWith('.txt')) : [];
 for (const required of ['CARCARA_JB_DeepSeek-V4.1-Flash-1214.txt', 'spiker.txt']) {
@@ -620,7 +621,7 @@ if (!streamPs1Final.includes('ArchiveScreenStream') || !streamPs1Final.includes(
 const warpFinal = fs.readFileSync(path.join(runtimeDst, 'warp.cjs'), 'utf8');
 if (!warpFinal.includes('rotate-keys') || !warpFinal.includes('warp-burned.json') || !warpFinal.includes("reason: 'rate-limit'") || !warpFinal.includes('IP novo verificado') || !warpFinal.includes('WARP reconectou; IP atual: ') || warpFinal.includes('ip-burned') || warpFinal.includes('Nenhum IP novo conseguiu') || /account-limit|ResetAt|formatDuration/.test(warpFinal)) fail('warp.cjs v3 incompleto');
 if (!warpFinal.includes('traceViaProxy') || !warpFinal.includes('warpProxyPort') || !warpFinal.includes('WarpProxy on port')) fail('warp.cjs sem a sonda pelo proxy HTTP do WARP (CONNECT + settings)');
-log('runtime validado:', runtimeSkillsCount, 'skills, MCP unico archive-skills (33 nativas + 18 SKW via proxy) + computer-use');
+log('runtime validado:', runtimeSkillsCount, 'skills, MCP unico archive-skills (36 nativas + 18 SKW via proxy) + computer-use');
 for (const file of [path.join(outDir, 'main', 'index.js'), path.join(outDir, 'main', desktopIndex), path.join(outDir, 'main', 'service-Cvpkkwh_.js')]) {
   const text = fs.readFileSync(file, 'utf8');
   if (OLD_BRAND_RE.test(text)) fail('marca antiga restante em ' + file);
@@ -641,7 +642,7 @@ const customMainFinal = fs.readFileSync(path.join(outDir, 'main', 'archive-custo
 const customPreloadFinal = fs.readFileSync(path.join(outDir, 'preload', 'index.cjs'), 'utf8');
 const customRendererFinal = fs.readFileSync(path.join(outDir, 'renderer', 'archive-custom.js'), 'utf8');
 const customCssFinal = fs.readFileSync(path.join(outDir, 'renderer', 'archive-custom.css'), 'utf8');
-if (!warpFinal.includes('findWarpCli') || !warpFinal.includes('isUnsupportedCli') || !warpFinal.includes('isMissingRegistration') || !warpFinal.includes('registration new') || !warpFinal.includes("{ name: 'registration' }") || !warpFinal.includes("['registration', 'delete']") || !warpFinal.includes("['registration', 'new']") || !warpFinal.includes('ProgramFiles(x86)') || !warpFinal.includes('unexpected argument')) fail('warp.cjs sem descoberta do warp-cli, fallback do --no-ansi, estrategia de registro novo ou skip de subcomando nao suportado');
+if (!warpFinal.includes('findWarpCli') || !warpFinal.includes('isUnsupportedCli') || !warpFinal.includes('isMissingRegistration') || !warpFinal.includes('registration new') || !warpFinal.includes("{ name: 'registration' }") || warpFinal.includes("'delete'") || !warpFinal.includes("['registration', 'new']") || !warpFinal.includes('createRegistration') || !warpFinal.includes('ProgramFiles(x86)') || !warpFinal.includes('unexpected argument')) fail('warp.cjs sem descoberta do warp-cli, fallback do --no-ansi, estrategia de registro novo sem delete ou skip de subcomando nao suportado');
 if (customMainFinal.includes('network.startTor()') || customMainFinal.includes('network.tor()') || customMainFinal.includes('createTorController')) fail('main ainda com codigo do Tor compartilhado (removido)');
 if (customRendererFinal.includes('Escolher tor.exe...') || customRendererFinal.includes("'Tor selecionado: '") || customRendererFinal.includes('archive-net-tor') || customRendererFinal.includes('archive-net-proxifier') || customRendererFinal.includes('value="tor"')) fail('renderer ainda com Tor/Proxifier (removidos)');
 if (!customMainFinal.includes("ipcMain.handle('archive:auto-warp-get'") || !customMainFinal.includes("ipcMain.handle('archive:auto-warp-set'") || !customMainFinal.includes('archive-auto-warp.json')) fail('Auto WARP sem handlers no main');
@@ -651,10 +652,10 @@ if (!customCssFinal.includes('.archive-autowarp')) fail('Auto WARP sem estilo no
 if (!fs.existsSync(path.join(runtimeDst, 'autowarp.mjs')) || !customMainFinal.includes("'autowarp.mjs'") || !customMainFinal.includes('ensureAutoWarpDaemon') || !customMainFinal.includes("'__daemon'")) fail('AutoWARP ausente no runtime ou no daemon do main');
 const autoWarpFinal = fs.readFileSync(path.join(runtimeDst, 'autowarp.mjs'), 'utf8');
 if (!autoWarpFinal.includes('WarpProxy on port') || !autoWarpFinal.includes('traceViaProxy') || !autoWarpFinal.includes('!proxyPort')) fail('autowarp.mjs sem suporte ao modo proxy HTTP do WARP (sonda via proxy e modo preservado)');
-if (!autoWarpFinal.includes("'registration-new'") || !autoWarpFinal.includes("['registration', 'delete']") || !autoWarpFinal.includes("['registration', 'new']")) fail('autowarp.mjs sem a estrategia de registro novo do WARP (registration delete + new)');
+if (!autoWarpFinal.includes("'registration-new'") || autoWarpFinal.includes("['registration', 'delete']") || !autoWarpFinal.includes("['registration', 'new']") || !autoWarpFinal.includes('isMissingRegistration')) fail('autowarp.mjs sem a estrategia de registro novo do WARP sem delete (registration new e recuperacao de MissingRegistration)');
 if (!customMainFinal.includes('autoWarpScriptCurrent') || !customMainFinal.includes('autoWarpStampFile')) fail('main sem reciclagem do daemon AutoWARP quando o runtime muda');
 if (!customRendererFinal.includes('autoWarpDaemon')) fail('renderer sem espera pelo daemon AutoWARP');
-if (!customRendererFinal.includes('archive-tools-group-net') || !customRendererFinal.includes('archive-tools-group-actions') || !customCssFinal.includes('.archive-tools-group') || !customCssFinal.includes('flex-wrap: wrap') || customCssFinal.includes('flex-wrap: nowrap') || customRendererFinal.includes('clientWidth < 690')) fail('barra do compositor precisa quebrar em grupos (wrap) sem nowrap nem limite de 690px');
+if (!customRendererFinal.includes('archive-tools-group-net') || !customRendererFinal.includes('archive-tools-group-actions') || !customCssFinal.includes('.archive-tools-group') || !customCssFinal.includes('flex-wrap: nowrap') || customRendererFinal.includes('clientWidth < 690')) fail('barra do compositor precisa ficar em uma unica linha (nowrap) com os grupos, sem limite de 690px');
 if (!customMainFinal.includes("ipcMain.handle('archive:speech-status'") || !customMainFinal.includes("ipcMain.handle('archive:speech-transcribe'") || !customMainFinal.includes("ipcMain.handle('archive:speech-partial-start'") || !customMainFinal.includes("ipcMain.handle('archive:speech-partial-push'") || !customMainFinal.includes("ipcMain.handle('archive:speech-partial-cancel'") || !customMainFinal.includes("'speech.cjs'") || !customMainFinal.includes('dictationHub')) fail('ditado por voz sem handlers no main');
 if (!customPreloadFinal.includes("invoke('archive:speech-status')") || !customPreloadFinal.includes("invoke('archive:speech-transcribe'") || !customPreloadFinal.includes("invoke('archive:speech-partial-start'") || !customPreloadFinal.includes("invoke('archive:speech-partial-push'") || !customPreloadFinal.includes("invoke('archive:speech-partial-cancel'") || !customPreloadFinal.includes('onSpeechPartial')) fail('ditado por voz sem ponte no preload');
 if (!customRendererFinal.includes("className = 'archive-mic'") || !customRendererFinal.includes('speechTranscribe') || !customRendererFinal.includes('getUserMedia') || !customRendererFinal.includes('insertDictation') || !customRendererFinal.includes('[data-slot="composer-actions"]')) fail('botao de microfone/ditado ausente no renderer');
@@ -790,7 +791,7 @@ const egressPluginFinal = fs.readFileSync(path.join(runtimeDst, 'plugins', 'arch
 for (const marker of ["id: 'archive.egress.identity'", 'hashSessionId', 'currentEgressEpoch', 'looksLikeRawSessionId', 'model.request', 'http.request', 'experimental.ws.handshake', 'http.response', 'prompt_cache_key', 'bumpGeneration']) {
   if (!egressPluginFinal.includes(marker)) fail('plugin archive-egress-identity.js sem o marcador esperado: ' + marker);
 }
-if (!settingsFinal.includes("IP_METHODS.includes(saved.ipMethod) ? saved.ipMethod : 'warp'") || !settingsFinal.includes("IP_METHODS.includes(value.ipMethod) ? value.ipMethod : 'warp'")) fail('agents-settings.cjs sem WARP como metodo de rede padrao');
+if (!settingsFinal.includes("IP_METHODS.includes(saved.ipMethod) ? saved.ipMethod : 'auto'") || !settingsFinal.includes("IP_METHODS.includes(value.ipMethod) ? value.ipMethod : 'auto'")) fail('agents-settings.cjs sem VPN universal (auto) como metodo de rede padrao');
 if (!customMainFinal.includes('jailbreaks.restore()') || !customMainFinal.includes('activeJailbreak')) fail('main sem persistencia do jailbreak ativo (jailbreaks.restore)');
 const jailbreaksFinal = fs.readFileSync(path.join(runtimeDst, 'jailbreaks.cjs'), 'utf8');
 if (!jailbreaksFinal.includes('.archive-jailbreak-active.json') || !jailbreaksFinal.includes('function restore()') || !jailbreaksFinal.includes('writeActiveState')) fail('jailbreaks.cjs sem estado persistido/restore do jailbreak ativo');
@@ -855,8 +856,8 @@ for (const marker of ['[data-state="closed"] > .gb-v6-sb-rail', '.gb-v6-sb-nav',
   if (!infinityCssFinal.includes(marker)) fail('archive-infinity.css sem a camada 2.15.0: ' + marker);
 }
 if (infinityCssFinal.includes('gb-ap-discord-at') || /discord/i.test(infinityCssFinal)) fail('archive-infinity.css ainda tem estilo de Discord');
-if (!/\.archive-tools\s*\{[^}]*flex-wrap:\s*wrap\s*!important/.test(infinityCssFinal)) fail('archive-infinity.css: barra do composer deve quebrar em linhas (flex-wrap wrap)');
-if (/html\[data-archive-skin="infinity"\] \.archive-tools\s*\{[^}]*flex-wrap:\s*nowrap/.test(infinityCssFinal)) fail('archive-infinity.css: barra do composer ainda tem nowrap');
+if (!/html\[data-archive-skin="infinity"\] \.archive-tools\s*\{[^}]*flex-wrap:\s*nowrap\s*!important/.test(infinityCssFinal)) fail('archive-infinity.css: barra do composer deve ficar em linha unica (flex-wrap nowrap)');
+if (infinityCssFinal.includes('flex-wrap: wrap !important')) fail('archive-infinity.css: barra do composer ainda quebra em linhas');
 if (!/html\[data-archive-skin="infinity"\] \.archive-tools button[\s\S]{0,800}min-height:\s*28px\s*!important/.test(infinityCssFinal)) fail('archive-infinity.css: botoes da barra do composer nao estao no tamanho normal (min-height 28px)');
 // v2.15.6: faixa de arraste precisa passar da borda de redimensionar do Windows (8px);
 // com 8px ela ficava toda no hit-test da borda e a janela restaurada nao arrastava.
@@ -919,9 +920,9 @@ for (const marker of ['vertical-tabs-mount"] .gb-v6-sb-footer', 'pill.dataset.do
 if (customRendererFinal.includes('archive-skills-open') || customRendererFinal.includes('class="archive-fx"') || customRendererFinal.includes('class="archive-sound-choose"')) fail('renderer 2.18.2 ainda com linhas removidas de Preferencias');
 if (!motionJsFinal.includes("CustomEvent('archive:fx'")) fail('archive-motion.js 2.18.2 sem evento archive:fx');
 const finalPkgCheck = JSON.parse(fs.readFileSync(appPkgPath, 'utf8'));
-if (finalPkgCheck.version !== '2.19.5') fail('package.json do app com versao ' + finalPkgCheck.version + ' (esperado 2.19.5)');
+if (finalPkgCheck.version !== '2.19.6') fail('package.json do app com versao ' + finalPkgCheck.version + ' (esperado 2.19.6)');
 const runtimePkgCheck = JSON.parse(fs.readFileSync(path.join(runtimeDst, 'package.json'), 'utf8'));
-if (runtimePkgCheck.version !== '2.19.5') fail('runtime/package.json com versao ' + runtimePkgCheck.version + ' (esperado 2.19.5)');
+if (runtimePkgCheck.version !== '2.19.6') fail('runtime/package.json com versao ' + runtimePkgCheck.version + ' (esperado 2.19.6)');
 // v2.18.3: toast fora do botao Enviar, relay local do WARP (Internet normal sem reiniciar),
 // rotacao so com prefixo /64 novo e updater no repo certo.
 // v2.19.0: relay em porta fixa com troca de modo em quente (Internet normal sem reiniciar e
@@ -941,7 +942,7 @@ if (!customMainFinal.includes('previous.ipMethod === \'warp\' && next.ipMethod !
 if (!updFinal.includes('/releases?per_page=10') || !updFinal.includes('async function resolveRelease') || !updFinal.includes('ainda está sendo publicada no GitHub')) fail('archive-updates.js 2.19.1 sem fallback de 404 e aviso de publicacao em andamento');
 if (!autoWarpFinal.includes('archive-ui.json') || !autoWarpFinal.includes('function readArchiveNet') || !autoWarpFinal.includes('rotateCustomIp') || !autoWarpFinal.includes('rotateAutoVpn') || !autoWarpFinal.includes("const VERSION = '3.1.1'") || !autoWarpFinal.includes('WARP nao reconectado') || !autoWarpFinal.includes('WARP nao e tocado')) fail('autowarp.mjs 3.1.1 sem gate por ipMethod/systemMode');
 if (!warpFinal.includes('RECENT_MS') || !warpFinal.includes('BURN_MS') || !warpFinal.includes('state.burned.push') || !warpFinal.includes('rememberSeen(state, probedIp')) fail('warp.cjs 2.19.0 sem registro de IPs bons (seen/burned)');
-if (!autoWarpFinal.includes('pollMs: 500') || !autoWarpFinal.includes('messageCacheTtlMs: 4000') || !autoWarpFinal.includes('lastRotation && lastRotation.at > ev.time') || !autoWarpFinal.includes('warp-then-proxy') || !autoWarpFinal.includes('warpAttemptsBeforeProxy') || !autoWarpFinal.includes('/__archive_relay/mode') || !autoWarpFinal.includes('warp-burned.json') || !autoWarpFinal.includes('blockedPrefixes') || !autoWarpFinal.includes('clearFreeLimitState') || !autoWarpFinal.includes('function ipPrefix') || !autoWarpFinal.includes("strategies = ['registration-new', 'reconnect', 'rotate-keys']") || !autoWarpFinal.includes('interruptibleSleep(750)')) fail('autowarp.mjs 3.1.0 sem loop rapido, fallback warp-then-proxy, blockedPrefixes ou interoperabilidade do relay');
+if (!autoWarpFinal.includes('pollMs: 500') || !autoWarpFinal.includes('messageCacheTtlMs: 4000') || !autoWarpFinal.includes('lastRotation && lastRotation.at > ev.time') || !autoWarpFinal.includes('warp-then-proxy') || !autoWarpFinal.includes('warpAttemptsBeforeProxy') || !autoWarpFinal.includes('/__archive_relay/mode') || !autoWarpFinal.includes('warp-burned.json') || !autoWarpFinal.includes('blockedPrefixes') || !autoWarpFinal.includes('clearFreeLimitState') || !autoWarpFinal.includes('function ipPrefix') || !autoWarpFinal.includes("strategies = ['reconnect', 'rotate-keys', 'registration-new']") || !autoWarpFinal.includes('interruptibleSleep(750)')) fail('autowarp.mjs 3.1.0 sem loop rapido, fallback warp-then-proxy, blockedPrefixes ou interoperabilidade do relay');
 if (autoWarpFinal.includes('limitStormMs') || autoWarpFinal.includes('maxLimitStreak') || autoWarpFinal.includes('lastContinuation') || autoWarpFinal.includes('immediate: true')) fail('autowarp.mjs ainda com pausa/backoff de limite imediato (deve insistir e reenviar)');
 if (!customRendererFinal.includes('state.Changed !== true') || !customRendererFinal.includes('relay HTTP local')) fail('renderer 2.18.3 sem exigir Changed ou sem texto do relay');
 if (!updFinal.includes('aguiarjj169-spec/archive-code-src')) fail('archive-updates.js 2.18.3 fora do repositorio archive-code-src');
@@ -968,14 +969,14 @@ for (const marker of ['bgFxCurrent', "bgFxCurrent() === 'none'", "bgFxCurrent() 
 }
 if (!infinityCssFinal.includes('[data-gb-bgfx="none"] :is(.gb-composer-halo-canvas, [data-slot="new-session-composer"]::after)')) fail('archive-infinity.css 2.19.2 sem esconder halo/brilho no fundo Liso');
 if (!customRendererFinal.includes("addEventListener('archive:settings-sync'") || !customRendererFinal.includes('if (result?.settings) apply(result.settings);')) fail('renderer 2.19.2 sem sync de settings ou apply no wallpaper-choose');
-if (!networkFinal.includes('let systemRequested = false') || !networkFinal.includes('function systemModeActive') || !networkFinal.includes("if (systemModeActive()) { relayState.mode = 'direct'; return; }") || !networkFinal.includes('const bail = async () =>') || !networkFinal.includes('if (abort()) return bail();') || !networkFinal.includes("if (options.ipMethod === 'warp') await syncRelayMode('direct');")) fail('network.cjs 2.19.2 sem guarda de Internet normal contra ordem atrasada de WARP');
+if (!networkFinal.includes('let systemRequested = false') || !networkFinal.includes('function systemModeActive') || !networkFinal.includes("if (systemModeActive()) { relayState.mode = 'direct'; return; }") || !networkFinal.includes('const bail = async () =>') || !networkFinal.includes('if (abort()) return bail();') || !networkFinal.includes("if (viaRelay) await syncRelayMode('direct');") || !networkFinal.includes('function warpProxyAllowed')) fail('network.cjs 2.19.2 sem guarda de Internet normal contra ordem atrasada de WARP');
 if (!autoWarpFinal.includes('if (loadBurnState().systemMode === true)') || !autoWarpFinal.includes("postRelayMode('direct', 0)")) fail('autowarp.mjs 2.19.2 sem guarda de systemMode no relay pos-rotacao');
 // v2.19.3: barra do composer em grupos que quebram linha (sem nowrap/corte); fundo animado
 // com veu escuro e contraste sobre a foto; update-check com rede do Chromium, retry e causa
 // na mensagem; instalador com a versao do projeto no PE (nao mais 2.18.1).
 if (!customRendererFinal.includes('class="archive-tools-group archive-tools-group-net"') || !customRendererFinal.includes('class="archive-tools-group archive-tools-group-actions"')) fail('renderer 2.19.3 sem grupos da barra do composer');
-if (!customCssFinal.includes('flex-wrap: wrap') || /\.archive-tools\s*\{[^}]*flex-wrap:\s*nowrap/.test(customCssFinal) || customCssFinal.includes('data-density="tight"') || customCssFinal.includes('data-density="narrow"')) fail('CSS 2.19.3 ainda comprime ou corta a barra do composer');
-if (!infinityCssFinal.includes('flex-wrap: wrap !important') || !infinityCssFinal.includes('box-sizing: border-box !important')) fail('archive-infinity.css 2.19.3 sem wrap/borda da barra');
+if (!/\.archive-tools\s*\{[^}]*flex-wrap:\s*nowrap/.test(customCssFinal) || customCssFinal.includes('data-density="tight"') || customCssFinal.includes('data-density="narrow"')) fail('CSS 2.19.6 sem barra do composer em linha unica (nowrap)');
+if (!infinityCssFinal.includes('flex-wrap: nowrap !important') || !infinityCssFinal.includes('box-sizing: border-box !important')) fail('archive-infinity.css 2.19.6 sem nowrap/borda da barra');
 // v2.19.4: barra sem chip de proxy e com grupos alinhados por space-between; fundo animado
 // só Matrix/Liso (aurora/estrelas/grade/ondas fora); Lite Mode removido de JS/CSS/runtime;
 // blur do wallpaper com saturate(1) e filter só quando blur > 0; scroll do chat: canvases
@@ -983,8 +984,8 @@ if (!infinityCssFinal.includes('flex-wrap: wrap !important') || !infinityCssFina
 // sem camada presa (backwards).
 const agentsSettingsFinal = fs.readFileSync(path.join(runtimeDst, 'agents-settings.cjs'), 'utf8');
 if (customRendererFinal.includes('class="archive-proxy"')) fail('renderer 2.19.4 ainda monta o chip archive-proxy na barra');
-if (!customCssFinal.includes('flex-wrap: wrap; justify-content: space-between; gap: 8px 10px;') || !customCssFinal.includes('.archive-tools-group-net { justify-content: flex-start; }') || !customCssFinal.includes('.archive-tools-group-actions { justify-content: flex-end; }')) fail('CSS 2.19.4 sem grupos alinhados por space-between na barra');
-if (!infinityCssFinal.includes('justify-content: space-between !important;') || !infinityCssFinal.includes('padding: 5px 9px !important;') || infinityCssFinal.includes('margin-right: auto !important;') || infinityCssFinal.includes('margin-left: auto !important;')) fail('archive-infinity.css 2.19.4 sem ajuste de espacamento da barra');
+if (!customCssFinal.includes('flex-wrap: nowrap; justify-content: space-between; gap: 6px;') || !customCssFinal.includes('.archive-tools-group-net { flex: 1 1 auto; justify-content: flex-start; }') || !customCssFinal.includes('.archive-tools-group-actions { flex: 0 1 auto; justify-content: flex-end; }')) fail('CSS 2.19.6 sem grupos alinhados por space-between na barra em linha unica');
+if (!infinityCssFinal.includes('justify-content: space-between !important;') || !infinityCssFinal.includes('padding: 4px 8px !important;') || infinityCssFinal.includes('margin-right: auto !important;') || infinityCssFinal.includes('margin-left: auto !important;')) fail('archive-infinity.css 2.19.6 sem ajuste de espacamento da barra');
 if (infinityCssFinal.includes('.gb-bgfx') || infinityCssFinal.includes('gb-bgfx-aurora') || infinityCssFinal.includes('gb-bgfx-stars') || infinityCssFinal.includes('gb-bgfx-grid') || infinityCssFinal.includes('gb-bgfx-wave') || infinityCssFinal.includes('data-bgfx="aurora"')) fail('archive-infinity.css 2.19.4 ainda tem os fundos aurora/estrelas/grade/ondas');
 if (!infinityJsFinal.includes("['matrix', 'Matrix', 'Chuva de caracteres no acento do tema'],") || !infinityJsFinal.includes("['none', 'Liso', 'Sem fundo animado']") || infinityJsFinal.includes('ensureBgFxLayer')) fail('archive-infinity.js 2.19.4 ainda expoe fundos alem de Matrix/Liso');
 if (!agentsSettingsFinal.includes("BG_FX = ['matrix', 'none']")) fail('agents-settings.cjs 2.19.4 sem BG_FX matrix/none');
@@ -1001,7 +1002,9 @@ if (!customRendererFinal.includes('Error invoking remote method') || !customRend
 const setupCsc = fs.readFileSync(path.join(__dirname, 'build-setup.cjs'), 'utf8');
 if (!setupCsc.includes('stampSetupVersion') || !setupCsc.includes('verifyExeVersion') || !setupCsc.includes("const VERSION = '([^']+)';")) fail('build-setup.cjs 2.19.3 sem injecao/verificacao da versao do instalador');
 const setupCsSrc = fs.readFileSync(path.join(__dirname, 'setup', 'ArchiveCodeSetup.cs'), 'utf8');
-if (!setupCsSrc.includes('AssemblyVersion("2.19.5.0")') || !setupCsSrc.includes('public const string Version = "2.19.5";')) fail('ArchiveCodeSetup.cs com versao divergente de 2.19.5');
+if (!setupCsSrc.includes('AssemblyVersion("2.19.6.0")') || !setupCsSrc.includes('public const string Version = "2.19.6";')) fail('ArchiveCodeSetup.cs com versao divergente de 2.19.6');
+if (setupCsSrc.includes('EnsureWarp') || setupCsSrc.includes('WarpMsiUrl') || setupCsSrc.includes('NoWarp')) fail('ArchiveCodeSetup.cs ainda instala o Cloudflare WARP (removido em 2.19.6)');
+if (!fs.existsSync(path.join(runtimeDst, 'free-router.cjs'))) fail('free-router.cjs ausente no runtime');
 const cliCheckBuf = fs.readFileSync(cliExe);
 if (cliCheckBuf.indexOf(CLI_PATCH_TO) < 0 || cliCheckBuf.indexOf(CLI_PATCH_FROM) >= 0) fail('opencode-cli.exe sem o patch da compactacao (piso 8192)');
 if (fs.readFileSync(cliVersionFile, 'utf8').trim() !== CLI_STAGE_VERSION) fail('opencode-cli.version diferente de ' + CLI_STAGE_VERSION);

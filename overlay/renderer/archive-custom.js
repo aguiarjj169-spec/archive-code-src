@@ -954,8 +954,8 @@
   }
 
   function netMethodLabel(state) {
-    const method = state?.Method || settings?.ipMethod || 'warp';
-    const labels = { custom: 'MANUAL', auto: 'AUTO', warp: 'WARP', mullvad: 'MULLVAD', ivpn: 'IVPN', proton: 'PROTON', kaspersky: 'KASPERSKY' };
+    const method = state?.Method || settings?.ipMethod || 'auto';
+    const labels = { custom: 'MANUAL', auto: 'AUTO', warp: 'WARP', mullvad: 'MULLVAD', ivpn: 'IVPN', proton: 'PROTON', windscribe: 'WINDSCRIBE', kaspersky: 'KASPERSKY' };
     return labels[method] || String(method).toUpperCase();
   }
 
@@ -966,8 +966,8 @@
       const prefix = method === 'custom' ? 'MANUAL' : method === 'warp' || !method ? 'WARP' : String(method).toUpperCase();
       document.querySelectorAll('.archive-proxy').forEach(el => {
         el.textContent = state.Busy ? (prefix + ' · rotacionando') : state.Connected ? (prefix + ' ON') : state.Mode === 'system' ? 'INTERNET NORMAL' : (prefix + ' OFF');
-        el.title = state.Busy ? 'Reconectando o túnel Cloudflare WARP…'
-          : state.Connected ? (state.Message || (method === 'custom' ? 'Troca por comando próprio' : 'Cloudflare WARP conectado'))
+        el.title = state.Busy ? 'Rotacionando o IP pela VPN detectada…'
+          : state.Connected ? (state.Message || (method === 'custom' ? 'Troca por comando próprio' : 'VPN conectada'))
           : state.Mode === 'system' ? 'Internet normal do computador'
           : (state.Message || 'Rede indisponível');
         el.dataset.state = state.Connected ? 'on' : state.Mode === 'system' ? 'system' : 'off';
@@ -991,18 +991,18 @@
   }
 
   // ---------------------------------------------------------------- Rede (botao na barra do compositor)
-  // O botao Rede fica na barrinha do compositor e abre o painel de metodos (WARP, VPN,
-  // comando proprio). O painel e posicionado acima do botao (posicao fixa, fora do overflow
-  // do composer). Rotacionar, Auto-rotacao e Internet normal seguem na mesma barra.
+  // O botao Rede fica na barrinha do compositor e abre o painel de metodos (VPN universal
+  // auto, WARP e comando proprio). O painel e posicionado acima do botao (posicao fixa, fora
+  // do overflow do composer). Rotacionar, Auto-rotacao e Internet normal seguem na mesma barra.
   // Downloads sao paginas oficiais (allowlist no main).
   const NET_METHOD_TEXT = {
-    auto: 'Detecta a VPN ativa no sistema (WARP, Mullvad, IVPN, Proton, Kaspersky) e rotaciona pelo método dela. Kaspersky e VPNs sem CLI são detectadas, mas a rotação fica no app delas ou no Comando próprio.',
-    warp: 'Cloudflare WARP: cliente oficial; cada rotação cria registro novo e exige um prefixo de IP diferente (o gateway trata o /64 inteiro como o mesmo IP). O Archive mantém o WARP em modo proxy HTTP e usa um relay HTTP local: o motor nasce apontando para ele; o relay sai pelo WARP ao rotacionar e direto em Internet normal, então voltar à internet normal não pede reiniciar. Trocar de método com o app aberto pede reiniciar o Archive Code.',
+    auto: 'VPN universal (padrão): detecta a VPN ativa no sistema e rotaciona pelo método dela — WARP, Windscribe (windscribe-cli ip rotate), Proton (reinício do app), Mullvad (mullvad reconnect), IVPN (reconnect) — e reconhece Kaspersky e outras pelo adaptador. Kaspersky e VPNs sem CLI são detectadas, mas a rotação fica no app delas ou no Comando próprio. O WARP entra como VPN padrão quando nenhuma outra está conectada.',
+    warp: 'Cloudflare WARP (opcional): cliente oficial; cada rotação tenta reconectar, girar chaves, criar registro novo (nunca apaga o registro, então não desloga) e trocar o endpoint, exigindo um prefixo de IP diferente (o gateway trata o /64 inteiro como o mesmo IP). O Archive mantém o WARP em modo proxy HTTP e usa um relay HTTP local: o motor nasce apontando para ele; o relay sai pelo WARP ao rotacionar e direto em Internet normal, então voltar à internet normal não pede reiniciar. Trocar de método com o app aberto pede reiniciar o Archive Code.',
     custom: 'Comando próprio: o comando de troca roda em Rotacionar IP; o de restauração roda em Internet normal. O IP novo é confirmado pela sonda cdn-cgi/trace.'
   };
 
   function syncNetPanel(value) {
-    const method = value?.ipMethod || 'warp';
+    const method = value?.ipMethod || 'auto';
     document.querySelectorAll('input[name="archive-net-method"]').forEach(radio => { radio.checked = radio.value === method; });
     document.querySelectorAll('.archive-net-desc').forEach(el => { el.textContent = NET_METHOD_TEXT[method] || ''; });
     document.querySelectorAll('.archive-net-custom').forEach(el => { el.hidden = method !== 'custom'; });
@@ -1070,10 +1070,11 @@
         try {
           const previous = settings?.ipMethod || '';
           apply(await api.save({ ipMethod: radio.value }));
-          // Reiniciar so faz sentido ao entrar no WARP vindo de metodo sem relay: o servico
-          // nasceu sem o env do relay. Sair do WARP ja desconecta o cliente e libera a rota.
-          const enteringWarp = radio.value === 'warp' && previous !== 'warp';
-          const leavingWarp = radio.value !== 'warp' && previous === 'warp';
+          // Reiniciar so faz sentido ao entrar no WARP vindo do comando proprio (o servico
+          // nasceu sem o env do relay) ou ao forcar WARP puro depois do auto. Sair para o
+          // comando proprio ja desconecta o WARP e libera a rota.
+          const enteringWarp = radio.value === 'warp' && (previous === 'custom' || previous === 'auto');
+          const leavingWarp = radio.value === 'custom' && (previous === 'warp' || previous === 'auto');
           const note = enteringWarp
             ? ' Reinicie o Archive Code para o método valer no motor.'
             : (leavingWarp ? ' WARP desconectado: a rede direta fica livre para a VPN ou o comando próprio.' : '');
@@ -1111,8 +1112,8 @@
       <div class="archive-net-panel" hidden role="dialog" aria-label="Troca de IP">
         <div class="archive-net-title">Rede / Trocar IP</div>
         <p class="archive-net-hint">Escolha o método. Os botões Rotacionar IP, Auto-rotação e Internet normal ficam na barrinha do compositor.</p>
-        <label><input type="radio" name="archive-net-method" value="warp"> Cloudflare WARP</label>
-        <label><input type="radio" name="archive-net-method" value="auto"> VPN conectada (detectar automaticamente)</label>
+        <label><input type="radio" name="archive-net-method" value="auto"> VPN universal (detectar automaticamente)</label>
+        <label><input type="radio" name="archive-net-method" value="warp"> Cloudflare WARP (opcional)</label>
         <label><input type="radio" name="archive-net-method" value="custom"> Comando próprio</label>
         <p class="archive-net-desc"></p>
         <p class="archive-net-detected"></p>
@@ -1174,8 +1175,8 @@
       button.dataset.busy = autoWarpBusy ? '1' : '0';
       button.title = autoWarpEnabled
         ? (autoWarpDaemon
-          ? 'Auto-rotação ligada (daemon AutoWARP): quando a mensagem de limite grátis aparecer no chat, troca o IP pelo Cloudflare WARP e envia a continuação, insistindo até conseguir'
-          : 'Auto-rotação ligada: quando a mensagem de limite grátis aparecer no chat, troca o IP pelo método escolhido (WARP ou comando próprio) e envia a continuação, insistindo até conseguir')
+          ? 'Auto-rotação ligada (daemon AutoWARP): quando a mensagem de limite grátis aparecer no chat, troca o IP pela VPN do método escolhido (VPN universal, WARP ou comando próprio) e envia a continuação, insistindo até conseguir'
+          : 'Auto-rotação ligada: quando a mensagem de limite grátis aparecer no chat, troca o IP pelo método escolhido (VPN universal, WARP ou comando próprio) e envia a continuação, insistindo até conseguir')
         : 'Auto-rotação desligada: clicar liga a troca do IP pelo método escolhido + envio automático da continuação quando a mensagem de limite grátis aparecer no chat';
     });
   }
@@ -2651,9 +2652,9 @@
   }
 
   // ---------------------------------------------------------------- Densidade da barra
-  // A barra do compositor quebra em linhas (flex-wrap) e os botoes ficam sempre no tamanho
-  // normal: nada de comprimir fonte nem cortar o fim da barra quando o composer estreita.
-  // Os grupos (rede e acoes) quebram por inteiro antes dos botoes dentro de cada grupo.
+  // A barra do compositor fica sempre em uma unica linha (flex-wrap: nowrap no CSS): os
+  // grupos (rede e acoes) encolhem com min-width:0 e o rotulo longo corta com reticencias,
+  // sem quebrar para outra linha nem empurrar botao para fora da barra.
   const toolbarObservers = new WeakMap();
   function updateToolbarDensity(bar) {
     if (bar.dataset.density !== 'wide') bar.dataset.density = 'wide';
