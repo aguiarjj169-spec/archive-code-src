@@ -1,4 +1,4 @@
-// Teste do runtime Archive Code 2.20.0: resolve caminhos, inicializa em diretorios temporarios,
+// Teste do runtime Archive Code 2.21.0: resolve caminhos, inicializa em diretorios temporarios,
 // confere conteudo semeado, sincronizacao .opencode, MCP unico archive-skills (nativo + SKW por proxy),
 // ditado de modelo unico, preferencias, atualizador GitHub, WARP em modo proxy e recursos do overlay.
 const fs = require('node:fs');
@@ -310,7 +310,7 @@ const checks = {
       e.ARCHIVE_PROFILE_ROOT === paths.profile && e.ARCHIVE_CONFIG_ROOT === paths.config && e.ARCHIVE_INSTALL_ROOT === install && !('OPENCODE_CONFIG' in e);
   })(),
   defaultPort: DEFAULT_PORT === 3088 && state.port === undefined,
-  runtimeVersion: RUNTIME_VERSION === '2.20.0' && MCP_NAME === 'archive-skills' && SKW_MCP_NAME === 'SKW-CRACKER-V3' && LEGACY_MCP_NAMES.includes('SKW-CRACKER-V3') && LEGACY_MCP_NAMES.includes('skw-crack-v3-mcp'),
+  runtimeVersion: RUNTIME_VERSION === '2.21.0' && MCP_NAME === 'archive-skills' && SKW_MCP_NAME === 'SKW-CRACKER-V3' && LEGACY_MCP_NAMES.includes('SKW-CRACKER-V3') && LEGACY_MCP_NAMES.includes('skw-crack-v3-mcp'),
   mcpEmbedded: Array.isArray(mcp?.command) && mcp.command[0] === paths.node && mcp.command[1] === paths.mcpServer && mcp.command.includes('--mcp') && mcp.command.includes('all') && mcp.enabled === true,
   mcpSingle: mcpKeys.length === 1 && mcpKeys[0] === MCP_NAME && projectMcpKeys.length === 1 && projectMcpKeys[0] === MCP_NAME,
   mcpLegacyRemoved: LEGACY_MCP_NAMES.every(n => !config.mcp?.[n]) && !projectConfig.mcp?.['SKW-CRACKER-V2'] && !projectConfig.mcp?.[SKW_MCP_NAME] && !cleanConfig.mcp?.[SKW_MCP_NAME] && !cleanConfig.mcp?.['skw-crack-v3-mcp'],
@@ -339,7 +339,7 @@ const checks = {
   syncMcp: Array.isArray(projectMcp?.command) && projectMcp.command.includes(paths.mcpServer) && projectMcp.enabled === true,
   syncSkwMerged: projectConfig.mcp?.[SKW_MCP_NAME] === undefined && projectMcpKeys.length === 1,
   syncManifestMcp: Array.isArray(sync.mcp) && sync.mcp.length === 1 && sync.mcp[0] === MCP_NAME,
-  mcpServerInit: initResult?.serverInfo?.name === 'archive-skills' && initResult?.serverInfo?.version === '2.20.0',
+  mcpServerInit: initResult?.serverInfo?.name === 'archive-skills' && initResult?.serverInfo?.version === '2.21.0',
   mcpTools: Array.isArray(toolsResult?.tools) && toolsResult.tools.some(t => t.name === 'skill_router_suggest') && toolsResult.tools.length >= 53 && ['screen_info', 'screen_capture', 'screen_ocr', 'screen_stream_start', 'screen_stream_stop', 'screen_stream_status', 'screen_look', 'screen_burst', 'screen_watch', 'window_list', 'window_focus', 'window_action', 'mouse_move', 'mouse_click', 'mouse_drag', 'mouse_scroll', 'keyboard_type', 'keyboard_key', 'keyboard_state', 'clipboard', 'ui_find', 'ui_invoke', 'free_status', 'free_rotate'].every(n => toolsResult.tools.some(t => t.name === n))
     && skwNames.every(n => toolsResult.tools.some(t => t.name === 'skw_' + n && /^\[SKW CRACKER V3\]/.test(t.description || ''))),
   mcpSkwProxy: skwStatusIsError === false && skwStatusText.includes('SKW CRACK V3') && skwStatusText.includes('status_cracker') && skwAmbienteText.trim().length > 0 && byId(7)?.result?.isError !== true,
@@ -525,6 +525,47 @@ checks.networkPsiphon = (() => {
     && rendererSrc.includes('value="psiphon"') && rendererSrc.includes("psiphon: 'PSIPHON'") && rendererSrc.includes('NET_METHOD_TEXT') && rendererSrc.includes("psiphon: 'Psiphon (egress grátis)");
 })();
 
+// v2.21.0: Arsenal de engenharia reversa — manifesto com 13 itens HTTPS + SHA-256, API de
+// instalacao/cancelamento, ambiente (PATH com bin, ARCHIVE_ARSENAL_ROOT, JAVA_HOME quando ha
+// JDK), CLI --status --json e helper de exclusao do Defender com elevacao via UAC.
+checks.arsenal = (() => {
+  const arsenal = require(path.join(runtime, 'arsenal.cjs'));
+  const pathsLib = require(path.join(runtime, 'paths.cjs'));
+  const manifest = JSON.parse(fs.readFileSync(path.join(runtime, 'defaults', 'arsenal.json'), 'utf8'));
+  const env = environment(paths);
+  const info = pathsLib.arsenalEnv(paths);
+  const ids = ['temurin25', 'ghidra', 'x64dbg', 'scyllahide', 'dnspy', 'ilspy', 'jadx', 'apktool', 'die', 'pebear', 'upx', 'il2cppdumper', 'sevenzip'];
+  const cli = spawnSync(process.execPath, [path.join(runtime, 'arsenal-setup.cjs'), '--status', '--json', '--root', install], { encoding: 'utf8' });
+  let status = null;
+  try { status = JSON.parse(cli.stdout || '{}'); } catch {}
+  const pathParts = String(env.PATH || '').split(path.delimiter);
+  const defenderPs1 = fs.readFileSync(path.join(runtime, 'defender-exclusion.ps1'), 'utf8');
+  return manifest.schema === 1 && Array.isArray(manifest.items) && manifest.items.length === 13
+    && manifest.items.every(item => typeof item.id === 'string' && /^https:\/\//.test(item.url || '') && /^[0-9a-f]{64}$/.test(item.sha256 || '') && Number.isInteger(item.size) && item.size > 0 && Array.isArray(item.check) && item.check.length > 0)
+    && ids.every(id => manifest.items.some(item => item.id === id))
+    && typeof arsenal.status === 'function' && typeof arsenal.install === 'function' && typeof arsenal.cancel === 'function' && typeof arsenal.envInfo === 'function'
+    && info.root === path.join(install, 'runtime', 'arsenal') && info.javaHome === path.join(info.root, 'temurin25')
+    && env.ARCHIVE_ARSENAL_ROOT === info.root && pathParts[0] === info.bin && pathParts[1] === info.javaBin
+    && (!fs.existsSync(path.join(info.javaBin, 'java.exe')) || env.JAVA_HOME === info.javaHome)
+    && defenderPs1.includes('param(') && defenderPs1.includes('Verb RunAs') && defenderPs1.includes('-NoElevate') && defenderPs1.includes('ExclusionPath')
+    && fs.existsSync(path.join(runtime, 'defaults', 'skills', 'arsenal', 'SKILL.md'))
+    && cli.status === 0 && status && status.ok === true && status.total === 13 && Array.isArray(status.items) && status.items.length === 13
+    && status.items.every(item => typeof item.installed === 'boolean' && Array.isArray(item.shims))
+    && status.items.filter(item => item.installed).length === status.installed;
+})();
+
+// v2.21.0: skills e anexos que o scan completo do Defender acusou no Setup 2.20.0 nao podem
+// existir na instalacao (podados no build); a skill detecting-mimikatz-execution-patterns
+// continua (perdeu so o script e a referencia acusados).
+checks.defenderPruned = (() => {
+  const skills = path.join(runtime, 'defaults', 'skills');
+  const blockedSkills = ['combo-dumper', 'conducting-pass-the-ticket-attack', 'conducting-internal-network-penetration-test', 'supply-chain-attack-recon', 'performing-external-network-penetration-test', 'performing-active-directory-bloodhound-analysis', 'hunting-for-dcom-lateral-movement', 'hunt-deserialization', 'exploiting-aws-with-pacu', 'eradicating-malware-from-infected-systems', 'detecting-ransomware-encryption-behavior'];
+  const blockedFiles = ['auditing-entra-id-with-aadinternals/references/api-reference.md', 'pentest-tools/src-hunter/references/playbooks/intranet-postexp.md', 'pentest-tools/references/web-attack-cheatsheet.md', 'md-document/scripts/interactivity_injector.py', 'malware-analysis/references/yara-sigma-rules.md', 'detecting-mimikatz-execution-patterns/scripts/agent.py', 'detecting-mimikatz-execution-patterns/references/api-reference.md'];
+  return blockedSkills.every(name => !fs.existsSync(path.join(skills, name)))
+    && blockedFiles.every(rel => !fs.existsSync(path.join(skills, rel)))
+    && fs.existsSync(path.join(skills, 'detecting-mimikatz-execution-patterns', 'SKILL.md'));
+})();
+
 // v2.19.2: Internet normal vence ordem atrasada de WARP — relay nao volta a 'warp' com
 // systemMode ligado, ensureWarpProxyMode aborta e o daemon AutoWARP nao posta 'warp'.
 checks.internetNormalRelayGuard = (() => {
@@ -642,7 +683,7 @@ const updaterFallbackCheckPromise = (async () => {
     // v2.19.5: API com cota estourada (403 rate limit, IP compartilhado de VPN) cai para a
     // pagina publica: /releases/latest redireciona para a tag e o .sha256 publicado vira o
     // expectedSha; o assetUrl aponta para /releases/download/<tag>/.
-    const webTagUrl = 'https://github.com/aguiarjj169-spec/archive-code-src/releases/tag/v2.20.0';
+    const webTagUrl = 'https://github.com/aguiarjj169-spec/archive-code-src/releases/tag/v2.21.0';
     const webSha = 'b'.repeat(64);
     const webResponse = (status, extra = {}) => ({ ok: status >= 200 && status < 300, status, ...extra });
     const modI = make(url => {
@@ -652,11 +693,11 @@ const updaterFallbackCheckPromise = (async () => {
       return Promise.resolve(webResponse(404, { text: async () => '' }));
     }, '2.19.4');
     const checkedI = await modI.checkLatest();
-    const okI = checkedI.ok === true && checkedI.latestVersion === '2.20.0' && checkedI.tag === 'v2.20.0' && checkedI.upToDate === false
+    const okI = checkedI.ok === true && checkedI.latestVersion === '2.21.0' && checkedI.tag === 'v2.21.0' && checkedI.upToDate === false
       && checkedI.expectedSha === webSha
-      && checkedI.assetUrl === 'https://github.com/aguiarjj169-spec/archive-code-src/releases/download/v2.20.0/ArchiveCode-Setup.exe'
-      && checkedI.shaUrl === 'https://github.com/aguiarjj169-spec/archive-code-src/releases/download/v2.20.0/ArchiveCode-Setup.exe.sha256'
-      && checkedI.message === 'Versão 2.20.0 disponível (você está na 2.19.4).';
+      && checkedI.assetUrl === 'https://github.com/aguiarjj169-spec/archive-code-src/releases/download/v2.21.0/ArchiveCode-Setup.exe'
+      && checkedI.shaUrl === 'https://github.com/aguiarjj169-spec/archive-code-src/releases/download/v2.21.0/ArchiveCode-Setup.exe.sha256'
+      && checkedI.message === 'Versão 2.21.0 disponível (você está na 2.19.4).';
 
     // J) API 403 e pagina publica tambem falhando: o erro final mostra as duas causas.
     let bothError = '';
@@ -672,7 +713,7 @@ const updaterFallbackCheckPromise = (async () => {
       return Promise.resolve(webResponse(404, { text: async () => '' }));
     });
     try { await modK.checkLatest(); } catch (error) { pendingError = String(error.message || error); }
-    const okK = /A versão 2\.20\.0 ainda está sendo publicada no GitHub/.test(pendingError) && /Alternativa pública: /.test(pendingError);
+    const okK = /A versão 2\.21\.0 ainda está sendo publicada no GitHub/.test(pendingError) && /Alternativa pública: /.test(pendingError);
 
     // L) API 403 com release ja publicado: upToDate pela pagina publica (sem asset download).
     const modL = make(url => {
@@ -680,10 +721,10 @@ const updaterFallbackCheckPromise = (async () => {
       if (/\/releases\/latest$/.test(url)) return Promise.resolve(webResponse(200, { url: webTagUrl, body: { cancel: async () => {} } }));
       if (/ArchiveCode-Setup\.exe\.sha256$/.test(url)) return Promise.resolve(webResponse(200, { text: async () => webSha + '  ArchiveCode-Setup.exe\n' }));
       return Promise.resolve(webResponse(404, { text: async () => '' }));
-    }, '2.20.0');
+    }, '2.21.0');
     const checkedL = await modL.checkLatest();
-    const okL = checkedL.ok === true && checkedL.upToDate === true && checkedL.latestVersion === '2.20.0' && checkedL.expectedSha === webSha
-      && checkedL.message === 'Você já está na versão mais recente (2.20.0).';
+    const okL = checkedL.ok === true && checkedL.upToDate === true && checkedL.latestVersion === '2.21.0' && checkedL.expectedSha === webSha
+      && checkedL.message === 'Você já está na versão mais recente (2.21.0).';
 
     return okA && okB && okC && okD && okE && okF && okG && okH && okI && okJ && okK && okL;
   } finally {

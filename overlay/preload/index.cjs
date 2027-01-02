@@ -58,6 +58,13 @@ const archiveApi={
   updateInstall:()=>e.ipcRenderer.invoke('archive:update-install'),
   updateAutoInstall:()=>e.ipcRenderer.invoke('archive:update-auto-install'),
   onUpdateProgress:callback=>{const listener=(_event,value)=>callback(value);e.ipcRenderer.on('archive:update-progress',listener);return()=>e.ipcRenderer.removeListener('archive:update-progress',listener)},
+  arsenalStatus:()=>e.ipcRenderer.invoke('archive:arsenal-status'),
+  arsenalInstall:request=>e.ipcRenderer.invoke('archive:arsenal-install',request||{}),
+  arsenalCancel:()=>e.ipcRenderer.invoke('archive:arsenal-cancel'),
+  arsenalOpen:request=>e.ipcRenderer.invoke('archive:arsenal-open',request||{}),
+  onArsenalProgress:callback=>{const listener=(_event,value)=>callback(value);e.ipcRenderer.on('archive:arsenal-progress',listener);return()=>e.ipcRenderer.removeListener('archive:arsenal-progress',listener)},
+  defenderStatus:()=>e.ipcRenderer.invoke('archive:defender-status'),
+  defenderExclude:request=>e.ipcRenderer.invoke('archive:defender-exclude',request||{}),
   appVersion:()=>e.ipcRenderer.invoke('archive:app-version')
 };
 e.contextBridge.exposeInMainWorld('archive',archiveApi);

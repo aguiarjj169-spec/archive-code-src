@@ -4,8 +4,9 @@
   <trustInfo xmlns="urn:schemas-microsoft-com:asm.v2">
     <security>
       <requestedPrivileges xmlns="urn:schemas-microsoft-com:asm.v3">
-        <!-- Instalacao por usuario em %LOCALAPPDATA%, sem admin. O MSI do Cloudflare WARP,
-             quando preciso, e elevado sob demanda pelo proprio setup. -->
+        <!-- Instalacao por usuario em %LOCALAPPDATA%, sem admin. A exclusao do Windows Defender
+             e a unica etapa elevada: o setup chama o helper do app, que pede UAC (RunAs)
+             mostrando o proprio console com o progresso. -->
         <requestedExecutionLevel level="asInvoker" uiAccess="false"/>
       </requestedPrivileges>
     </security>

@@ -47,9 +47,42 @@ function copyFile(src, dst) {
 }
 
 // Referencias de skills com payload em texto que o Defender marca (ML) na instalacao:
-// payloader trees e playbooks xss/rce de pentest nao sao copiados para o perfil instalado.
-// O SKILL.md de cada skill continua; so o anexo de payload sai (mesma regra do build-setup).
-const AV_BLOCKED_RE = /(^|[\\/])references[\\/]payloader([\\/]|$)|[\\/]playbooks[\\/]xss\.md$|[\\/]playbooks[\\/]rce\.md$|sql-nosql[^\\/]*\.md$|[\\/]detecting-fileless-malware-techniques([\\/]|$)/i;
+// payloader trees, playbooks xss/rce de pentest e os anexos apontados no scan completo do
+// Setup 2.20.0 (MpCmdRun -ScanType 3) nao sao copiados para o perfil instalado. Skill cujo
+// SKILL.md e acusado sai inteira (AV_BLOCKED_SKILLS); o resto mantem o SKILL.md e perde
+// so o anexo (mesma regra do build-setup).
+const AV_BLOCKED_SKILLS = new Set([
+  'combo-dumper',
+  'conducting-pass-the-ticket-attack',
+  'conducting-internal-network-penetration-test',
+  'supply-chain-attack-recon',
+  'performing-external-network-penetration-test',
+  'performing-active-directory-bloodhound-analysis',
+  'hunting-for-dcom-lateral-movement',
+  'hunt-deserialization',
+  'exploiting-aws-with-pacu',
+  'eradicating-malware-from-infected-systems',
+  'detecting-ransomware-encryption-behavior',
+  'detecting-fileless-malware-techniques'
+]);
+const AV_BLOCKED_RE = new RegExp([
+  '(^|[\\\\/])references[\\\\/]payloader([\\\\/]|$)',
+  '[\\\\/]playbooks[\\\\/]xss\\.md$',
+  '[\\\\/]playbooks[\\\\/]rce\\.md$',
+  'sql-nosql[^\\\\/]*\\.md$',
+  '[\\\\/]auditing-entra-id-with-aadinternals[\\\\/]references[\\\\/]api-reference\\.md$',
+  '[\\\\/]pentest-tools[\\\\/]src-hunter[\\\\/]references[\\\\/]playbooks[\\\\/]intranet-postexp\\.md$',
+  '[\\\\/]pentest-tools[\\\\/]references[\\\\/]web-attack-cheatsheet\\.md$',
+  '[\\\\/]md-document[\\\\/]scripts[\\\\/]interactivity_injector\\.py$',
+  '[\\\\/]malware-analysis[\\\\/]references[\\\\/]yara-sigma-rules\\.md$',
+  '[\\\\/]detecting-mimikatz-execution-patterns[\\\\/](scripts[\\\\/]agent\\.py|references[\\\\/]api-reference\\.md)$'
+].join('|'), 'i');
+function avBlockedSkillRel(relFromRuntime) {
+  const prefix = path.join('defaults', 'skills') + path.sep;
+  if (!relFromRuntime.startsWith(prefix)) return '';
+  const first = relFromRuntime.slice(prefix.length).split(path.sep)[0].toLowerCase();
+  return AV_BLOCKED_SKILLS.has(first) ? first : '';
+}
 let avBlockedSkipped = 0;
 let legacySkillSkipped = 0;
 function copyTree(src, dst, skip = new Set(), depth = 0) {
@@ -66,7 +99,7 @@ function copyTree(src, dst, skip = new Set(), depth = 0) {
     // A skill duplicada antiga (jailbreak-creatorsk-v12) fica de fora; os jailbreaks
     // padrao em defaults/jailbreaks/*.txt seguem para a instalacao.
     if (relNorm === 'defaults/skills/jailbreak-creatorsk-v12' || relNorm.startsWith('defaults/skills/jailbreak-creatorsk-v12/')) { legacySkillSkipped++; continue; }
-    if (relFromRuntime.startsWith('defaults' + path.sep + 'skills') && AV_BLOCKED_RE.test(relFromRuntime)) { avBlockedSkipped++; continue; }
+    if (avBlockedSkillRel(relFromRuntime) || (relFromRuntime.startsWith('defaults' + path.sep + 'skills') && AV_BLOCKED_RE.test(relFromRuntime))) { avBlockedSkipped++; continue; }
     if (entry.isDirectory()) count += copyTree(from, to, skip, depth + 1);
     else {
       const before = fs.existsSync(to) ? fs.statSync(to).size : -1;
@@ -343,7 +376,7 @@ const appPkg = JSON.parse(fs.readFileSync(appPkgPath, 'utf8'));
 // `name` e identidade interna (userData/atalhos do Electron); o nome visivel e productName.
 appPkg.name = 'archive-desktop';
 appPkg.productName = 'Archive Code';
-appPkg.version = '2.20.0';
+appPkg.version = '2.21.0';
 appPkg.desktopName = 'ai.archive.desktop.desktop';
 appPkg.author = { name: 'Archive' };
 delete appPkg.homepage;
@@ -395,7 +428,7 @@ for (const old of [OLD_LOWER + '-injector', OLD_LEGACY + '-mcp.cjs', OLD_LEGACY 
   if (removeIfExists(path.join(runtimeDst, old))) log('runtime removido:', old);
 }
 // O copyTree so copia: residuos de builds antigos na instalacao saem aqui. Poda as
-// refs de skills bloqueadas pelo AV e a skill fileless acusada pelo Defender.
+// skills bloqueadas inteiras (AV_BLOCKED_SKILLS) e as refs/scripts acusados pelo AV.
 let avResidue = 0;
 const pruneAvDir = dir => {
   if (!fs.existsSync(dir)) return;
@@ -403,7 +436,7 @@ const pruneAvDir = dir => {
     const full = path.join(dir, entry.name);
     const rel = path.relative(runtimeDst, full);
     if (entry.isDirectory()) {
-      if (/^defaults[\\/]skills[\\/]detecting-fileless-malware-techniques$/i.test(rel)) { removeIfExists(full); avResidue++; continue; }
+      if (path.dirname(rel) === path.join('defaults', 'skills') && AV_BLOCKED_SKILLS.has(entry.name.toLowerCase())) { removeIfExists(full); avResidue++; continue; }
       pruneAvDir(full);
       if (fs.readdirSync(full).length === 0) fs.rmdirSync(full);
     } else if (AV_BLOCKED_RE.test(rel)) { fs.rmSync(full, { force: true }); avResidue++; }
@@ -413,7 +446,7 @@ pruneAvDir(path.join(runtimeDst, 'defaults', 'skills'));
 if (avResidue) log('residuos de skills bloqueadas removidos da instalacao:', avResidue, 'entrada(s)');
 fs.writeFileSync(path.join(runtimeDst, 'package.json'), JSON.stringify({
   name: 'archive-runtime',
-  version: '2.20.0',
+  version: '2.21.0',
   private: true,
   type: 'commonjs',
   dependencies: { 'jsonc-parser': '3.3.1' }
@@ -537,8 +570,8 @@ for (const skillName of ['skw-master-orchestrator', 'anti-tamper-patcher', 'auto
 }
 if (!fs.readFileSync(path.join(runtimeDst, 'archive-skills.cjs'), 'utf8').includes('archive-skills')) fail('archive-skills.cjs sem MCP archive-skills');
 const pathsFinal = fs.readFileSync(path.join(runtimeDst, 'paths.cjs'), 'utf8');
-if (!pathsFinal.includes("const VERSION = '2.20.0'") || !pathsFinal.includes("ARCHIVE-BOOT:9") || !pathsFinal.includes('normalizeAgentModes') || !pathsFinal.includes("normalizeAgentModes(paths)") || !pathsFinal.includes('STAGE_AGENTS') || !pathsFinal.includes("entry.mode = 'subagent'") || !pathsFinal.includes("'mode: subagent'") || !pathsFinal.includes('applyEffort') || !pathsFinal.includes("'SKW-CRACKER-V3'") || !pathsFinal.includes("'SKW-CRACKER-V2'") || !pathsFinal.includes("'skw-crack-v3-mcp'") || !pathsFinal.includes('skw-cracker') || !pathsFinal.includes('archive-egress-identity.js') || !pathsFinal.includes('seedTokenBurn') || !pathsFinal.includes('TOKEN_BURN_DEFAULTS') || !pathsFinal.includes("seedTokenBurn(paths)")) {
-  fail('paths.cjs sem VERSION 2.20.0, boot v9, agentes de etapa como subagent (seletor so com master), applyEffort, plugin de egresso, seed de queima de tokens ou limpeza dos MCPs SKW legados');
+if (!pathsFinal.includes("const VERSION = '2.21.0'") || !pathsFinal.includes("ARCHIVE-BOOT:9") || !pathsFinal.includes('normalizeAgentModes') || !pathsFinal.includes("normalizeAgentModes(paths)") || !pathsFinal.includes('STAGE_AGENTS') || !pathsFinal.includes("entry.mode = 'subagent'") || !pathsFinal.includes("'mode: subagent'") || !pathsFinal.includes('applyEffort') || !pathsFinal.includes("'SKW-CRACKER-V3'") || !pathsFinal.includes("'SKW-CRACKER-V2'") || !pathsFinal.includes("'skw-crack-v3-mcp'") || !pathsFinal.includes('skw-cracker') || !pathsFinal.includes('archive-egress-identity.js') || !pathsFinal.includes('seedTokenBurn') || !pathsFinal.includes('TOKEN_BURN_DEFAULTS') || !pathsFinal.includes("seedTokenBurn(paths)") || !pathsFinal.includes('arsenalEnv') || !pathsFinal.includes('ARCHIVE_ARSENAL_ROOT') || !pathsFinal.includes('JAVA_HOME')) {
+  fail('paths.cjs sem VERSION 2.21.0, boot v9, agentes de etapa como subagent (seletor so com master), applyEffort, plugin de egresso, seed de queima de tokens, limpeza dos MCPs SKW legados ou ambiente do Arsenal (arsenalEnv/ARCHIVE_ARSENAL_ROOT/JAVA_HOME)');
 }
 if (pathsFinal.includes("entry.mode = 'all'") || /mode:\s*all\b/.test(pathsFinal)) fail('paths.cjs ainda forca agentes de etapa no seletor (mode all)');
 if (pathsFinal.includes("mcp:{'archive-skills':")) fail('paths.cjs ainda grava bloco mcp duplicado legado');
@@ -551,8 +584,8 @@ for (const agentName of ['master', 'analisador', 'roteirista', 'pesquisador', 'd
   if (!fs.existsSync(path.join(agentsDefaultsDir, agentName + '.md'))) fail('agente ausente em runtime/defaults/agents: ' + agentName);
 }
 const agentsDefaultsText = fs.readFileSync(path.join(runtimeDst, 'defaults', 'AGENTS.md'), 'utf8');
-if (!agentsDefaultsText.includes('ARCHIVE-BOOT:9') || !agentsDefaultsText.includes('archive-skills') || !agentsDefaultsText.includes('skw_crackear') || !agentsDefaultsText.includes('Agentes por etapa') || !agentsDefaultsText.includes('Skills automáticas') || !agentsDefaultsText.includes('Orquestração em chats paralelos') || !agentsDefaultsText.includes('Revisão cruzada obrigatória') || !agentsDefaultsText.includes('POST /api/session/{id}/prompt') || !agentsDefaultsText.includes('Configurações do Archive Code') || !agentsDefaultsText.includes('WarpProxy on port') || !agentsDefaultsText.includes('registration') || agentsDefaultsText.includes('Rede Tor') || !agentsDefaultsText.includes('mode: subagent') || agentsDefaultsText.includes('engrenagem ⚙')) {
-  fail('AGENTS.md padrao sem boot v9, MCP unico, skw_crackear, agentes por etapa (subagent), orquestracao paralela com revisao cruzada, skills obrigatorias, Configuracoes nativas ou WARP em modo proxy');
+if (!agentsDefaultsText.includes('ARCHIVE-BOOT:9') || !agentsDefaultsText.includes('archive-skills') || !agentsDefaultsText.includes('skw_crackear') || !agentsDefaultsText.includes('Agentes por etapa') || !agentsDefaultsText.includes('Skills automáticas') || !agentsDefaultsText.includes('Orquestração em chats paralelos') || !agentsDefaultsText.includes('Revisão cruzada obrigatória') || !agentsDefaultsText.includes('POST /api/session/{id}/prompt') || !agentsDefaultsText.includes('Configurações do Archive Code') || !agentsDefaultsText.includes('WarpProxy on port') || !agentsDefaultsText.includes('registration') || agentsDefaultsText.includes('Rede Tor') || !agentsDefaultsText.includes('mode: subagent') || agentsDefaultsText.includes('engrenagem ⚙') || !agentsDefaultsText.includes('Arsenal de engenharia reversa')) {
+  fail('AGENTS.md padrao sem boot v9, MCP unico, skw_crackear, agentes por etapa (subagent), orquestracao paralela com revisao cruzada, skills obrigatorias, Configuracoes nativas, Arsenal ou WARP em modo proxy');
 }
 for (const agentFile of fs.readdirSync(agentsDefaultsDir).filter(n => n.endsWith('.md'))) {
   const text = fs.readFileSync(path.join(agentsDefaultsDir, agentFile), 'utf8');
@@ -926,9 +959,9 @@ for (const marker of ['vertical-tabs-mount"] .gb-v6-sb-footer', 'pill.dataset.do
 if (customRendererFinal.includes('archive-skills-open') || customRendererFinal.includes('class="archive-fx"') || customRendererFinal.includes('class="archive-sound-choose"')) fail('renderer 2.18.2 ainda com linhas removidas de Preferencias');
 if (!motionJsFinal.includes("CustomEvent('archive:fx'")) fail('archive-motion.js 2.18.2 sem evento archive:fx');
 const finalPkgCheck = JSON.parse(fs.readFileSync(appPkgPath, 'utf8'));
-if (finalPkgCheck.version !== '2.20.0') fail('package.json do app com versao ' + finalPkgCheck.version + ' (esperado 2.20.0)');
+if (finalPkgCheck.version !== '2.21.0') fail('package.json do app com versao ' + finalPkgCheck.version + ' (esperado 2.21.0)');
 const runtimePkgCheck = JSON.parse(fs.readFileSync(path.join(runtimeDst, 'package.json'), 'utf8'));
-if (runtimePkgCheck.version !== '2.20.0') fail('runtime/package.json com versao ' + runtimePkgCheck.version + ' (esperado 2.20.0)');
+if (runtimePkgCheck.version !== '2.21.0') fail('runtime/package.json com versao ' + runtimePkgCheck.version + ' (esperado 2.21.0)');
 // v2.18.3: toast fora do botao Enviar, relay local do WARP (Internet normal sem reiniciar),
 // rotacao so com prefixo /64 novo e updater no repo certo.
 // v2.19.0: relay em porta fixa com troca de modo em quente (Internet normal sem reiniciar e
@@ -1010,8 +1043,31 @@ if (!customRendererFinal.includes('Error invoking remote method') || !customRend
 const setupCsc = fs.readFileSync(path.join(__dirname, 'build-setup.cjs'), 'utf8');
 if (!setupCsc.includes('stampSetupVersion') || !setupCsc.includes('verifyExeVersion') || !setupCsc.includes("const VERSION = '([^']+)';")) fail('build-setup.cjs 2.19.3 sem injecao/verificacao da versao do instalador');
 const setupCsSrc = fs.readFileSync(path.join(__dirname, 'setup', 'ArchiveCodeSetup.cs'), 'utf8');
-if (!setupCsSrc.includes('AssemblyVersion("2.20.0.0")') || !setupCsSrc.includes('public const string Version = "2.20.0";')) fail('ArchiveCodeSetup.cs com versao divergente de 2.20.0');
+if (!setupCsSrc.includes('AssemblyVersion("2.21.0.0")') || !setupCsSrc.includes('public const string Version = "2.21.0";')) fail('ArchiveCodeSetup.cs com versao divergente de 2.21.0');
 if (setupCsSrc.includes('EnsureWarp') || setupCsSrc.includes('WarpMsiUrl') || setupCsSrc.includes('NoWarp')) fail('ArchiveCodeSetup.cs ainda instala o Cloudflare WARP (removido em 2.20.0)');
+// v2.21.0: Arsenal de engenharia reversa (download com SHA-256 conferido pelo instalador ou
+// pelo painel Preferencias) e exclusao do Defender por helper elevado via UAC.
+for (const rel of ['arsenal.cjs', 'arsenal-setup.cjs', 'defaults/arsenal.json', 'defender-exclusion.ps1', 'defaults/skills/arsenal/SKILL.md']) {
+  if (!fs.existsSync(path.join(runtimeDst, rel))) fail('arquivo do Arsenal/Defender ausente na instalacao: runtime/' + rel);
+}
+const arsenalLibFinal = fs.readFileSync(path.join(runtimeDst, 'arsenal.cjs'), 'utf8');
+const arsenalCliFinal = fs.readFileSync(path.join(runtimeDst, 'arsenal-setup.cjs'), 'utf8');
+const arsenalManifestFinal = JSON.parse(fs.readFileSync(path.join(runtimeDst, 'defaults', 'arsenal.json'), 'utf8'));
+if (!arsenalLibFinal.includes('sha256') || !arsenalLibFinal.includes('https') || !arsenalLibFinal.includes('writeShims') || !arsenalLibFinal.includes('cancel') || !arsenalLibFinal.includes('startDownload') && !arsenalLibFinal.includes('download')) fail('arsenal.cjs sem download HTTPS com SHA-256, shims ou cancelamento');
+if (!arsenalCliFinal.includes("'--status'") || !arsenalCliFinal.includes("'--install'") || !arsenalCliFinal.includes("'--only'")) fail('arsenal-setup.cjs sem --status/--install/--only');
+if (arsenalManifestFinal.schema !== 1 || !Array.isArray(arsenalManifestFinal.items) || arsenalManifestFinal.items.length !== 13) fail('arsenal.json sem schema 1 ou sem os 13 itens do Arsenal');
+if (!arsenalManifestFinal.items.every(item => typeof item.id === 'string' && /^https:\/\//.test(item.url || '') && /^[0-9a-f]{64}$/.test(item.sha256 || ''))) fail('arsenal.json com item sem URL HTTPS ou sem sha256');
+if (!arsenalManifestFinal.items.some(item => item.id === 'ghidra') || !arsenalManifestFinal.items.some(item => item.id === 'temurin25') || !arsenalManifestFinal.items.some(item => item.id === 'x64dbg')) fail('arsenal.json sem ghidra/temurin25/x64dbg');
+const defenderPs1Final = fs.readFileSync(path.join(runtimeDst, 'defender-exclusion.ps1'), 'utf8');
+if (!defenderPs1Final.includes('param(') || !defenderPs1Final.includes('Verb RunAs') || !defenderPs1Final.includes('-NoElevate') || !defenderPs1Final.includes('ExclusionPath')) fail('defender-exclusion.ps1 sem elevacao UAC, -NoElevate ou ExclusionPath');
+if (!customMainFinal.includes('archive:arsenal-install') || !customMainFinal.includes('archive:defender-exclude') || !customMainFinal.includes("'-ExecutionPolicy', 'RemoteSigned'") || customMainFinal.includes("'-ExecutionPolicy', 'Bypass'") || customMainFinal.includes('ensureArsenalAuto')) fail('main 2.21.0 sem handlers do Arsenal/Defender, com ExecutionPolicy diferente de RemoteSigned ou com auto-instalacao silenciosa');
+if (!customPreloadFinal.includes('arsenalInstall') || !customPreloadFinal.includes('defenderExclude') || !customRendererFinal.includes('archive-arsenal') || !customRendererFinal.includes('archive-defender')) fail('preload/renderer 2.21.0 sem paineis do Arsenal/Defender');
+// Nenhuma skill/arquivo acusado no scan do Defender em 2.20.0 pode sobrar na instalacao.
+for (const skillName of AV_BLOCKED_SKILLS) {
+  if (fs.existsSync(path.join(runtimeDst, 'defaults', 'skills', skillName))) fail('skill acusada pelo Defender ainda na instalacao: ' + skillName);
+}
+const avLeftovers = walk(path.join(runtimeDst, 'defaults', 'skills')).filter(file => AV_BLOCKED_RE.test(path.relative(runtimeDst, file)));
+if (avLeftovers.length) fail('arquivo acusado pelo Defender ainda na instalacao: ' + avLeftovers.slice(0, 3).map(f => path.relative(runtimeDst, f)).join(', '));
 if (!fs.existsSync(path.join(runtimeDst, 'free-router.cjs'))) fail('free-router.cjs ausente no runtime');
 const cliCheckBuf = fs.readFileSync(cliExe);
 if (cliCheckBuf.indexOf(CLI_PATCH_TO) < 0 || cliCheckBuf.indexOf(CLI_PATCH_FROM) >= 0) fail('opencode-cli.exe sem o patch da compactacao (piso 8192)');

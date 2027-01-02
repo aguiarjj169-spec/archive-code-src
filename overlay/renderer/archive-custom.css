@@ -929,6 +929,35 @@ html[data-archive-palette="mono"] { --archive-glass-solid: rgba(24, 24, 24, .96)
 .archive-settings-section .archive-native-select option { background: #101014; color: var(--archive-ink); }
 .archive-settings-section [data-component="switch"] { cursor: pointer; }
 
+/* Arsenal de engenharia reversa + exclusoes do Windows Defender */
+.archive-arsenal, .archive-defender { display: flex; flex-direction: column; gap: 10px; min-width: 0; margin-top: 2px; }
+.archive-arsenal-summary, .archive-defender-state {
+  margin: 0; min-height: 1.3em; color: var(--archive-muted);
+  font: 12px/1.55 ui-sans-serif, system-ui, "Segoe UI", sans-serif;
+}
+.archive-arsenal-progress { width: 100%; max-width: 420px; height: 6px; accent-color: var(--archive-accent-2, #a9d6ea); }
+.archive-arsenal-progress[hidden] { display: none !important; }
+.archive-arsenal-list, .archive-defender-list {
+  list-style: none; margin: 0; padding: 6px 10px; display: flex; flex-direction: column; gap: 4px;
+  max-height: 220px; overflow: auto; border: 1px solid var(--archive-line, rgba(255, 255, 255, .10));
+  border-radius: 8px; background: rgba(0, 0, 0, .22);
+}
+.archive-arsenal-list:empty, .archive-defender-list:empty { display: none; }
+.archive-arsenal-item { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 10px; align-items: baseline; padding: 3px 2px; }
+.archive-arsenal-name { color: var(--archive-ink); font: 550 12px/1.35 ui-sans-serif, system-ui, "Segoe UI", sans-serif; overflow-wrap: anywhere; }
+.archive-arsenal-item[data-installed="true"] .archive-arsenal-name::before { content: '● '; color: var(--archive-accent-2, #a9d6ea); }
+.archive-arsenal-item[data-installed="false"] .archive-arsenal-name::before { content: '○ '; color: var(--archive-faint); }
+.archive-arsenal-item[data-installed="true"] { cursor: pointer; }
+.archive-arsenal-meta { color: var(--archive-muted); font: 11px/1.35 ui-monospace, Consolas, monospace; white-space: nowrap; }
+.archive-arsenal-state { min-width: 56px; text-align: right; color: var(--archive-faint); font: 600 10.5px/1.35 ui-sans-serif, system-ui, "Segoe UI", sans-serif; letter-spacing: .04em; text-transform: uppercase; }
+.archive-arsenal-item[data-installed="true"] .archive-arsenal-state { color: var(--archive-accent-2, #a9d6ea); }
+.archive-arsenal [hidden], .archive-defender [hidden] { display: none !important; }
+.archive-defender-path { display: flex; align-items: baseline; gap: 8px; padding: 3px 2px; }
+.archive-defender-mark { flex: none; min-width: 54px; color: var(--archive-faint); font: 600 10px/1.35 ui-sans-serif, system-ui, "Segoe UI", sans-serif; letter-spacing: .04em; text-transform: uppercase; }
+.archive-defender-path[data-state="ok"] .archive-defender-mark { color: var(--archive-accent-2, #a9d6ea); }
+.archive-defender-path[data-state="missing"] .archive-defender-mark { color: #e8a86a; }
+.archive-defender-path-text { min-width: 0; color: var(--archive-muted); font: 11px/1.45 ui-monospace, Consolas, monospace; overflow-wrap: anywhere; }
+
 /* Som do clique personalizado */
 .archive-sound-status { display: flex; align-items: center; gap: 8px; margin-top: 2px; }
 .archive-sound-name { font: 600 11.5px/1.3 ui-monospace, Consolas, monospace; color: var(--archive-accent-2, #dbe6f2); }

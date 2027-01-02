@@ -2755,6 +2755,331 @@
   // Nao existe botao proprio nem modal de engrenagem na barra do compositor.
   const PREFERENCES_TITLE = /^(prefer[êe]ncias|preferences)$/i;
   const ARCHIVE_THEMES = [['tropa', 'Padrão'], ['aurora', 'Aurora'], ['nebula', 'Nebulosa'], ['grid', 'Grade'], ['mono', 'Monocromático']];
+  // ---------------------------------------------------------------- Arsenal + Defender
+  // Painel das Preferencias: lista as ferramentas de RE do Arsenal (runtime/arsenal) com
+  // progresso da instalacao disparada pelo botao e o botao de exclusao do Windows Defender.
+  const arsenalUi = {
+    status: null,
+    installing: false,
+    progress: null,
+    message: '',
+    error: '',
+    defender: null,
+    defenderBusy: false,
+    defenderMessage: '',
+    defenderCheckedAt: 0,
+    subscribed: false
+  };
+
+  function formatBytes(bytes) {
+    const n = Number(bytes) || 0;
+    if (n >= 1073741824) return (n / 1073741824).toFixed(2).replace('.', ',') + ' GB';
+    return (n / 1048576).toFixed(0) + ' MB';
+  }
+
+  function arsenalItemName(id) {
+    const item = (arsenalUi.status?.items || []).find(entry => entry.id === id);
+    return item ? item.name : id;
+  }
+
+  function arsenalProgressText(payload) {
+    if (!payload || typeof payload !== 'object') return '';
+    const name = payload.name || arsenalItemName(payload.id || '');
+    if (payload.phase === 'download') {
+      const pct = Number.isFinite(payload.percent) ? payload.percent : 0;
+      const received = payload.received ? ' — ' + formatBytes(payload.received) + ' de ' + formatBytes(payload.total) : '';
+      return 'Baixando ' + name + ': ' + pct + '%' + received;
+    }
+    if (payload.phase === 'start') return 'Preparando ' + name + (payload.version ? ' ' + payload.version : '') + '…';
+    if (payload.phase === 'extract') return 'Extraindo ' + name + '…';
+    if (payload.phase === 'installed') return 'Instalado: ' + name;
+    if (payload.phase === 'skip') return name + ' já estava instalado.';
+    if (payload.phase === 'error') return 'Falha em ' + name + ': ' + (payload.error || 'erro desconhecido');
+    if (payload.phase === 'done') {
+      const st = payload.status || {};
+      const errors = Array.isArray(payload.errors) ? payload.errors : [];
+      if (payload.cancelled) return 'Instalação cancelada. ' + (st.installed || 0) + '/' + (st.total || 0) + ' ferramentas instaladas.';
+      if (errors.length) return (st.installed || 0) + '/' + (st.total || 0) + ' instaladas; ' + errors.length + ' com falha (' + errors.map(e => (e.id || '?') + ': ' + (e.error || 'erro')).join('; ').slice(0, 240) + ').';
+      return 'Arsenal completo: ' + (st.installed || 0) + '/' + (st.total || 0) + ' ferramentas instaladas.';
+    }
+    return '';
+  }
+
+  function ensureArsenalSubscription() {
+    if (arsenalUi.subscribed || typeof api.onArsenalProgress !== 'function') return;
+    arsenalUi.subscribed = true;
+    api.onArsenalProgress(payload => {
+      if (!payload || typeof payload !== 'object') return;
+      arsenalUi.progress = payload;
+      const text = arsenalProgressText(payload);
+      if (text) arsenalUi.message = text;
+      if (payload.phase === 'start' || payload.phase === 'extract') arsenalUi.installing = true;
+      if (payload.phase === 'error') arsenalUi.error = payload.error || '';
+      if (payload.phase === 'done') {
+        arsenalUi.installing = false;
+        arsenalUi.progress = null;
+        arsenalUi.error = '';
+        if (payload.status) arsenalUi.status = payload.status;
+        const errors = Array.isArray(payload.errors) ? payload.errors : [];
+        if (payload.cancelled) toast('Instalação do Arsenal cancelada.', 6000);
+        else if (errors.length) toast('Arsenal: ' + errors.length + ' ferramenta(s) falharam. Veja em Preferências › Archive Code.', 9000);
+        else toast('Arsenal completo: ' + (payload.status?.installed ?? 0) + '/' + (payload.status?.total ?? 0) + ' ferramentas prontas.', 6000);
+        refreshArsenalStatus();
+        return;
+      }
+      renderArsenalUi();
+    });
+  }
+
+  async function refreshArsenalStatus() {
+    if (typeof api.arsenalStatus !== 'function') return;
+    try {
+      const status = await api.arsenalStatus();
+      arsenalUi.status = status;
+      arsenalUi.installing = !!status?.busy;
+      if (status?.busy && status.progress) {
+        arsenalUi.progress = status.progress;
+        const text = arsenalProgressText(status.progress);
+        if (text) arsenalUi.message = text;
+      }
+      if (status?.error) arsenalUi.error = status.error;
+      else if (!status?.busy) arsenalUi.error = '';
+    } catch (error) {
+      arsenalUi.error = error?.message || String(error);
+    }
+    renderArsenalUi();
+  }
+
+  function renderArsenalUi() {
+    const roots = document.querySelectorAll('.archive-arsenal');
+    if (!roots.length) return;
+    const st = arsenalUi.status;
+    const busy = arsenalUi.installing || !!st?.busy;
+    let summaryText = '';
+    if (arsenalUi.error && (!st || !st.total)) summaryText = 'Arsenal indisponível: ' + arsenalUi.error;
+    else if (busy) summaryText = arsenalUi.message || 'Instalando o Arsenal…';
+    else if (st && st.total) {
+      summaryText = st.installed >= st.total
+        ? 'Arsenal completo: ' + st.installed + '/' + st.total + ' ferramentas (' + formatBytes(st.bytesInstalled) + '). Comandos no PATH em runtime\\arsenal\\bin.'
+        : 'Arsenal: ' + st.installed + '/' + st.total + ' instaladas (' + formatBytes(st.bytesInstalled) + ' de ' + formatBytes(st.bytesTotal) + '). ' + (st.total - st.installed) + ' pendente(s).';
+      if (arsenalUi.error) summaryText += ' Último erro: ' + arsenalUi.error;
+    } else if (!st) summaryText = 'Carregando…';
+    let percent = 0;
+    if (busy) {
+      if (arsenalUi.progress?.phase === 'download' && Number.isFinite(arsenalUi.progress.percent)) percent = arsenalUi.progress.percent;
+      else if (st?.bytesTotal) percent = Math.floor((st.bytesInstalled || 0) * 100 / st.bytesTotal);
+    }
+    roots.forEach(root => {
+      const summary = root.querySelector('.archive-arsenal-summary');
+      const progress = root.querySelector('.archive-arsenal-progress');
+      const list = root.querySelector('.archive-arsenal-list');
+      const installBtn = root.querySelector('.archive-arsenal-install');
+      const cancelBtn = root.querySelector('.archive-arsenal-cancel');
+      const openBtn = root.querySelector('.archive-arsenal-open');
+      if (summary) summary.textContent = summaryText;
+      if (progress) { progress.hidden = !busy; progress.value = Math.max(0, Math.min(100, percent)); }
+      if (installBtn) { installBtn.hidden = busy || !st || st.total === 0 || st.installed >= st.total; installBtn.disabled = busy; }
+      if (cancelBtn) cancelBtn.hidden = !busy;
+      if (openBtn) openBtn.disabled = !st?.root;
+      if (list) {
+        const sig = st ? st.items.map(it => it.id + ':' + (it.installed ? '1' : '0') + ':' + it.version).join('|') : '';
+        if (list.dataset.sig !== sig) {
+          list.dataset.sig = sig;
+          list.innerHTML = '';
+          const items = st?.items || [];
+          for (const item of items) {
+            const li = document.createElement('li');
+            li.className = 'archive-arsenal-item';
+            li.dataset.installed = item.installed ? 'true' : 'false';
+            const name = document.createElement('span');
+            name.className = 'archive-arsenal-name';
+            name.textContent = item.name;
+            name.title = (item.why || '') + (item.installed ? ' — duplo clique abre a pasta' : '');
+            const meta = document.createElement('span');
+            meta.className = 'archive-arsenal-meta';
+            meta.textContent = item.version + ' · ' + formatBytes(item.bytes);
+            const state = document.createElement('span');
+            state.className = 'archive-arsenal-state';
+            state.textContent = item.installed ? 'pronto' : 'pendente';
+            li.append(name, meta, state);
+            if (item.installed) {
+              li.addEventListener('dblclick', () => {
+                api.arsenalOpen({ id: item.id }).then(r => {
+                  if (r && r.opened === false) toast('Não foi possível abrir a pasta: ' + (r.error || 'erro desconhecido'));
+                }).catch(error => toast('Não foi possível abrir a pasta: ' + (error?.message || String(error))));
+              });
+            }
+            list.append(li);
+          }
+        }
+      }
+    });
+  }
+
+  function wireArsenalSection(section) {
+    ensureArsenalSubscription();
+    const root = section.querySelector('.archive-arsenal');
+    if (!root) return;
+    const installBtn = root.querySelector('.archive-arsenal-install');
+    const cancelBtn = root.querySelector('.archive-arsenal-cancel');
+    const openBtn = root.querySelector('.archive-arsenal-open');
+    if (installBtn) installBtn.onclick = async () => {
+      installBtn.disabled = true;
+      try {
+        const result = await api.arsenalInstall({});
+        if (result?.started) {
+          arsenalUi.installing = true;
+          arsenalUi.message = 'Iniciando o Arsenal…';
+          renderArsenalUi();
+          return;
+        }
+        if (result?.error) toast(result.error);
+        await refreshArsenalStatus();
+      } catch (error) {
+        toast('Não foi possível iniciar o Arsenal: ' + (error?.message || String(error)));
+        installBtn.disabled = false;
+      }
+    };
+    if (cancelBtn) cancelBtn.onclick = async () => {
+      try { await api.arsenalCancel(); } catch (error) { toast('Não foi possível cancelar: ' + (error?.message || String(error))); }
+    };
+    if (openBtn) openBtn.onclick = async () => {
+      try {
+        const result = await api.arsenalOpen({});
+        if (result && result.opened === false) toast('Não foi possível abrir a pasta: ' + (result.error || 'erro desconhecido'));
+      } catch (error) { toast('Não foi possível abrir a pasta: ' + (error?.message || String(error))); }
+    };
+    renderArsenalUi();
+    refreshArsenalStatus();
+    refreshDefenderStatus();
+  }
+
+  function defenderDate(value) {
+    const time = Date.parse(value || '');
+    if (!Number.isFinite(time)) return '';
+    try { return new Date(time).toLocaleString('pt-BR'); } catch { return ''; }
+  }
+
+  function defenderStatusText(def) {
+    if (!def) return 'Verificando…';
+    if (def.readable && def.admin) {
+      if (def.applied) return 'Exclusões ativas no Windows Defender (' + (def.exclusions?.length || 0) + ' caminho(s) configurado(s)).';
+      const missing = Array.isArray(def.missing) ? def.missing.length : 0;
+      return 'Exclusões ausentes: ' + missing + ' de ' + (def.targets?.length || 0) + ' pastas. Clique em Excluir do Defender para aplicar (pede UAC).';
+    }
+    if (def.applied) {
+      const when = defenderDate(def.markerAt || def.checkedAt);
+      return 'Exclusões aplicadas' + (when ? ' em ' + when : '') + '. O Windows só mostra a lista completa para administrador; clique em Excluir do Defender para conferir ao vivo (pede UAC).';
+    }
+    if (def.error) return def.error;
+    return 'Status desconhecido. Clique em Excluir do Defender para aplicar (pede UAC).';
+  }
+
+  function renderDefenderUi() {
+    const roots = document.querySelectorAll('.archive-defender');
+    if (!roots.length) return;
+    const def = arsenalUi.defender;
+    const text = arsenalUi.defenderMessage || defenderStatusText(def);
+    const targets = Array.isArray(def?.targets) ? def.targets : [];
+    const missing = new Set((Array.isArray(def?.missing) ? def.missing : []).map(p => String(p).toLowerCase()));
+    roots.forEach(root => {
+      const state = root.querySelector('.archive-defender-state');
+      const list = root.querySelector('.archive-defender-list');
+      const addBtn = root.querySelector('.archive-defender-exclude');
+      const removeBtn = root.querySelector('.archive-defender-remove');
+      if (state) state.textContent = text;
+      if (addBtn) {
+        addBtn.disabled = arsenalUi.defenderBusy || (def?.readable === true && def?.applied === true);
+        addBtn.textContent = arsenalUi.defenderBusy ? 'Aguardando UAC…' : (def?.applied && def?.readable !== true ? 'Reaplicar / conferir' : 'Excluir do Defender');
+      }
+      if (removeBtn) {
+        const hasSome = def?.applied === true || (Array.isArray(def?.exclusions) && def.exclusions.length > 0) || (def?.readable === true && missing.size < targets.length);
+        removeBtn.hidden = !hasSome;
+        removeBtn.disabled = arsenalUi.defenderBusy;
+      }
+      if (list) {
+        const sig = targets.join('|') + '::' + Array.from(missing).join('|') + '::' + (def?.readable ? 'live' : (def?.applied ? 'recorded' : 'unknown'));
+        if (list.dataset.sig !== sig) {
+          list.dataset.sig = sig;
+          list.innerHTML = '';
+          for (const target of targets) {
+            const li = document.createElement('li');
+            li.className = 'archive-defender-path';
+            const absent = missing.has(String(target).toLowerCase());
+            li.dataset.state = def?.readable ? (absent ? 'missing' : 'ok') : (def?.applied ? 'recorded' : 'unknown');
+            const mark = document.createElement('span');
+            mark.className = 'archive-defender-mark';
+            mark.textContent = def?.readable ? (absent ? 'falta' : 'ativo') : (def?.applied ? 'aplicado' : '—');
+            const pathText = document.createElement('span');
+            pathText.className = 'archive-defender-path-text';
+            pathText.textContent = target;
+            li.append(mark, pathText);
+            list.append(li);
+          }
+        }
+      }
+    });
+  }
+
+  async function refreshDefenderStatus() {
+    if (typeof api.defenderStatus !== 'function') return;
+    arsenalUi.defenderCheckedAt = Date.now();
+    try {
+      arsenalUi.defender = await api.defenderStatus();
+    } catch (error) {
+      arsenalUi.defender = { ok: false, applied: false, source: 'unknown', error: error?.message || String(error), targets: [], missing: [], exclusions: [] };
+    }
+    renderDefenderUi();
+  }
+
+  async function runDefenderAction(remove) {
+    if (arsenalUi.defenderBusy) return;
+    if (typeof api.defenderExclude !== 'function') { toast('Exclusão do Defender indisponível neste build.'); return; }
+    arsenalUi.defenderBusy = true;
+    arsenalUi.defenderMessage = remove ? 'Aguardando confirmação do UAC para remover as exclusões…' : 'Aguardando confirmação do UAC para excluir as pastas no Windows Defender…';
+    renderDefenderUi();
+    try {
+      const result = await api.defenderExclude({ remove });
+      if (result?.ok) {
+        arsenalUi.defender = {
+          ok: true,
+          admin: result.admin === true,
+          applied: remove ? false : true,
+          source: result.readable ? 'live' : 'marker',
+          readable: result.readable === true,
+          targets: result.targets || [],
+          missing: result.missing || [],
+          exclusions: result.exclusions || [],
+          markerAt: new Date().toISOString(),
+          checkedAt: new Date().toISOString(),
+          error: ''
+        };
+        toast(remove ? 'Exclusões do Defender removidas.' : 'Exclusões do Defender aplicadas: ' + (result.exclusions?.length || 0) + ' caminho(s) configurado(s).', 8000);
+      } else {
+        toast((remove ? 'Não foi possível remover as exclusões: ' : 'Não foi possível excluir no Defender: ') + (result?.error || 'falha desconhecida'), 10000);
+        if (!result?.timeout) await refreshDefenderStatus();
+      }
+    } catch (error) {
+      toast('Falha no Defender: ' + (error?.message || String(error)), 10000);
+    } finally {
+      arsenalUi.defenderBusy = false;
+      arsenalUi.defenderMessage = '';
+      renderDefenderUi();
+    }
+  }
+
+  function wireDefenderSection(section) {
+    const roots = section.querySelectorAll('.archive-defender');
+    if (!roots.length) return;
+    roots.forEach(root => {
+      const addBtn = root.querySelector('.archive-defender-exclude');
+      const removeBtn = root.querySelector('.archive-defender-remove');
+      if (addBtn) addBtn.onclick = () => runDefenderAction(false);
+      if (removeBtn) removeBtn.onclick = () => runDefenderAction(true);
+    });
+    renderDefenderUi();
+  }
+
   const ARCHIVE_SETTINGS_HTML = `
     <h3 class="settings-section-title">Archive Code</h3>
     <div data-component="settings-list">
@@ -2782,6 +3107,36 @@
             <span data-slot="switch-control"><span data-slot="switch-thumb"></span></span>
             <span data-slot="switch-label" class="archive-visually-hidden">Atualizar automaticamente ao abrir</span>
           </label>
+        </div>
+      </div>
+      <div data-component="settings-row" data-align="start">
+        <div data-slot="settings-row-copy">
+          <div data-slot="settings-row-title">Arsenal de engenharia reversa</div>
+          <div data-slot="settings-row-description">Ghidra (com JDK 25), x64dbg + ScyllaHide, dnSpy, ILSpy, jadx, apktool, Detect It Easy, PE-bear, UPX, Il2CppDumper e 7-Zip baixados dos endereços oficiais de cada projeto, com SHA-256 conferido antes de extrair, em runtime\\arsenal. Os comandos ficam no PATH (runtime\\arsenal\\bin). O instalador já baixa tudo por padrão; aqui você instala o que faltar ou repara.</div>
+          <div class="archive-arsenal">
+            <p class="archive-arsenal-summary" role="status" aria-live="polite">Carregando…</p>
+            <progress class="archive-arsenal-progress" max="100" value="0" hidden></progress>
+            <div class="archive-settings-actions">
+              <button type="button" class="archive-arsenal-install">Instalar Arsenal</button>
+              <button type="button" class="archive-arsenal-cancel" hidden>Cancelar</button>
+              <button type="button" class="archive-arsenal-open">Abrir pasta</button>
+            </div>
+            <ul class="archive-arsenal-list" aria-label="Ferramentas do Arsenal"></ul>
+          </div>
+        </div>
+      </div>
+      <div data-component="settings-row" data-align="start">
+        <div data-slot="settings-row-copy">
+          <div data-slot="settings-row-title">Exclusões do Windows Defender</div>
+          <div data-slot="settings-row-description">Ferramentas de engenharia reversa (x64dbg, dnSpy, UPX) às vezes são marcadas pelo Defender como falso positivo. Este botão adiciona às exclusões somente as pastas do Archive Code: instalação, perfil do app, configuração e pasta temporária do opencode. Pede confirmação de administrador (UAC) e mostra o que está fazendo no console; dá para remover no mesmo lugar.</div>
+          <div class="archive-defender">
+            <p class="archive-defender-state" role="status" aria-live="polite">Verificando…</p>
+            <div class="archive-settings-actions">
+              <button type="button" class="archive-defender-exclude">Excluir do Defender</button>
+              <button type="button" class="archive-defender-remove" hidden>Remover exclusões</button>
+            </div>
+            <ul class="archive-defender-list" aria-label="Pastas do Archive Code nas exclusões"></ul>
+          </div>
         </div>
       </div>
     </div>`;
@@ -2920,6 +3275,9 @@
 
     const auto = section.querySelector('.archive-autoupdate');
     if (auto) auto.addEventListener('change', () => syncArchiveSwitch(auto));
+
+    wireDefenderSection(section);
+    wireArsenalSection(section);
 
     refreshArchiveSettings();
   }

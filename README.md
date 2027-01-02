@@ -3,7 +3,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/aguiarjj169-spec/archive-code-src/releases"><img alt="Versão" src="https://img.shields.io/badge/vers%C3%A3o-2.20.0-0a84ff?style=for-the-badge" /></a>
+  <a href="https://github.com/aguiarjj169-spec/archive-code-src/releases"><img alt="Versão" src="https://img.shields.io/badge/vers%C3%A3o-2.21.0-0a84ff?style=for-the-badge" /></a>
   <img alt="Plataforma" src="https://img.shields.io/badge/Windows-10%20%2F%2011-111827?style=for-the-badge&logo=windows11&logoColor=white" />
   <a href="LICENSE"><img alt="Licença" src="https://img.shields.io/badge/licen%C3%A7a-MIT-30d158?style=for-the-badge" /></a>
   <img alt="Base" src="https://img.shields.io/badge/base-OpenCode%202.5.2-6b7280?style=for-the-badge" />
@@ -27,7 +27,7 @@
 </p>
 
 > [!IMPORTANT]
-> **Versão 2.20.0.** Instalador sem assinatura Authenticode: o SmartScreen pode mostrar "Editor desconhecido" no primeiro download. Confira o SHA-256 publicado no release antes de executar. Requer Windows 10/11 x64 e cerca de 1,2 GB livres. Bugs e ideias vão nas [issues](https://github.com/aguiarjj169-spec/archive-code-src/issues).
+> **Versão 2.21.0.** Instalador sem assinatura Authenticode: o SmartScreen pode mostrar "Editor desconhecido" no primeiro download. Confira o SHA-256 publicado no release antes de executar. Requer Windows 10/11 x64 e cerca de 1,2 GB livres (mais o Arsenal, ~1,0 GB, opcional na caixa de instalação). Bugs e ideias vão nas [issues](https://github.com/aguiarjj169-spec/archive-code-src/issues).
 
 <p align="center">
   <img src="docs/assets/preview.png" alt="Tela inicial do Archive Code com barra de rede, compositor e microfone" width="100%" />
@@ -119,7 +119,9 @@ Entre duas VPNs reconhecidas, ganha a que tem adaptador de túnel `Up` — servi
 
 ## Assinatura e antivírus
 
-O instalador e os executáveis saem sem assinatura Authenticode, e o SmartScreen mostra o aviso padrão. O payload não inclui os arquivos de referência de skills que o Defender acusa (referências de payloader, playbooks `xss`/`rce` e a skill de malware fileless), e o build poda essas entradas da instalação. `tools/defender-exclusion.ps1` (como Administrador) adiciona a pasta de instalação como exclusão local; `tools/sign-release.ps1` assina os executáveis quando há certificado. Para tirar o aviso de vez é preciso certificado de assinatura de código (Azure Trusted Signing). O SHA-256 de cada release é publicado junto do instalador.
+O instalador e os executáveis saem sem assinatura Authenticode, e o SmartScreen mostra o aviso padrão. O payload não inclui nenhuma skill nem arquivo que o scan completo do Defender (`MpCmdRun -ScanType 3`) acusou no Setup 2.20.0: 11 skills saíram inteiras (entre elas `combo-dumper`, que trazia o driver kernel `Cormem.sys`) e 7 arquivos de referência/script saíram sozinhos, mantendo as skills donas; `tools/build-archive.js` e `tools/build-setup.cjs` também podam esses caminhos de qualquer instalação anterior. O instalador não altera o Defender em silêncio: o cartão "Excluir o Archive Code do Windows Defender" (marcado por padrão) chama `runtime/defender-exclusion.ps1`, que pede elevação visível via UAC (janela `Archive Code - exclusoes do Windows Defender`), grava o resultado em `%APPDATA%\ai.archive.desktop\archive-defender.json` e não repete o pedido depois de aplicado; `/no-defender` pula a etapa, e o mesmo controle está em Preferências → Archive Code → Exclusões do Windows Defender. `tools/sign-release.ps1` assina os executáveis quando há certificado. Para tirar o aviso de vez é preciso certificado de assinatura de código (Azure Trusted Signing). O SHA-256 de cada release é publicado junto do instalador.
+
+O **Arsenal** de engenharia reversa fica em `runtime\arsenal` (fora do PATH do sistema; entra no PATH só do app): Ghidra 12.2, Eclipse Temurin JDK 25, x64dbg + ScyllaHide, dnSpyEx, ILSpy, jadx-gui, apktool, Detect It Easy, PE-bear, UPX, Il2CppDumper e 7-Zip (lista em `runtime\defaults\arsenal.json`, cada item com URL HTTPS oficial e SHA-256). O cartão "Instalar o Arsenal de engenharia reversa" (marcado por padrão, ~1,0 GB) roda `runtime\arsenal-setup.cjs` depois da extração com progresso visível; `/no-arsenal` pula e nada é baixado em segundo plano — o painel Preferências → Archive Code → Arsenal de engenharia reversa instala sob clique, com progresso e cancelamento.
 
 ## Compilar do zero
 
@@ -143,7 +145,7 @@ node tools\build-setup.cjs --install "%LOCALAPPDATA%\Programs\ArchiveOpencode" -
 | --- | --- |
 | `overlay/main`, `overlay/preload`, `overlay/renderer` | Camada Electron (main, preload e renderer) que injeta marca, barra do compositor, telas de configuração, rede, jailbreaks, ditado e gateway sobre o app 2.5.2. |
 | `runtime/` | Runtime Node do app: `paths.cjs`, `network.cjs`, `warp.cjs`, `vpn.cjs`, `free-router.cjs`, `gateway.cjs`, `speech.cjs`, `providers.cjs`, `archive-skills.cjs`, `archive-mcp.cjs`, `autowarp.mjs`, entre outros. |
-| `runtime/defaults/` | `AGENTS.md` padrão (boot v9), 23 agentes, 5.010 skills, jailbreaks padrão e índice `skills-index.json`. |
+| `runtime/defaults/` | `AGENTS.md` padrão (boot v9), 23 agentes, 5.007 skills, jailbreaks padrão, `arsenal.json` (Arsenal de engenharia reversa) e índice `skills-index.json`. |
 | `tools/` | `build-archive.js`, `build-setup.cjs`, `whisper-setup.js`, `publish-release.cjs`, `make-*` (ícones/atalhos), `sign-release.ps1`, `preview/` (preview headless da UI) e `setup/` (fontes C# do instalador). |
 | `tests/runtime.test.js` | Suíte de verificação ponta a ponta contra a instalação. |
 | `driver/archive-guard/` | Driver de kernel opcional (minifilter + `ObRegisterCallbacks`), fora do Setup. |

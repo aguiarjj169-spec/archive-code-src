@@ -20,6 +20,7 @@ const projectLib=require(path.join(root,'runtime','project.cjs'));
 const skillsLib=require(path.join(root,'runtime','archive-skills.cjs'));
 const freeLimitReset=require(path.join(root,'runtime','free-limit-reset.cjs'));
 const speech=require(path.join(root,'runtime','speech.cjs'));
+const arsenal=require(path.join(root,'runtime','arsenal.cjs'));
 const paths=globalThis.archivePaths;
 // Sessoes de parciais do ditado (base-q5_1 em streaming); o final continua em transcribePcm.
 const dictationHub = speech.createDictationHub({ paths });
@@ -34,6 +35,8 @@ const jailbreaks = createLibrary({
 });
 const preferencesFile = path.join(profile, 'archive-ui.json');
 const autoWarpFile = path.join(profile, 'archive-auto-warp.json');
+const arsenalLastFile = path.join(profile, 'archive-arsenal.json');
+const defenderMarkerFile = path.join(profile, 'archive-defender.json');
 
 // Auto-rotação: o daemon AutoWARP (runtime/autowarp.mjs, upstream ckfranckk/autowarp) é o
 // motor padrão. Ele vigia os serviços locais da família OpenCode pelo arquivo de serviço,
@@ -1647,6 +1650,233 @@ ipcMain.handle('archive:jailbreak', async (event, request) => {
     route: `/server/${Buffer.from(serverKey, 'utf8').toString('base64url')}/session/${id}`,
     promptAccepted,
     warning
+  };
+});
+
+// ---------------------------------------------------------------- Arsenal de ferramentas
+// O Arsenal baixa e confere (SHA-256) Ghidra, x64dbg, dnSpy, ILSpy, jadx, apktool, DIE,
+// PE-bear, UPX, Il2CppDumper, 7-Zip e Temurin JDK 25 em runtime/arsenal, sempre dos
+// enderecos oficiais de cada projeto. O setup ja baixa tudo de forma visivel; o painel
+// em Preferencias instala o que faltar so por clique do operador.
+function readJsonFile(file, fallback) {
+  try {
+    const data = JSON.parse(fs.readFileSync(file, 'utf8'));
+    return data && typeof data === 'object' ? data : fallback;
+  } catch { return fallback; }
+}
+
+function writeJsonFile(file, value) {
+  const body = JSON.stringify(value, null, 2);
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  const tmp = file + '.tmp';
+  try {
+    fs.writeFileSync(tmp, body);
+    fs.renameSync(tmp, file);
+  } catch {
+    // Mesmo motivo do autoWarp: antivirus/indexador segurando o destino derruba o rename.
+    try { fs.rmSync(tmp, { force: true }); } catch {}
+    fs.writeFileSync(file, body);
+  }
+}
+
+function runArsenalInstall(options = {}) {
+  if (arsenal.active()) return Promise.resolve({ busy: true, errors: [{ id: 'arsenal', error: 'Já existe uma instalação do Arsenal em andamento.' }] });
+  const sender = options.sender ? options.sender : null;
+  const send = payload => {
+    if (!sender) return;
+    try { if (!sender.isDestroyed()) sender.send('archive:arsenal-progress', payload); } catch {}
+  };
+  return arsenal.install(paths, {
+    ids: Array.isArray(options.ids) && options.ids.length ? options.ids : undefined,
+    force: options.force === true,
+    cacheDir: typeof options.cacheDir === 'string' && options.cacheDir ? options.cacheDir : undefined,
+    onProgress: send
+  }).then(result => {
+    writeJsonFile(arsenalLastFile, {
+      lastRunAt: new Date().toISOString(),
+      ok: !result.errors.length,
+      installed: result.installed,
+      total: result.total,
+      errors: result.errors.slice(0, 8)
+    });
+    return result;
+  }).catch(error => {
+    const message = error?.message || String(error);
+    writeJsonFile(arsenalLastFile, { lastRunAt: new Date().toISOString(), ok: false, errors: [{ id: 'arsenal', error: message }] });
+    send({ phase: 'done', cancelled: false, errors: [{ id: 'arsenal', error: message }], status: arsenal.status(paths) });
+    return null;
+  });
+}
+
+ipcMain.handle('archive:arsenal-status', async event => {
+  check(event);
+  let status;
+  try { status = arsenal.status(paths); }
+  catch (error) { status = { root: paths.arsenal, total: 0, installed: 0, items: [], bytesTotal: 0, bytesInstalled: 0, busy: arsenal.active(), progress: arsenal.lastProgress(), error: error.message || String(error) }; }
+  return { ...status, lastRun: readJsonFile(arsenalLastFile, null) };
+});
+
+ipcMain.handle('archive:arsenal-install', async (event, request) => {
+  check(event);
+  if (arsenal.active()) return { started: false, busy: true, error: 'Já existe uma instalação do Arsenal em andamento.' };
+  const req = request && typeof request === 'object' ? request : {};
+  const ids = Array.isArray(req.ids) ? req.ids.filter(id => typeof id === 'string' && id) : [];
+  const force = req.force === true;
+  // Roda fora do invoke: o renderer recebe o progresso por archive:arsenal-progress e
+  // consulta archive:arsenal-status no fim; um download de ~1 GB nao segura o IPC.
+  runArsenalInstall({ sender: event.sender, ids, force }).catch(() => {});
+  return { started: true };
+});
+
+ipcMain.handle('archive:arsenal-cancel', async event => {
+  check(event);
+  return { cancelled: arsenal.cancel() };
+});
+
+ipcMain.handle('archive:arsenal-open', async (event, request) => {
+  check(event);
+  const id = request && typeof request.id === 'string' ? request.id : '';
+  let folder = paths.arsenal;
+  if (id) {
+    try { folder = arsenal.itemDirById(paths, id); } catch { folder = paths.arsenal; }
+  }
+  fs.mkdirSync(folder, { recursive: true });
+  const error = await shell.openPath(folder);
+  return { folder, opened: !error, error: error || '' };
+});
+
+// ---------------------------------------------------------------- Windows Defender
+// O helper PowerShell pede elevacao (UAC) quando precisa alterar exclusoes; o estado ao
+// vivo so e legivel por administrador, entao o app guarda um marcador da ultima aplicacao.
+const defenderScript = path.join(root, 'runtime', 'defender-exclusion.ps1');
+
+function runPowerShellFile(script, args = [], timeoutMs = 45000) {
+  return new Promise(resolve => {
+    let settled = false;
+    let timer = 0;
+    const finish = value => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      resolve(value);
+    };
+    let child;
+    try {
+      child = spawn('powershell.exe', ['-NoLogo', '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'RemoteSigned', '-File', script, ...args], {
+        windowsHide: true,
+        stdio: ['ignore', 'pipe', 'pipe']
+      });
+    } catch (error) {
+      finish({ code: -1, stdout: '', stderr: error?.message || String(error), timeout: false });
+      return;
+    }
+    let stdout = '';
+    let stderr = '';
+    child.stdout.setEncoding('utf8');
+    child.stderr.setEncoding('utf8');
+    child.stdout.on('data', chunk => { if (stdout.length < 65536) stdout += chunk; });
+    child.stderr.on('data', chunk => { if (stderr.length < 16384) stderr += chunk; });
+    child.on('error', error => finish({ code: -1, stdout, stderr: (stderr + '\n' + (error?.message || String(error))).trim(), timeout: false }));
+    timer = setTimeout(() => {
+      try { child.kill(); } catch {}
+      finish({ code: -1, stdout, stderr, timeout: true });
+    }, timeoutMs);
+    child.on('close', code => finish({ code: Number.isInteger(code) ? code : -1, stdout, stderr, timeout: false }));
+  });
+}
+
+async function runDefenderHelper(args, timeoutMs = 45000) {
+  if (!fs.existsSync(defenderScript)) {
+    return { ok: false, admin: false, targets: [], applied: [], missing: [], exclusions: [], error: 'Helper do Defender ausente em ' + defenderScript };
+  }
+  let dir = '';
+  try {
+    dir = fs.mkdtempSync(path.join(os.tmpdir(), 'archive-defender-'));
+    const outFile = path.join(dir, 'result.json');
+    const run = await runPowerShellFile(defenderScript, [...args, '-JsonOut', outFile], timeoutMs);
+    let data = null;
+    try { data = JSON.parse(fs.readFileSync(outFile, 'utf8')); } catch {}
+    if (!data) {
+      const lines = String(run.stdout || '').replace(/^\uFEFF/, '').trim().split(/\r?\n/).filter(Boolean);
+      for (let i = lines.length - 1; i >= 0 && !data; i--) {
+        try { const parsed = JSON.parse(lines[i]); if (parsed && typeof parsed === 'object') data = parsed; } catch {}
+      }
+    }
+    if (!data) {
+      const detail = (run.stderr || run.stdout || '').trim().slice(0, 400);
+      data = {
+        ok: false,
+        admin: false,
+        error: run.timeout ? 'Tempo esgotado ao aguardar a confirmação do UAC.' : (detail || 'O helper do Defender não retornou resultado (código ' + run.code + ').')
+      };
+    }
+    data.exitCode = run.code;
+    data.timeout = run.timeout === true;
+    return data;
+  } finally {
+    if (dir) { try { fs.rmSync(dir, { recursive: true, force: true }); } catch {} }
+  }
+}
+
+ipcMain.handle('archive:defender-status', async event => {
+  check(event);
+  const marker = readJsonFile(defenderMarkerFile, null);
+  const live = await runDefenderHelper(['-Status'], 20000);
+  const admin = live.admin === true;
+  const liveReadable = admin && live.readable !== false && Array.isArray(live.exclusions);
+  let applied = marker?.applied === true;
+  let source = marker ? 'marker' : 'unknown';
+  if (liveReadable) {
+    applied = Array.isArray(live.missing) && live.missing.length === 0;
+    source = 'live';
+    writeJsonFile(defenderMarkerFile, {
+      applied,
+      at: new Date().toISOString(),
+      targets: Array.isArray(live.targets) ? live.targets : [],
+      exclusions: live.exclusions,
+      missing: Array.isArray(live.missing) ? live.missing : []
+    });
+  }
+  return {
+    ok: live.ok === true,
+    admin,
+    applied,
+    source,
+    readable: liveReadable,
+    targets: Array.isArray(live.targets) && live.targets.length ? live.targets : (Array.isArray(marker?.targets) ? marker.targets : []),
+    missing: Array.isArray(live.missing) ? live.missing : (Array.isArray(marker?.missing) ? marker.missing : []),
+    exclusions: liveReadable ? live.exclusions : (Array.isArray(marker?.exclusions) ? marker.exclusions : []),
+    error: live.error || '',
+    checkedAt: new Date().toISOString()
+  };
+});
+
+ipcMain.handle('archive:defender-exclude', async (event, request) => {
+  check(event);
+  const remove = request && request.remove === true;
+  const live = await runDefenderHelper(remove ? ['-Remove'] : [], 240000);
+  const ok = live.ok === true;
+  if (ok) {
+    writeJsonFile(defenderMarkerFile, {
+      applied: !remove,
+      at: new Date().toISOString(),
+      targets: Array.isArray(live.targets) ? live.targets : [],
+      exclusions: Array.isArray(live.exclusions) ? live.exclusions : [],
+      missing: Array.isArray(live.missing) ? live.missing : []
+    });
+  }
+  return {
+    ok,
+    action: remove ? 'remove' : 'add',
+    admin: live.admin === true,
+    readable: live.readable !== false && Array.isArray(live.exclusions),
+    applied: ok ? !remove : undefined,
+    targets: Array.isArray(live.targets) ? live.targets : [],
+    exclusions: Array.isArray(live.exclusions) ? live.exclusions : [],
+    missing: Array.isArray(live.missing) ? live.missing : [],
+    error: live.error || '',
+    timeout: live.timeout === true,
+    exitCode: live.exitCode
   };
 });
 

@@ -363,7 +363,9 @@ function downloadUpdate(info, emit) {
 
 function launchInstaller() {
   if (!downloaded?.file || !fs.existsSync(downloaded.file)) throw new Error("Baixe a atualização antes de instalar.");
-  const child = spawn(downloaded.file, ["/wait-pid=" + process.pid, "/silent"], {
+  // Atualizacao silenciosa nao pede UAC nem baixa o Arsenal: o operador aplica as exclusoes
+  // e instala as ferramentas por clique em Preferencias > Archive Code.
+  const child = spawn(downloaded.file, ["/wait-pid=" + process.pid, "/silent", "/no-defender", "/no-arsenal"], {
     detached: true,
     windowsHide: false,
     stdio: "ignore"

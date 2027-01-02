@@ -1,0 +1,205 @@
+{
+  "schema": 1,
+  "version": 1,
+  "updated": "2027-01-02",
+  "items": [
+    {
+      "id": "temurin25",
+      "name": "Eclipse Temurin JDK 25",
+      "version": "25.0.5.1+2",
+      "group": "runtime",
+      "why": "JVM exigida pelo Ghidra 12.2 (minimo Java 25) e pelo apktool/jadx.",
+      "url": "https://github.com/adoptium/temurin25-binaries/releases/download/jdk-25.0.5.1%2B2/OpenJDK25U-jdk_x64_windows_hotspot_25.0.5.1_2.zip",
+      "sha256": "849d380ab0a64d9098e7d3a2de28beb73841c3b255c8284f019ccd8748c5eb5b",
+      "size": 141295462,
+      "strip": "jdk-25.0.5.1+2",
+      "check": ["bin/java.exe", "bin/javac.exe"],
+      "shims": [
+        { "name": "java", "path": "bin/java.exe", "kind": "exe" },
+        { "name": "javac", "path": "bin/javac.exe", "kind": "exe" },
+        { "name": "jar", "path": "bin/jar.exe", "kind": "exe" }
+      ]
+    },
+    {
+      "id": "ghidra",
+      "name": "Ghidra",
+      "version": "12.2",
+      "group": "re",
+      "why": "Suite de engenharia reversa com descompilador (NSA).",
+      "url": "https://github.com/NationalSecurityAgency/ghidra/releases/download/Ghidra_12.2_build/ghidra_12.2_PUBLIC_20261016.zip",
+      "sha256": "2c2cd776db3c1f6a097ba418922378ac3649cadd5e844a6f5f088ae628a7be67",
+      "size": 569712708,
+      "strip": "ghidra_12.2_PUBLIC",
+      "check": ["ghidraRun.bat", "Ghidra/application.properties"],
+      "shims": [
+        { "name": "ghidra", "path": "ghidraRun.bat", "kind": "bat" }
+      ]
+    },
+    {
+      "id": "x64dbg",
+      "name": "x64dbg",
+      "version": "2026.05.27",
+      "group": "re",
+      "why": "Debugger x86/x64 para analise dinamica e patching.",
+      "url": "https://github.com/x64dbg/x64dbg/releases/download/2026.05.27/snapshot_2026-05-27_12-11.zip",
+      "sha256": "d41966dfc5b435a372798245300ca0ab7bb8e48bdbf48512c6fb20fcca427697",
+      "size": 31526833,
+      "check": ["release/x64/x64dbg.exe", "release/x32/x32dbg.exe"],
+      "shims": [
+        { "name": "x64dbg", "path": "release/x64/x64dbg.exe", "kind": "exe" },
+        { "name": "x32dbg", "path": "release/x32/x32dbg.exe", "kind": "exe" }
+      ]
+    },
+    {
+      "id": "scyllahide",
+      "name": "ScyllaHide",
+      "version": "1.4",
+      "group": "re",
+      "why": "Plugin de anti-anti-debug para x64dbg/x32dbg.",
+      "url": "https://github.com/x64dbg/ScyllaHide/releases/download/v1.4/ScyllaHide_2023-03-24_13-03.zip",
+      "sha256": "edeb0dd203fd1ef38e1404e8a1bd001e05c50b6096e49533f546d13ffdcb7404",
+      "size": 3804223,
+      "mode": "merge",
+      "installTo": "x64dbg",
+      "only": ["x64dbg/"],
+      "remap": [
+        ["x64dbg/x64", "release/x64"],
+        ["x64dbg/x32", "release/x32"]
+      ],
+      "check": ["release/x64/plugins/ScyllaHideX64DBGPlugin.dp64", "release/x32/plugins/ScyllaHideX64DBGPlugin.dp32"]
+    },
+    {
+      "id": "dnspy",
+      "name": "dnSpyEx",
+      "version": "6.6.0",
+      "group": "re",
+      "why": "Debugger e editor .NET (decompila, edita IL e depura assembly).",
+      "url": "https://github.com/dnSpyEx/dnSpy/releases/download/v6.6.0/dnSpy-netframework.zip",
+      "sha256": "2eadb7f4931ad1882d10477cf57185d288cacc6e3abf9958e7ae73c0a0f31dd1",
+      "size": 31956698,
+      "check": ["dnSpy.exe", "dnSpy.Console.exe"],
+      "shims": [
+        { "name": "dnspy", "path": "dnSpy.exe", "kind": "exe" },
+        { "name": "dnspy-console", "path": "dnSpy.Console.exe", "kind": "exe" }
+      ]
+    },
+    {
+      "id": "ilspy",
+      "name": "ILSpy",
+      "version": "11.3.0.10298",
+      "group": "re",
+      "why": "Decompilador .NET self-contained.",
+      "url": "https://github.com/icsharpcode/ILSpy/releases/download/v11.3/ILSpy_windows_selfcontained_11.3.0.10298-x64.zip",
+      "sha256": "9024b681d474f27fec90397d96d60ad466752f6f89be37be85ddb38f50431d90",
+      "size": 55309510,
+      "check": ["ILSpy.exe"],
+      "shims": [
+        { "name": "ilspy", "path": "ILSpy.exe", "kind": "exe" }
+      ]
+    },
+    {
+      "id": "jadx",
+      "name": "jadx-gui",
+      "version": "1.5.7",
+      "group": "mobile",
+      "why": "Decompilador Android (dex/APK para Java) com JRE embutida.",
+      "url": "https://github.com/skylot/jadx/releases/download/v1.5.7/jadx-gui-1.5.7-with-jre-win.zip",
+      "sha256": "feb4da024d3555b6f03cb03001352f87593b0b4f45e55ae4df939e558c6ffb63",
+      "size": 101293022,
+      "check": ["jadx-gui-1.5.7.exe", "lib/jadx-gui-1.5.7-all.jar"],
+      "shims": [
+        { "name": "jadx-gui", "path": "jadx-gui-1.5.7.exe", "kind": "exe" }
+      ]
+    },
+    {
+      "id": "apktool",
+      "name": "Apktool",
+      "version": "3.1.0",
+      "group": "mobile",
+      "why": "Decodifica e recria APK (smali, recursos, manifesto).",
+      "url": "https://github.com/iBotPeaches/Apktool/releases/download/v3.1.0/apktool_3.1.0.jar",
+      "sha256": "3f842b204c9f4a6ace43bf6faa67edb7d2b2f816b62c64242332d87554864713",
+      "size": 15544818,
+      "mode": "file",
+      "file": "apktool.jar",
+      "check": ["apktool.jar"],
+      "shims": [
+        { "name": "apktool", "path": "apktool.jar", "kind": "jar" }
+      ]
+    },
+    {
+      "id": "die",
+      "name": "Detect It Easy",
+      "version": "4.0.0",
+      "group": "re",
+      "why": "Identifica packer, compilador e protecao de binarios (GUI e console).",
+      "url": "https://github.com/horsicq/DIE-engine/releases/download/4.0.0/die_win64_4.0.0.zip",
+      "sha256": "522a649e795123ab89bb7963e3b7c0b492af5a1ece8052f1dee04f3d5cd58593",
+      "size": 31415455,
+      "check": ["die.exe", "diec.exe"],
+      "shims": [
+        { "name": "die", "path": "die.exe", "kind": "exe" },
+        { "name": "diec", "path": "diec.exe", "kind": "exe" }
+      ]
+    },
+    {
+      "id": "pebear",
+      "name": "PE-bear",
+      "version": "0.7.2",
+      "group": "re",
+      "why": "Editor e visualizador de PE (headers, secoes, imports).",
+      "url": "https://github.com/hasherezade/pe-bear/releases/download/v0.7.2/PE-bear_0.7.2_qt6_x64_win_vs22.zip",
+      "sha256": "d2b995b213d0e6b3910a863c12fdb842722ce47387e65fc8e711ee9013d0876e",
+      "size": 12050685,
+      "check": ["PE-bear.exe"],
+      "shims": [
+        { "name": "pe-bear", "path": "PE-bear.exe", "kind": "exe" }
+      ]
+    },
+    {
+      "id": "upx",
+      "name": "UPX",
+      "version": "5.3.1",
+      "group": "re",
+      "why": "Packer/unpacker de executaveis (desempacota e reempacota).",
+      "url": "https://github.com/upx/upx/releases/download/v5.3.1/upx-5.3.1-win64.zip",
+      "sha256": "9ff51d1646153b33e8c595b02a4f042fe76be6e7f0abcb752918373ac1f9af04",
+      "size": 692987,
+      "strip": "upx-5.3.1-win64",
+      "check": ["upx.exe"],
+      "shims": [
+        { "name": "upx", "path": "upx.exe", "kind": "exe" }
+      ]
+    },
+    {
+      "id": "il2cppdumper",
+      "name": "Il2CppDumper",
+      "version": "6.7.46",
+      "group": "re",
+      "why": "Extrai tipos e metodos de jogos Unity IL2CPP e gera script para Ghidra/IDA.",
+      "url": "https://github.com/Perfare/Il2CppDumper/releases/download/v6.7.46/Il2CppDumper-win-v6.7.46.zip",
+      "sha256": "f5fc60dfc5c034c1ff3fc651514416ebd47658a63493207734537fd25fa2dea2",
+      "size": 11215992,
+      "check": ["Il2CppDumper.exe", "ghidra.py"],
+      "shims": [
+        { "name": "il2cppdumper", "path": "Il2CppDumper.exe", "kind": "exe" }
+      ]
+    },
+    {
+      "id": "sevenzip",
+      "name": "7-Zip",
+      "version": "26.07",
+      "group": "runtime",
+      "why": "Extrator de linha de comando (7za) para 7z, zip, rar e afins.",
+      "url": "https://github.com/ip7z/7zip/releases/download/26.07/7z2607-extra.7z",
+      "sha256": "085ccc68e773f0ab98de0cd67460f1cc942c43302182e1c03f2b909de7886f4b",
+      "size": 1762855,
+      "only": ["x64/"],
+      "strip": "x64",
+      "check": ["7za.exe", "7za.dll"],
+      "shims": [
+        { "name": "7za", "path": "7za.exe", "kind": "exe" }
+      ]
+    }
+  ]
+}

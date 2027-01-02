@@ -4,7 +4,7 @@ const os = require('node:os');
 const crypto = require('node:crypto');
 const jailbreaks = require('./jailbreaks.cjs');
 
-const VERSION = '2.20.0';
+const VERSION = '2.21.0';
 // Agentes de etapa do produto: selecionaveis no compositor (mode all) e ainda delegaveis
 // pelo master como subagentes. O master continua o default_agent.
 const STAGE_AGENTS = ['analisador', 'roteirista', 'pesquisador', 'diretor-criativo', 'storyboard', 'prompt-visual', 'gerador-imagens', 'animador', 'locutor', 'trilha-sonora', 'editor-video', 'legendas', 'renderizador', 'publicador', 'programador', 'designer-ui', 'redator', 'revisor', 'seguranca-re', 'devops', 'qa-testes', 'documentador'];
@@ -69,6 +69,7 @@ function resolvePaths(options = {}) {
     // No AppImage Linux o CLI fica em resources/opencode-cli e o node em runtime/node.
     cli: isWindows ? path.join(install, 'electron', 'resources', 'opencode-cli.exe') : path.join(install, 'resources', 'opencode-cli'),
     node: path.join(install, 'runtime', isWindows ? 'node.exe' : 'node'),
+    arsenal: path.join(install, 'runtime', 'arsenal'),
     mcpServer: path.join(install, 'runtime', 'archive-mcp.cjs'),
     skwMcp: path.join(install, 'runtime', 'skw-cracker', 'dist', 'index.js'),
     skillsSource: path.join(install, 'runtime', 'defaults', 'skills')
@@ -239,7 +240,7 @@ function applyEffort(configDir, effort) {
 }
 
 function initialize(paths) {
-  for (const dir of [paths.profile, paths.config, paths.data, paths.state, paths.cache, paths.bridgeState]) {
+  for (const dir of [paths.profile, paths.config, paths.data, paths.state, paths.cache, paths.bridgeState, paths.arsenal]) {
     fs.mkdirSync(dir, { recursive: true });
   }
 
@@ -404,7 +405,22 @@ function initialize(paths) {
   return paths;
 }
 
+// Arsenal do Archive Code: runtime/arsenal com as ferramentas de engenharia reversa
+// (ghidra, x64dbg, dnSpy, ILSpy, jadx, apktool, DIE, PE-bear, UPX, Il2CppDumper, 7za) e
+// o JDK 25 que o Ghidra exige. O diretorio pode nao existir ainda (instalacao pelo instalador
+// ou pelo botao do painel Preferencias); os caminhos entram no PATH mesmo assim para valerem
+// assim que instalar.
+function arsenalEnv(paths) {
+  const root = paths.arsenal || path.join(paths.install, 'runtime', 'arsenal');
+  const bin = path.join(root, 'bin');
+  const javaHome = path.join(root, 'temurin25');
+  return { root, bin, javaHome, javaBin: path.join(javaHome, 'bin') };
+}
+
 function environment(paths) {
+  const arsenal = arsenalEnv(paths);
+  const currentPath = process.env.PATH || process.env.Path || '';
+  const pathAdds = [arsenal.bin, arsenal.javaBin, currentPath].filter(Boolean).join(path.delimiter);
   const env = {
     ...process.env,
     XDG_DATA_HOME: paths.data,
@@ -418,12 +434,16 @@ function environment(paths) {
     OPENCODE_TUI_CHANNEL: 'latest',
     ARCHIVE_INSTALL_ROOT: paths.install,
     ARCHIVE_PROFILE_ROOT: paths.profile,
-    ARCHIVE_CONFIG_ROOT: paths.config
+    ARCHIVE_CONFIG_ROOT: paths.config,
+    ARCHIVE_ARSENAL_ROOT: arsenal.root
   };
+  delete env.Path;
+  env.PATH = pathAdds;
+  if (fs.existsSync(path.join(arsenal.javaBin, process.platform === 'win32' ? 'java.exe' : 'java'))) env.JAVA_HOME = arsenal.javaHome;
   for (const name of ['OPENCODE_CONFIG', 'OPENCODE_CONFIG_CONTENT', 'OPENCODE_DESKTOP_TEST_ROOT', 'OPENCODE_SERVER_URL', 'OPENCODE_DESKTOP_USER_DATA']) {
     delete env[name];
   }
   return env;
 }
 
-module.exports = { VERSION, APP_ID, CONFIG_DIRNAME, DEFAULT_PORT, SERVICE_FILE, MCP_NAME, SKW_MCP_NAME, LEGACY_MCP_NAMES, LEGACY_THEME_FILES, LEGACY_PLUGIN_FILES, STAGE_AGENTS, TOKEN_BURN_DEFAULTS, resolvePaths, initialize, environment, copyMissing, copyOverwrite, embedMcpServer, configureAgents, seedTokenBurn, normalizeAgentModes, applyEffort };
+module.exports = { VERSION, APP_ID, CONFIG_DIRNAME, DEFAULT_PORT, SERVICE_FILE, MCP_NAME, SKW_MCP_NAME, LEGACY_MCP_NAMES, LEGACY_THEME_FILES, LEGACY_PLUGIN_FILES, STAGE_AGENTS, TOKEN_BURN_DEFAULTS, resolvePaths, initialize, environment, arsenalEnv, copyMissing, copyOverwrite, embedMcpServer, configureAgents, seedTokenBurn, normalizeAgentModes, applyEffort };

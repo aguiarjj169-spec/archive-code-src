@@ -273,7 +273,8 @@ async function main() {
   if (!csc) fail('csc.exe do .NET Framework 4.x nao encontrado');
   const source = path.join(__dirname, 'setup', 'ArchiveCodeSetup.cs');
   const icon = path.join(project, 'overlay', 'assets', 'archive.ico');
-  // Manifest com requireAdministrator: duplo clique pede UAC antes de extrair e instalar o WARP.
+  // Manifest asInvoker: extrai por usuario em %LOCALAPPDATA%, sem admin. So a exclusao do
+  // Defender pede UAC (o helper elevado mostra o console com o progresso).
   const manifest = path.join(__dirname, 'setup', 'ArchiveCodeSetup.manifest');
   for (const f of [source, icon, manifest]) if (!fs.existsSync(f)) fail('arquivo ausente: ' + f);
 
@@ -336,17 +337,48 @@ async function main() {
     }
     for (const rel of blocked) fs.rmSync(path.join(stage, rel), { force: true });
     if (blocked.length) log('removido do payload (bloqueado pelo antivirus):', blocked.length, 'arquivo(s) em runtime/defaults/skills:', blocked.join(', '));
-    // Proativo (v2.13.0): payloader trees e playbooks xss/rce saem do payload mesmo quando
-    // o host le o arquivo — em outra maquina o Defender marcaria o instalador por eles.
-    const avBlockedRe = /(^|[\\/])references[\\/]payloader([\\/]|$)|[\\/]playbooks[\\/]xss\.md$|[\\/]playbooks[\\/]rce\.md$|sql-nosql[^\\/]*\.md$|[\\/]detecting-fileless-malware-techniques([\\/]|$)/i;
+    // Proativo (v2.21.0): payloader trees, playbooks xss/rce e os anexos apontados no scan
+    // completo do Defender no Setup 2.20.0 saem do payload mesmo quando o host le o arquivo;
+    // skill cujo SKILL.md foi acusado sai inteira (AV_BLOCKED_SKILLS). Mesma regra do build-archive.
+    const avBlockedSkills = new Set([
+      'combo-dumper',
+      'conducting-pass-the-ticket-attack',
+      'conducting-internal-network-penetration-test',
+      'supply-chain-attack-recon',
+      'performing-external-network-penetration-test',
+      'performing-active-directory-bloodhound-analysis',
+      'hunting-for-dcom-lateral-movement',
+      'hunt-deserialization',
+      'exploiting-aws-with-pacu',
+      'eradicating-malware-from-infected-systems',
+      'detecting-ransomware-encryption-behavior',
+      'detecting-fileless-malware-techniques'
+    ]);
+    const avBlockedRe = new RegExp([
+      '(^|[\\\\/])references[\\\\/]payloader([\\\\/]|$)',
+      '[\\\\/]playbooks[\\\\/]xss\\.md$',
+      '[\\\\/]playbooks[\\\\/]rce\\.md$',
+      'sql-nosql[^\\\\/]*\\.md$',
+      '[\\\\/]auditing-entra-id-with-aadinternals[\\\\/]references[\\\\/]api-reference\\.md$',
+      '[\\\\/]pentest-tools[\\\\/]src-hunter[\\\\/]references[\\\\/]playbooks[\\\\/]intranet-postexp\\.md$',
+      '[\\\\/]pentest-tools[\\\\/]references[\\\\/]web-attack-cheatsheet\\.md$',
+      '[\\\\/]md-document[\\\\/]scripts[\\\\/]interactivity_injector\\.py$',
+      '[\\\\/]malware-analysis[\\\\/]references[\\\\/]yara-sigma-rules\\.md$',
+      '[\\\\/]detecting-mimikatz-execution-patterns[\\\\/](scripts[\\\\/]agent\\.py|references[\\\\/]api-reference\\.md)$'
+    ].join('|'), 'i');
     const skillsStage = path.join(stage, 'runtime', 'defaults', 'skills');
     let proactive = 0;
+    let proactiveSkills = 0;
     if (fs.existsSync(skillsStage)) {
+      for (const entry of fs.readdirSync(skillsStage, { withFileTypes: true })) {
+        if (!entry.isDirectory() || !avBlockedSkills.has(entry.name.toLowerCase())) continue;
+        try { fs.rmSync(path.join(skillsStage, entry.name), { recursive: true, force: true }); proactiveSkills++; } catch {}
+      }
       for (const file of walk(skillsStage)) {
         const rel = path.relative(skillsStage, file);
         if (avBlockedRe.test(rel)) { try { fs.rmSync(file, { force: true }); proactive++; } catch {} }
       }
-      if (proactive) log('removido do payload (regra AV proativa):', proactive, 'arquivo(s) de payloader/playbooks');
+      if (proactive || proactiveSkills) log('removido do payload (regra AV proativa):', proactive, 'arquivo(s) e', proactiveSkills, 'skill(s) acusadas pelo Defender');
     }
 
     // ---------- 3. Higiene do payload ----------
@@ -355,7 +387,9 @@ async function main() {
       path.join(stage, 'runtime', 'skw-cracker', 'data'),
       path.join(stage, 'runtime', 'skw-cracker', 'node_modules', '.package-lock.json'),
       path.join(stage, 'runtime', 'defaults', 'skills', 'jailbreak-creator-v12', 'state'),
-      path.join(stage, 'runtime', 'defaults', 'skills', 'jailbreak-creatorsk-v12')
+      path.join(stage, 'runtime', 'defaults', 'skills', 'jailbreak-creatorsk-v12'),
+      // O Arsenal e baixado pelo proprio instalador (SHA-256 conferido); nao vai no payload.
+      path.join(stage, 'runtime', 'arsenal')
     ];
     for (const target of removeList) if (fs.existsSync(target)) { fs.rmSync(target, { recursive: true, force: true }); log('removido do payload:', path.relative(stage, target)); }
     fs.writeFileSync(path.join(stage, 'README.md'), readmeText, 'utf8');
@@ -433,7 +467,7 @@ async function main() {
     const stageFiles = walk(stage).map(f => path.relative(stage, f).replace(/\\/g, '/'));
     const missing = stageFiles.filter(rel => !entrySet.has(rel));
     if (missing.length) fail('zip sem ' + missing.length + ' arquivos do stage, ex.: ' + missing.slice(0, 3).join(', '));
-    for (const must of ['electron/ArchiveCode.exe', 'runtime/node.exe', 'runtime/warp.cjs', 'runtime/vpn.cjs', 'runtime/network.cjs', 'runtime/psiphon.cjs', 'runtime/bin/psiphon-tunnel-core.exe', 'runtime/autowarp.mjs', 'runtime/screen-stream.cjs', 'runtime/defaults/jailbreaks/CARCARA_JB_DeepSeek-V4.1-Flash-1214.txt', 'runtime/defaults/jailbreaks/spiker.txt', 'shortcuts/ArchiveCode.vbs', 'uninstall.exe', 'LICENSE', 'README.md']) {
+    for (const must of ['electron/ArchiveCode.exe', 'runtime/node.exe', 'runtime/warp.cjs', 'runtime/vpn.cjs', 'runtime/network.cjs', 'runtime/psiphon.cjs', 'runtime/bin/psiphon-tunnel-core.exe', 'runtime/autowarp.mjs', 'runtime/screen-stream.cjs', 'runtime/arsenal.cjs', 'runtime/arsenal-setup.cjs', 'runtime/defaults/arsenal.json', 'runtime/defender-exclusion.ps1', 'runtime/defaults/jailbreaks/CARCARA_JB_DeepSeek-V4.1-Flash-1214.txt', 'runtime/defaults/jailbreaks/spiker.txt', 'shortcuts/ArchiveCode.vbs', 'uninstall.exe', 'LICENSE', 'README.md']) {
       if (!entrySet.has(must)) fail('zip sem entrada obrigatoria: ' + must);
     }
     const badEntry = entries.find(e => /(^|\/)debug\.log$|skw-cracker\/data\/|warp-burned\.json/.test(e));
