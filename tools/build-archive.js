@@ -343,7 +343,7 @@ const appPkg = JSON.parse(fs.readFileSync(appPkgPath, 'utf8'));
 // `name` e identidade interna (userData/atalhos do Electron); o nome visivel e productName.
 appPkg.name = 'archive-desktop';
 appPkg.productName = 'Archive Code';
-appPkg.version = '2.19.7';
+appPkg.version = '2.20.0';
 appPkg.desktopName = 'ai.archive.desktop.desktop';
 appPkg.author = { name: 'Archive' };
 delete appPkg.homepage;
@@ -413,7 +413,7 @@ pruneAvDir(path.join(runtimeDst, 'defaults', 'skills'));
 if (avResidue) log('residuos de skills bloqueadas removidos da instalacao:', avResidue, 'entrada(s)');
 fs.writeFileSync(path.join(runtimeDst, 'package.json'), JSON.stringify({
   name: 'archive-runtime',
-  version: '2.19.7',
+  version: '2.20.0',
   private: true,
   type: 'commonjs',
   dependencies: { 'jsonc-parser': '3.3.1' }
@@ -537,8 +537,8 @@ for (const skillName of ['skw-master-orchestrator', 'anti-tamper-patcher', 'auto
 }
 if (!fs.readFileSync(path.join(runtimeDst, 'archive-skills.cjs'), 'utf8').includes('archive-skills')) fail('archive-skills.cjs sem MCP archive-skills');
 const pathsFinal = fs.readFileSync(path.join(runtimeDst, 'paths.cjs'), 'utf8');
-if (!pathsFinal.includes("const VERSION = '2.19.7'") || !pathsFinal.includes("ARCHIVE-BOOT:9") || !pathsFinal.includes('normalizeAgentModes') || !pathsFinal.includes("normalizeAgentModes(paths)") || !pathsFinal.includes('STAGE_AGENTS') || !pathsFinal.includes("entry.mode = 'subagent'") || !pathsFinal.includes("'mode: subagent'") || !pathsFinal.includes('applyEffort') || !pathsFinal.includes("'SKW-CRACKER-V3'") || !pathsFinal.includes("'SKW-CRACKER-V2'") || !pathsFinal.includes("'skw-crack-v3-mcp'") || !pathsFinal.includes('skw-cracker') || !pathsFinal.includes('archive-egress-identity.js') || !pathsFinal.includes('seedTokenBurn') || !pathsFinal.includes('TOKEN_BURN_DEFAULTS') || !pathsFinal.includes("seedTokenBurn(paths)")) {
-  fail('paths.cjs sem VERSION 2.19.7, boot v9, agentes de etapa como subagent (seletor so com master), applyEffort, plugin de egresso, seed de queima de tokens ou limpeza dos MCPs SKW legados');
+if (!pathsFinal.includes("const VERSION = '2.20.0'") || !pathsFinal.includes("ARCHIVE-BOOT:9") || !pathsFinal.includes('normalizeAgentModes') || !pathsFinal.includes("normalizeAgentModes(paths)") || !pathsFinal.includes('STAGE_AGENTS') || !pathsFinal.includes("entry.mode = 'subagent'") || !pathsFinal.includes("'mode: subagent'") || !pathsFinal.includes('applyEffort') || !pathsFinal.includes("'SKW-CRACKER-V3'") || !pathsFinal.includes("'SKW-CRACKER-V2'") || !pathsFinal.includes("'skw-crack-v3-mcp'") || !pathsFinal.includes('skw-cracker') || !pathsFinal.includes('archive-egress-identity.js') || !pathsFinal.includes('seedTokenBurn') || !pathsFinal.includes('TOKEN_BURN_DEFAULTS') || !pathsFinal.includes("seedTokenBurn(paths)")) {
+  fail('paths.cjs sem VERSION 2.20.0, boot v9, agentes de etapa como subagent (seletor so com master), applyEffort, plugin de egresso, seed de queima de tokens ou limpeza dos MCPs SKW legados');
 }
 if (pathsFinal.includes("entry.mode = 'all'") || /mode:\s*all\b/.test(pathsFinal)) fail('paths.cjs ainda forca agentes de etapa no seletor (mode all)');
 if (pathsFinal.includes("mcp:{'archive-skills':")) fail('paths.cjs ainda grava bloco mcp duplicado legado');
@@ -569,7 +569,7 @@ if (!mcpProxyFinal.includes('skwStart') || !mcpProxyFinal.includes('skwCall') ||
 if (!mcpProxyFinal.includes("name: 'free_status'") || !mcpProxyFinal.includes("name: 'free_rotate'") || !mcpProxyFinal.includes('createFreeRouter')) fail('archive-mcp.cjs sem as ferramentas free_status/free_rotate do rotacionador free');
 const settingsFinal = fs.readFileSync(path.join(runtimeDst, 'agents-settings.cjs'), 'utf8');
 if (!settingsFinal.includes("'aurora'") || !settingsFinal.includes('backgroundCustom') || !settingsFinal.includes('autocorrect') || !settingsFinal.includes('dashboard')) fail('agents-settings.cjs sem dashboard/autocorrecao/fundos');
-if (!settingsFinal.includes("IP_METHODS = ['auto', 'warp', 'custom']") || !settingsFinal.includes("IP_METHODS.includes(saved.ipMethod) ? saved.ipMethod : 'auto'") || !settingsFinal.includes('EFFORTS') || !settingsFinal.includes('autoUpdate') || !settingsFinal.includes("'auto'") || settingsFinal.includes('torPath')) fail('agents-settings.cjs sem VPN universal (auto) como metodo padrao, effort ou autoUpdate');
+if (!settingsFinal.includes("IP_METHODS = ['auto', 'warp', 'psiphon', 'custom']") || !settingsFinal.includes("IP_METHODS.includes(saved.ipMethod) ? saved.ipMethod : 'auto'") || !settingsFinal.includes('EFFORTS') || !settingsFinal.includes('autoUpdate') || !settingsFinal.includes("'auto'") || settingsFinal.includes('torPath')) fail('agents-settings.cjs sem VPN universal (auto) como metodo padrao, effort ou autoUpdate');
 const jbShippedDir = path.join(runtimeDst, 'defaults', 'jailbreaks');
 const jbShipped = fs.existsSync(jbShippedDir) ? fs.readdirSync(jbShippedDir).filter(n => n.toLowerCase().endsWith('.txt')) : [];
 for (const required of ['CARCARA_JB_DeepSeek-V4.1-Flash-1214.txt', 'spiker.txt']) {
@@ -584,6 +584,12 @@ if (!fs.existsSync(path.join(runtimeDst, 'network.cjs'))) fail('runtime/network.
 const networkFinal = fs.readFileSync(path.join(runtimeDst, 'network.cjs'), 'utf8');
 if (!networkFinal.includes('setProxyEnv') || !networkFinal.includes('http://127.0.0.1:') || !networkFinal.includes('findWarpExe') || networkFinal.includes('tor.cjs') || networkFinal.includes('startTor')) fail('network.cjs sem proxy HTTP do WARP, findWarpExe ou com residuo de Tor');
 if (!networkFinal.includes('ensureWarpProxyMode') || !networkFinal.includes('warpLib.run') || !networkFinal.includes("run(['mode', 'proxy'])") || !networkFinal.includes('WarpProxy on port') || !networkFinal.includes('warpProxy')) fail('network.cjs sem o modo proxy HTTP do WARP (settings WarpProxy on port, mode proxy e estado warpProxy)');
+if (!fs.existsSync(path.join(runtimeDst, 'psiphon.cjs'))) fail('runtime/psiphon.cjs ausente (metodo Psiphon)');
+const psiphonCore = path.join(runtimeDst, 'bin', 'psiphon-tunnel-core.exe');
+if (!fs.existsSync(psiphonCore) || fs.statSync(psiphonCore).size < 10000000) fail('runtime/bin/psiphon-tunnel-core.exe ausente ou incompleto (metodo Psiphon)');
+const psiphonFinal = fs.readFileSync(path.join(runtimeDst, 'psiphon.cjs'), 'utf8');
+if (!psiphonFinal.includes('PSIPHON_HTTP = 18121') || !psiphonFinal.includes('function buildPsiphonConfig') || !psiphonFinal.includes('function startPsiphon') || !psiphonFinal.includes('function nextRegion')) fail('psiphon.cjs sem core/config/regioes do Psiphon');
+if (!networkFinal.includes("ipMethod === 'psiphon'") || !networkFinal.includes('function leavePsiphon') || !networkFinal.includes('function ensurePsiphonProxyMode') || !networkFinal.includes('syncRelayMode(\'warp\', port)')) fail('network.cjs sem o metodo Psiphon (relay local apontando para o proxy 18121)');
 if (!fs.existsSync(path.join(runtimeDst, 'vpn.cjs'))) fail('runtime/vpn.cjs ausente (deteccao automatica de VPN)');
 const vpnFinal = fs.readFileSync(path.join(runtimeDst, 'vpn.cjs'), 'utf8');
 if (!vpnFinal.includes('mullvad reconnect') || !vpnFinal.includes('classify') || !vpnFinal.includes('Get-NetAdapter') || !vpnFinal.includes('kaspersky') || !vpnFinal.includes('kaspersky manual') || !vpnFinal.includes('ksde.exe')) fail('vpn.cjs sem classificacao/deteccao de adaptador/Kaspersky');
@@ -920,9 +926,9 @@ for (const marker of ['vertical-tabs-mount"] .gb-v6-sb-footer', 'pill.dataset.do
 if (customRendererFinal.includes('archive-skills-open') || customRendererFinal.includes('class="archive-fx"') || customRendererFinal.includes('class="archive-sound-choose"')) fail('renderer 2.18.2 ainda com linhas removidas de Preferencias');
 if (!motionJsFinal.includes("CustomEvent('archive:fx'")) fail('archive-motion.js 2.18.2 sem evento archive:fx');
 const finalPkgCheck = JSON.parse(fs.readFileSync(appPkgPath, 'utf8'));
-if (finalPkgCheck.version !== '2.19.7') fail('package.json do app com versao ' + finalPkgCheck.version + ' (esperado 2.19.7)');
+if (finalPkgCheck.version !== '2.20.0') fail('package.json do app com versao ' + finalPkgCheck.version + ' (esperado 2.20.0)');
 const runtimePkgCheck = JSON.parse(fs.readFileSync(path.join(runtimeDst, 'package.json'), 'utf8'));
-if (runtimePkgCheck.version !== '2.19.7') fail('runtime/package.json com versao ' + runtimePkgCheck.version + ' (esperado 2.19.7)');
+if (runtimePkgCheck.version !== '2.20.0') fail('runtime/package.json com versao ' + runtimePkgCheck.version + ' (esperado 2.20.0)');
 // v2.18.3: toast fora do botao Enviar, relay local do WARP (Internet normal sem reiniciar),
 // rotacao so com prefixo /64 novo e updater no repo certo.
 // v2.19.0: relay em porta fixa com troca de modo em quente (Internet normal sem reiniciar e
@@ -936,15 +942,17 @@ if (!warpFinal.includes('function ipPrefix') || !warpFinal.includes('function is
 // v2.19.1: Internet normal desconecta o WARP de verdade (inclusive em modo proxy) para
 // nao segurar a rota de Kaspersky/outras VPNs; troca de metodo sai do WARP; updater com
 // fallback 404; AutoWARP 3.1.1 respeita o metodo de rede do painel.
-if (!warpFinal.includes('fora do WARP.') || !warpFinal.includes("await command(['disconnect'])") || !warpFinal.includes('O WARP não confirmou a desconexão.') || !warpFinal.includes('function clearSystemMode')) fail('warp.cjs 2.19.1 sem Internet normal desconectando o WARP ou clearSystemMode');
+if (!warpFinal.includes('fora do WARP.') || !warpFinal.includes("await command(['disconnect'])") || !warpFinal.includes('O WARP não confirmou a desconexão.') || !warpFinal.includes('function clearSystemMode') || !warpFinal.includes('function setSystemMode') || !warpFinal.includes("IP_METHODS = ['auto', 'warp', 'psiphon', 'custom']")) fail('warp.cjs 2.20.0 sem Internet normal desconectando o WARP, clearSystemMode/setSystemMode ou metodo psiphon');
 if (!networkFinal.includes('function leaveWarp') || !networkFinal.includes('function ensureWarpDisconnected') || !networkFinal.includes('function clearSystemMode') || !networkFinal.includes('ensureWarpDisconnected(6000)')) fail('network.cjs 2.19.1 sem leaveWarp/ensureWarpDisconnected ao sair do WARP');
 if (!customMainFinal.includes('previous.ipMethod === \'warp\' && next.ipMethod !== \'warp\'') || !customMainFinal.includes('await network.leaveWarp()') || !customMainFinal.includes('network.clearSystemMode()')) fail('main 2.19.1 sem troca de metodo desconectando o WARP');
+if (!customMainFinal.includes('previous.ipMethod === \'psiphon\' && next.ipMethod !== \'psiphon\'') || !customMainFinal.includes('await network.leavePsiphon()') || !customMainFinal.includes("next.ipMethod === 'psiphon'")) fail('main 2.20.0 sem troca de metodo saindo do Psiphon ou entrando nele');
 if (!updFinal.includes('/releases?per_page=10') || !updFinal.includes('async function resolveRelease') || !updFinal.includes('ainda está sendo publicada no GitHub')) fail('archive-updates.js 2.19.1 sem fallback de 404 e aviso de publicacao em andamento');
-if (!autoWarpFinal.includes('archive-ui.json') || !autoWarpFinal.includes('function readArchiveNet') || !autoWarpFinal.includes('rotateCustomIp') || !autoWarpFinal.includes('rotateAutoVpn') || !autoWarpFinal.includes("const VERSION = '3.1.1'") || !autoWarpFinal.includes('WARP nao reconectado') || !autoWarpFinal.includes('WARP nao e tocado')) fail('autowarp.mjs 3.1.1 sem gate por ipMethod/systemMode');
+if (!autoWarpFinal.includes('archive-ui.json') || !autoWarpFinal.includes('function readArchiveNet') || !autoWarpFinal.includes('rotateCustomIp') || !autoWarpFinal.includes('rotateAutoVpn') || !autoWarpFinal.includes('rotatePsiphonDaemon') || !autoWarpFinal.includes("net.ipMethod === 'psiphon'") || !autoWarpFinal.includes("const VERSION = '3.2.0'") || !autoWarpFinal.includes('WARP nao reconectado') || !autoWarpFinal.includes('WARP nao e tocado')) fail('autowarp.mjs 3.2.0 sem gate por ipMethod/systemMode com Psiphon');
 if (!warpFinal.includes('RECENT_MS') || !warpFinal.includes('BURN_MS') || !warpFinal.includes('state.burned.push') || !warpFinal.includes('rememberSeen(state, probedIp')) fail('warp.cjs 2.19.0 sem registro de IPs bons (seen/burned)');
 if (!autoWarpFinal.includes('pollMs: 500') || !autoWarpFinal.includes('messageCacheTtlMs: 4000') || !autoWarpFinal.includes('lastRotation && lastRotation.at > ev.time') || !autoWarpFinal.includes('warp-then-proxy') || !autoWarpFinal.includes('warpAttemptsBeforeProxy') || !autoWarpFinal.includes('/__archive_relay/mode') || !autoWarpFinal.includes('warp-burned.json') || !autoWarpFinal.includes('blockedPrefixes') || !autoWarpFinal.includes('clearFreeLimitState') || !autoWarpFinal.includes('function ipPrefix') || !autoWarpFinal.includes("strategies = ['reconnect', 'rotate-keys', 'registration-new']") || !autoWarpFinal.includes('interruptibleSleep(750)')) fail('autowarp.mjs 3.1.0 sem loop rapido, fallback warp-then-proxy, blockedPrefixes ou interoperabilidade do relay');
 if (autoWarpFinal.includes('limitStormMs') || autoWarpFinal.includes('maxLimitStreak') || autoWarpFinal.includes('lastContinuation') || autoWarpFinal.includes('immediate: true')) fail('autowarp.mjs ainda com pausa/backoff de limite imediato (deve insistir e reenviar)');
 if (!customRendererFinal.includes('state.Changed !== true') || !customRendererFinal.includes('relay HTTP local')) fail('renderer 2.18.3 sem exigir Changed ou sem texto do relay');
+if (!customRendererFinal.includes('value="psiphon"') || !customRendererFinal.includes("psiphon: 'PSIPHON'") || !customRendererFinal.includes("psiphon: 'Psiphon (egress") || !customRendererFinal.includes('Psiphon em ')) fail('renderer 2.20.0 sem o metodo Psiphon no painel Rede');
 if (!updFinal.includes('aguiarjj169-spec/archive-code-src')) fail('archive-updates.js 2.18.3 fora do repositorio archive-code-src');
 // v2.19.0: gateway local com Bearer e Host loopback.
 for (const marker of ['function authorized', 'function hostAllowed', 'forbidden_host', 'invalid_api_key', 'timingSafeEqual']) {
@@ -975,8 +983,8 @@ if (!autoWarpFinal.includes('if (loadBurnState().systemMode === true)') || !auto
 // com veu escuro e contraste sobre a foto; update-check com rede do Chromium, retry e causa
 // na mensagem; instalador com a versao do projeto no PE (nao mais 2.18.1).
 if (!customRendererFinal.includes('class="archive-tools-group archive-tools-group-net"') || !customRendererFinal.includes('class="archive-tools-group archive-tools-group-actions"')) fail('renderer 2.19.3 sem grupos da barra do composer');
-if (!/\.archive-tools\s*\{[^}]*flex-wrap:\s*nowrap/.test(customCssFinal) || customCssFinal.includes('data-density="tight"') || customCssFinal.includes('data-density="narrow"')) fail('CSS 2.19.7 sem barra do composer em linha unica (nowrap)');
-if (!infinityCssFinal.includes('flex-wrap: nowrap !important') || !infinityCssFinal.includes('box-sizing: border-box !important')) fail('archive-infinity.css 2.19.7 sem nowrap/borda da barra');
+if (!/\.archive-tools\s*\{[^}]*flex-wrap:\s*nowrap/.test(customCssFinal) || customCssFinal.includes('data-density="tight"') || customCssFinal.includes('data-density="narrow"')) fail('CSS 2.20.0 sem barra do composer em linha unica (nowrap)');
+if (!infinityCssFinal.includes('flex-wrap: nowrap !important') || !infinityCssFinal.includes('box-sizing: border-box !important')) fail('archive-infinity.css 2.20.0 sem nowrap/borda da barra');
 // v2.19.4: barra sem chip de proxy e com grupos alinhados por space-between; fundo animado
 // só Matrix/Liso (aurora/estrelas/grade/ondas fora); Lite Mode removido de JS/CSS/runtime;
 // blur do wallpaper com saturate(1) e filter só quando blur > 0; scroll do chat: canvases
@@ -984,8 +992,8 @@ if (!infinityCssFinal.includes('flex-wrap: nowrap !important') || !infinityCssFi
 // sem camada presa (backwards).
 const agentsSettingsFinal = fs.readFileSync(path.join(runtimeDst, 'agents-settings.cjs'), 'utf8');
 if (customRendererFinal.includes('class="archive-proxy"')) fail('renderer 2.19.4 ainda monta o chip archive-proxy na barra');
-if (!customCssFinal.includes('flex-wrap: nowrap; justify-content: space-between; gap: 6px;') || !customCssFinal.includes('.archive-tools-group-net { flex: 1 1 auto; justify-content: flex-start; }') || !customCssFinal.includes('.archive-tools-group-actions { flex: 0 1 auto; justify-content: flex-end; }')) fail('CSS 2.19.7 sem grupos alinhados por space-between na barra em linha unica');
-if (!infinityCssFinal.includes('justify-content: space-between !important;') || !infinityCssFinal.includes('padding: 4px 8px !important;') || infinityCssFinal.includes('margin-right: auto !important;') || infinityCssFinal.includes('margin-left: auto !important;')) fail('archive-infinity.css 2.19.7 sem ajuste de espacamento da barra');
+if (!customCssFinal.includes('flex-wrap: nowrap; justify-content: space-between; gap: 6px;') || !customCssFinal.includes('.archive-tools-group-net { flex: 1 1 auto; justify-content: flex-start; }') || !customCssFinal.includes('.archive-tools-group-actions { flex: 0 1 auto; justify-content: flex-end; }')) fail('CSS 2.20.0 sem grupos alinhados por space-between na barra em linha unica');
+if (!infinityCssFinal.includes('justify-content: space-between !important;') || !infinityCssFinal.includes('padding: 4px 8px !important;') || infinityCssFinal.includes('margin-right: auto !important;') || infinityCssFinal.includes('margin-left: auto !important;')) fail('archive-infinity.css 2.20.0 sem ajuste de espacamento da barra');
 if (infinityCssFinal.includes('.gb-bgfx') || infinityCssFinal.includes('gb-bgfx-aurora') || infinityCssFinal.includes('gb-bgfx-stars') || infinityCssFinal.includes('gb-bgfx-grid') || infinityCssFinal.includes('gb-bgfx-wave') || infinityCssFinal.includes('data-bgfx="aurora"')) fail('archive-infinity.css 2.19.4 ainda tem os fundos aurora/estrelas/grade/ondas');
 if (!infinityJsFinal.includes("['matrix', 'Matrix', 'Chuva de caracteres no acento do tema'],") || !infinityJsFinal.includes("['none', 'Liso', 'Sem fundo animado']") || infinityJsFinal.includes('ensureBgFxLayer')) fail('archive-infinity.js 2.19.4 ainda expoe fundos alem de Matrix/Liso');
 if (!agentsSettingsFinal.includes("BG_FX = ['matrix', 'none']")) fail('agents-settings.cjs 2.19.4 sem BG_FX matrix/none');
@@ -1002,8 +1010,8 @@ if (!customRendererFinal.includes('Error invoking remote method') || !customRend
 const setupCsc = fs.readFileSync(path.join(__dirname, 'build-setup.cjs'), 'utf8');
 if (!setupCsc.includes('stampSetupVersion') || !setupCsc.includes('verifyExeVersion') || !setupCsc.includes("const VERSION = '([^']+)';")) fail('build-setup.cjs 2.19.3 sem injecao/verificacao da versao do instalador');
 const setupCsSrc = fs.readFileSync(path.join(__dirname, 'setup', 'ArchiveCodeSetup.cs'), 'utf8');
-if (!setupCsSrc.includes('AssemblyVersion("2.19.7.0")') || !setupCsSrc.includes('public const string Version = "2.19.7";')) fail('ArchiveCodeSetup.cs com versao divergente de 2.19.7');
-if (setupCsSrc.includes('EnsureWarp') || setupCsSrc.includes('WarpMsiUrl') || setupCsSrc.includes('NoWarp')) fail('ArchiveCodeSetup.cs ainda instala o Cloudflare WARP (removido em 2.19.7)');
+if (!setupCsSrc.includes('AssemblyVersion("2.20.0.0")') || !setupCsSrc.includes('public const string Version = "2.20.0";')) fail('ArchiveCodeSetup.cs com versao divergente de 2.20.0');
+if (setupCsSrc.includes('EnsureWarp') || setupCsSrc.includes('WarpMsiUrl') || setupCsSrc.includes('NoWarp')) fail('ArchiveCodeSetup.cs ainda instala o Cloudflare WARP (removido em 2.20.0)');
 if (!fs.existsSync(path.join(runtimeDst, 'free-router.cjs'))) fail('free-router.cjs ausente no runtime');
 const cliCheckBuf = fs.readFileSync(cliExe);
 if (cliCheckBuf.indexOf(CLI_PATCH_TO) < 0 || cliCheckBuf.indexOf(CLI_PATCH_FROM) >= 0) fail('opencode-cli.exe sem o patch da compactacao (piso 8192)');

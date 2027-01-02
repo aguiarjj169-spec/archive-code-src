@@ -39,7 +39,7 @@ const ROTATION_ENDPOINTS = [
 ];
 const RECENT_MS = 6 * 60 * 60 * 1000;
 const BURN_MS = 12 * 60 * 60 * 1000;
-const IP_METHODS = ['auto', 'warp', 'custom'];
+const IP_METHODS = ['auto', 'warp', 'psiphon', 'custom'];
 // Orcamento da rotacao inteira no WARP: passou disso, para de tentar estrategias.
 const ROTATE_BUDGET_MS = 42000;
 const TRACE_ATTEMPTS = 4;
@@ -870,7 +870,18 @@ function createController({
     return true;
   }
 
-  return { status, rotate, useSystem, trace, publicIp, systemMode, clearSystemMode };
+  // O Psiphon usa a mesma flag de "Internet normal" (warp-burned.json) para o relay local
+  // sair direto sem reiniciar o app; grava o systemMode sem tocar no cliente WARP.
+  function setSystemMode(value) {
+    const state = loadState();
+    const next = value === true;
+    if (state.systemMode === next) return false;
+    state.systemMode = next;
+    saveState(state);
+    return true;
+  }
+
+  return { status, rotate, useSystem, trace, publicIp, systemMode, setSystemMode, clearSystemMode };
 }
 
 module.exports = {

@@ -476,12 +476,16 @@ ipcMain.handle('archive:save', async (event, value) => {
   const previous = settings.read();
   const next = settings.save(value);
   // Troca de metodo de rede: sair do WARP desconecta o cliente (inclusive em modo proxy)
-  // para ele nao segurar a rota da VPN/comando do operador; voltar ao WARP tira o
-  // "Internet normal" para o proximo boot/prepare reconectar o tunel.
+  // para ele nao segurar a rota da VPN/comando do operador; sair do Psiphon derruba o core
+  // e devolve o relay para 'direct'; entrar em WARP/Psiphon tira o "Internet normal" para o
+  // proximo boot/prepare reconectar pelo metodo escolhido. Vindo do WARP o motor ja nasceu
+  // com o relay local no env, entao o Psiphon sobe na hora.
   if (next.ipMethod !== previous.ipMethod) {
     try {
+      if (previous.ipMethod === 'psiphon' && next.ipMethod !== 'psiphon') await network.leavePsiphon();
       if (previous.ipMethod === 'warp' && next.ipMethod !== 'warp') await network.leaveWarp();
-      else if (next.ipMethod === 'warp') network.clearSystemMode();
+      if (next.ipMethod === 'warp' || next.ipMethod === 'psiphon') network.clearSystemMode();
+      if (next.ipMethod === 'psiphon' && previous.ipMethod === 'warp') network.ensurePsiphonProxyMode().catch(() => {});
     } catch {}
   }
   // Salvar instrucoes nunca desliga o jailbreak ativo: recoloca o bloco se o texto salvo nao o trouxer.

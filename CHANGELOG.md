@@ -2,6 +2,23 @@
 
 Mudanças notáveis do Archive Code. As versões seguem o padrão `2.x.y` do aplicativo; o histórico completo de commits fica em `git log`.
 
+## 2.20.0 — 2027-01-02
+
+### Rede — Psiphon (egress grátis)
+
+- **Método `psiphon` no painel Rede**: novo radio "Psiphon (egress grátis)" ao lado do WARP e do comando próprio, novo valor em `IP_METHODS` (`runtime/agents-settings.cjs`, `runtime/warp.cjs`, `runtime/autowarp.mjs`), rótulo `PSIPHON` e textos próprios no status, no toast e nas notas de troca de método (`overlay/renderer/archive-custom.js`). O binário `runtime/bin/psiphon-tunnel-core.exe` (28.419.584 B, sha256 `1e211bdd7a584faa9f9bad345595ed57249e6b867d17bb5da4c70a6f0e041db4`) abre um proxy HTTP em `127.0.0.1:18121`; o relay local do Archive aponta para ele em modo `warp`, então o motor existente sai pelo Psiphon sem reiniciar quando nasceu com o relay no env.
+- **`runtime/psiphon.cjs`**: config do tunnel core (`ClientVersion "45"`, `PropagationChannelId "92AACC5BABE0944C"`, `SponsorId "1BC527D3D09985CF"`, `LocalHttpProxyPort 18121`), 31 regiões (`EgressRegion`), `nextRegion` (nunca repete a anterior), `startPsiphon`/`stopPsiphon`/`stopPsiphonChild`, descoberta do core (`ARCHIVE_PSIPHON_CORE`, `runtime/bin`, `resources/bin`, programa instalado Psiphon3, PATH), porta do app oficial em `HKCU\Software\Psiphon3\PsiphonProxyInfo`, sonda de IP pelo proxy (`cdn-cgi/trace`/`api.ipify.org`) e estado em `psiphon-state.json` na pasta de config do Archive.
+- **Rede no main**: `runtime/network.cjs` ganhou o controlador Psiphon (`status/rotate/useSystem/ensure`, rotação com até 4 tentativas, região diferente, fallback para o melhor servidor e confirmação de IP novo pelo proxy), `leavePsiphon`, `ensurePsiphonProxyMode` e `psiphonProxyAllowed`; `prepare` sobe relay + Psiphon em 6 s e derruba o WARP; `rotate`/`useSystem` sincronizam o relay; `runtime/warp.cjs` ganhou `setSystemMode` para o "Internet normal" (flag `systemMode` em `warp-burned.json`) valer também para o Psiphon. Em `archive:save` (`overlay/main/archive-custom.js`): sair do Psiphon para o core e devolve o relay; entrar em WARP/Psiphon limpa o systemMode; vindo do WARP, o Psiphon sobe na hora.
+- **AutoWARP 3.2.0**: `rotatePsiphonDaemon` derruba o core, sobe em outra região (fallback melhor servidor), só aceita IP novo confirmado pelo proxy e grava o estado; o `handleEvent` ganhou o branch `net.ipMethod === 'psiphon'` (com Internet normal ligada não reconecta o Psiphon) e o relay é re-apontado após cada rotação; o log de saída lista o método Psiphon.
+
+### Skills
+
+- **Pacote padrão com 5017 skills**: entraram `reverse-engineer-anything` (REA, 274 ferramentas), `combo-dumper` (driver kernel assinado `Cormem.sys`, `\\.\CORMEM`, com `combo-dumper.exe`, fontes C++/C# e SKILL.md adaptada), `elevenlabs`, `reelforge`, `dark-moon` e `combo-afiliados`; `reverse-engineering` já estava no pacote.
+
+### Versão
+
+- **Versão 2.20.0** no app, runtime, MCP (`archive-skills`), AutoWARP (`3.2.0`) e instalador.
+
 ## 2.19.7 — 2027-01-02
 
 ### Desempenho — digitação sem travar

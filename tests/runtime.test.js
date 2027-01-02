@@ -1,4 +1,4 @@
-// Teste do runtime Archive Code 2.19.7: resolve caminhos, inicializa em diretorios temporarios,
+// Teste do runtime Archive Code 2.20.0: resolve caminhos, inicializa em diretorios temporarios,
 // confere conteudo semeado, sincronizacao .opencode, MCP unico archive-skills (nativo + SKW por proxy),
 // ditado de modelo unico, preferencias, atualizador GitHub, WARP em modo proxy e recursos do overlay.
 const fs = require('node:fs');
@@ -310,7 +310,7 @@ const checks = {
       e.ARCHIVE_PROFILE_ROOT === paths.profile && e.ARCHIVE_CONFIG_ROOT === paths.config && e.ARCHIVE_INSTALL_ROOT === install && !('OPENCODE_CONFIG' in e);
   })(),
   defaultPort: DEFAULT_PORT === 3088 && state.port === undefined,
-  runtimeVersion: RUNTIME_VERSION === '2.19.7' && MCP_NAME === 'archive-skills' && SKW_MCP_NAME === 'SKW-CRACKER-V3' && LEGACY_MCP_NAMES.includes('SKW-CRACKER-V3') && LEGACY_MCP_NAMES.includes('skw-crack-v3-mcp'),
+  runtimeVersion: RUNTIME_VERSION === '2.20.0' && MCP_NAME === 'archive-skills' && SKW_MCP_NAME === 'SKW-CRACKER-V3' && LEGACY_MCP_NAMES.includes('SKW-CRACKER-V3') && LEGACY_MCP_NAMES.includes('skw-crack-v3-mcp'),
   mcpEmbedded: Array.isArray(mcp?.command) && mcp.command[0] === paths.node && mcp.command[1] === paths.mcpServer && mcp.command.includes('--mcp') && mcp.command.includes('all') && mcp.enabled === true,
   mcpSingle: mcpKeys.length === 1 && mcpKeys[0] === MCP_NAME && projectMcpKeys.length === 1 && projectMcpKeys[0] === MCP_NAME,
   mcpLegacyRemoved: LEGACY_MCP_NAMES.every(n => !config.mcp?.[n]) && !projectConfig.mcp?.['SKW-CRACKER-V2'] && !projectConfig.mcp?.[SKW_MCP_NAME] && !cleanConfig.mcp?.[SKW_MCP_NAME] && !cleanConfig.mcp?.['skw-crack-v3-mcp'],
@@ -339,7 +339,7 @@ const checks = {
   syncMcp: Array.isArray(projectMcp?.command) && projectMcp.command.includes(paths.mcpServer) && projectMcp.enabled === true,
   syncSkwMerged: projectConfig.mcp?.[SKW_MCP_NAME] === undefined && projectMcpKeys.length === 1,
   syncManifestMcp: Array.isArray(sync.mcp) && sync.mcp.length === 1 && sync.mcp[0] === MCP_NAME,
-  mcpServerInit: initResult?.serverInfo?.name === 'archive-skills' && initResult?.serverInfo?.version === '2.19.7',
+  mcpServerInit: initResult?.serverInfo?.name === 'archive-skills' && initResult?.serverInfo?.version === '2.20.0',
   mcpTools: Array.isArray(toolsResult?.tools) && toolsResult.tools.some(t => t.name === 'skill_router_suggest') && toolsResult.tools.length >= 53 && ['screen_info', 'screen_capture', 'screen_ocr', 'screen_stream_start', 'screen_stream_stop', 'screen_stream_status', 'screen_look', 'screen_burst', 'screen_watch', 'window_list', 'window_focus', 'window_action', 'mouse_move', 'mouse_click', 'mouse_drag', 'mouse_scroll', 'keyboard_type', 'keyboard_key', 'keyboard_state', 'clipboard', 'ui_find', 'ui_invoke', 'free_status', 'free_rotate'].every(n => toolsResult.tools.some(t => t.name === n))
     && skwNames.every(n => toolsResult.tools.some(t => t.name === 'skw_' + n && /^\[SKW CRACKER V3\]/.test(t.description || ''))),
   mcpSkwProxy: skwStatusIsError === false && skwStatusText.includes('SKW CRACK V3') && skwStatusText.includes('status_cracker') && skwAmbienteText.trim().length > 0 && byId(7)?.result?.isError !== true,
@@ -393,7 +393,7 @@ checks.prefsSaved = fs.existsSync(path.join(configDir, 'archive-ui.json')) && sa
 // Troca de IP, painel, autocorrecao e fundo: campos novos, normalizacao de comando e clamp de tamanho.
 const freshSettings = require(path.join(runtime, 'agents-settings.cjs'))(path.join(tmp, 'settings-fresh'));
 const freshPrefs = freshSettings.read();
-checks.settingsDefaults = freshPrefs.dashboard === true && freshPrefs.autocorrect === true && freshPrefs.background === 'tropa' && freshPrefs.backgroundCustom === '' && freshPrefs.ipMethod === 'auto' && !('ipProxy' in freshPrefs) && freshPrefs.wallpaper === false && freshPrefs.instructionsEnabled === true && freshPrefs.autoUpdate === true && !('torPath' in freshPrefs) && freshPrefs.effort === 'auto' && freshPrefs.language === 'pt' && !freshSettings.IP_METHODS?.includes('local') && !freshSettings.IP_METHODS?.includes('tor') && freshSettings.IP_METHODS?.includes('auto') && freshSettings.IP_METHODS?.includes('warp') && freshSettings.IP_METHODS?.includes('custom') && !('dictationModel' in freshPrefs);
+checks.settingsDefaults = freshPrefs.dashboard === true && freshPrefs.autocorrect === true && freshPrefs.background === 'tropa' && freshPrefs.backgroundCustom === '' && freshPrefs.ipMethod === 'auto' && !('ipProxy' in freshPrefs) && freshPrefs.wallpaper === false && freshPrefs.instructionsEnabled === true && freshPrefs.autoUpdate === true && !('torPath' in freshPrefs) && freshPrefs.effort === 'auto' && freshPrefs.language === 'pt' && !freshSettings.IP_METHODS?.includes('local') && !freshSettings.IP_METHODS?.includes('tor') && freshSettings.IP_METHODS?.includes('auto') && freshSettings.IP_METHODS?.includes('warp') && freshSettings.IP_METHODS?.includes('psiphon') && freshSettings.IP_METHODS?.includes('custom') && !('dictationModel' in freshPrefs);
 const savedIp = settings.save({ ipMethod: 'custom', ipCommand: '  meu-rotador.exe --next  ', ipRestore: 'restaurar-rede\nagora', ipProxy: '  http://127.0.0.1:7890  ', dashboard: false, autocorrect: false, background: 'nebula', backgroundCustom: '  https://exemplo.test/fundo.jpg  ', language: 'en', effort: 'high', instructions: 'teste', instructionsRevision: settings.read().instructionsRevision });
 checks.settingsIp = savedIp.ipMethod === 'custom' && savedIp.ipCommand === 'meu-rotador.exe --next' && savedIp.ipRestore === 'restaurar-rede agora' && !('ipProxy' in savedIp) && savedIp.dashboard === false && savedIp.autocorrect === false && savedIp.background === 'nebula' && savedIp.backgroundCustom === 'https://exemplo.test/fundo.jpg' && savedIp.language === 'en' && savedIp.effort === 'high' && !('torPath' in savedIp) && savedIp.instructions === 'teste' && !('dictationModel' in savedIp);
 const savedBadIp = settings.save({ ipMethod: 'invalido', ipCommand: 'x'.repeat(2500), ipRestore: 42, ipProxy: 99, background: 'invalido', backgroundCustom: 42, language: 'fr', instructions: 'teste', instructionsRevision: settings.read().instructionsRevision });
@@ -500,6 +500,29 @@ checks.networkRelay = (() => {
   const source = fs.readFileSync(path.join(runtime, 'network.cjs'), 'utf8');
   return typeof net.isSystemMode === 'function' && typeof net.setRelayMode === 'function' && typeof net.relayInfo === 'function'
     && source.includes('RELAY_PORT = 17891') && source.includes('/__archive_relay/status') && source.includes('/__archive_relay/mode') && source.includes('postRelayMode') && source.includes('isSystemMode');
+})();
+
+// v2.20.0: metodo Psiphon (egress gratis) — core local em 18121, config do tunnel core,
+// 31 regioes, relay local apontando para o proxy do core e transicoes no main/renderer.
+checks.networkPsiphon = (() => {
+  const ps = require(path.join(runtime, 'psiphon.cjs'));
+  const net = require(path.join(runtime, 'network.cjs'));
+  const netSrc = fs.readFileSync(path.join(runtime, 'network.cjs'), 'utf8');
+  const mainSrc = fs.readFileSync(path.join(install, 'electron', 'resources', 'app', 'out', 'main', 'archive-custom.js'), 'utf8');
+  const rendererSrc = fs.readFileSync(path.join(install, 'electron', 'resources', 'app', 'out', 'renderer', 'archive-custom.js'), 'utf8');
+  const cfg = ps.buildPsiphonConfig({ region: 'br', dataDir: path.join(tmp, 'psiphon-data') });
+  const c = cfg.config || {};
+  return ps.PSIPHON_HTTP === 18121 && ps.CLIENT_VERSION === '45' && Array.isArray(ps.REGIONS) && ps.REGIONS.length === 31
+    && c.ClientVersion === '45' && c.PropagationChannelId === '92AACC5BABE0944C' && c.SponsorId === '1BC527D3D09985CF' && c.LocalHttpProxyPort === 18121 && c.EgressRegion === 'BR'
+    && ps.buildPsiphonConfig({ region: '', dataDir: 'x' }).config.EgressRegion === undefined
+    && ps.parseAppPort('http=127.0.0.1:18121; https=127.0.0.1:18122;') === 18121 && ps.parseAppPort('nada') === 0
+    && ps.nextRegion({ previous: 'BR', random: () => 0 }) !== 'BR' && ps.nextRegion({ country: 'de', random: () => 0 }) === 'DE'
+    && ps.findCoreExe() && ps.psiphonAvailable()
+    && typeof net.leavePsiphon === 'function' && typeof net.ensurePsiphonProxyMode === 'function' && typeof net.psiphonProxyAllowed === 'function'
+    && netSrc.includes("ipMethod === 'psiphon'") && netSrc.includes('ensurePsiphonProxyMode') && netSrc.includes('leavePsiphon') && netSrc.includes('syncRelayMode(\'warp\', port)')
+    && typeof net.status === 'function'
+    && mainSrc.includes("previous.ipMethod === 'psiphon' && next.ipMethod !== 'psiphon'") && mainSrc.includes('await network.leavePsiphon()') && mainSrc.includes("next.ipMethod === 'psiphon'")
+    && rendererSrc.includes('value="psiphon"') && rendererSrc.includes("psiphon: 'PSIPHON'") && rendererSrc.includes('NET_METHOD_TEXT') && rendererSrc.includes("psiphon: 'Psiphon (egress grátis)");
 })();
 
 // v2.19.2: Internet normal vence ordem atrasada de WARP — relay nao volta a 'warp' com
@@ -619,7 +642,7 @@ const updaterFallbackCheckPromise = (async () => {
     // v2.19.5: API com cota estourada (403 rate limit, IP compartilhado de VPN) cai para a
     // pagina publica: /releases/latest redireciona para a tag e o .sha256 publicado vira o
     // expectedSha; o assetUrl aponta para /releases/download/<tag>/.
-    const webTagUrl = 'https://github.com/aguiarjj169-spec/archive-code-src/releases/tag/v2.19.7';
+    const webTagUrl = 'https://github.com/aguiarjj169-spec/archive-code-src/releases/tag/v2.20.0';
     const webSha = 'b'.repeat(64);
     const webResponse = (status, extra = {}) => ({ ok: status >= 200 && status < 300, status, ...extra });
     const modI = make(url => {
@@ -629,11 +652,11 @@ const updaterFallbackCheckPromise = (async () => {
       return Promise.resolve(webResponse(404, { text: async () => '' }));
     }, '2.19.4');
     const checkedI = await modI.checkLatest();
-    const okI = checkedI.ok === true && checkedI.latestVersion === '2.19.7' && checkedI.tag === 'v2.19.7' && checkedI.upToDate === false
+    const okI = checkedI.ok === true && checkedI.latestVersion === '2.20.0' && checkedI.tag === 'v2.20.0' && checkedI.upToDate === false
       && checkedI.expectedSha === webSha
-      && checkedI.assetUrl === 'https://github.com/aguiarjj169-spec/archive-code-src/releases/download/v2.19.7/ArchiveCode-Setup.exe'
-      && checkedI.shaUrl === 'https://github.com/aguiarjj169-spec/archive-code-src/releases/download/v2.19.7/ArchiveCode-Setup.exe.sha256'
-      && checkedI.message === 'Versão 2.19.7 disponível (você está na 2.19.4).';
+      && checkedI.assetUrl === 'https://github.com/aguiarjj169-spec/archive-code-src/releases/download/v2.20.0/ArchiveCode-Setup.exe'
+      && checkedI.shaUrl === 'https://github.com/aguiarjj169-spec/archive-code-src/releases/download/v2.20.0/ArchiveCode-Setup.exe.sha256'
+      && checkedI.message === 'Versão 2.20.0 disponível (você está na 2.19.4).';
 
     // J) API 403 e pagina publica tambem falhando: o erro final mostra as duas causas.
     let bothError = '';
@@ -649,7 +672,7 @@ const updaterFallbackCheckPromise = (async () => {
       return Promise.resolve(webResponse(404, { text: async () => '' }));
     });
     try { await modK.checkLatest(); } catch (error) { pendingError = String(error.message || error); }
-    const okK = /A versão 2\.19\.7 ainda está sendo publicada no GitHub/.test(pendingError) && /Alternativa pública: /.test(pendingError);
+    const okK = /A versão 2\.20\.0 ainda está sendo publicada no GitHub/.test(pendingError) && /Alternativa pública: /.test(pendingError);
 
     // L) API 403 com release ja publicado: upToDate pela pagina publica (sem asset download).
     const modL = make(url => {
@@ -657,10 +680,10 @@ const updaterFallbackCheckPromise = (async () => {
       if (/\/releases\/latest$/.test(url)) return Promise.resolve(webResponse(200, { url: webTagUrl, body: { cancel: async () => {} } }));
       if (/ArchiveCode-Setup\.exe\.sha256$/.test(url)) return Promise.resolve(webResponse(200, { text: async () => webSha + '  ArchiveCode-Setup.exe\n' }));
       return Promise.resolve(webResponse(404, { text: async () => '' }));
-    }, '2.19.7');
+    }, '2.20.0');
     const checkedL = await modL.checkLatest();
-    const okL = checkedL.ok === true && checkedL.upToDate === true && checkedL.latestVersion === '2.19.7' && checkedL.expectedSha === webSha
-      && checkedL.message === 'Você já está na versão mais recente (2.19.7).';
+    const okL = checkedL.ok === true && checkedL.upToDate === true && checkedL.latestVersion === '2.20.0' && checkedL.expectedSha === webSha
+      && checkedL.message === 'Você já está na versão mais recente (2.20.0).';
 
     return okA && okB && okC && okD && okE && okF && okG && okH && okI && okJ && okK && okL;
   } finally {
@@ -852,9 +875,9 @@ checks.autoWarpFast = (() => {
 // Internet normal (systemMode) nao reconecta o WARP por conta propria.
 const autoWarpGateCheckPromise = (async () => {
   const src = fs.readFileSync(path.join(runtime, 'autowarp.mjs'), 'utf8');
-  const markerOk = src.includes("const VERSION = '3.1.1'") && src.includes('archive-ui.json')
-    && src.includes("net.ipMethod === 'custom'") && src.includes("net.ipMethod === 'auto'") && src.includes("net.ipMethod === 'warp'")
-    && src.includes('rotateCustomIp') && src.includes('rotateAutoVpn') && src.includes('systemChosen')
+  const markerOk = src.includes("const VERSION = '3.2.0'") && src.includes('archive-ui.json')
+    && src.includes("net.ipMethod === 'custom'") && src.includes("net.ipMethod === 'auto'") && src.includes("net.ipMethod === 'warp'") && src.includes("net.ipMethod === 'psiphon'")
+    && src.includes('rotateCustomIp') && src.includes('rotateAutoVpn') && src.includes('rotatePsiphonDaemon') && src.includes('systemChosen')
     && src.includes('WARP nao reconectado') && src.includes('WARP nao e tocado');
   const dir = path.join(tmp, 'autowarp-config');
   fs.mkdirSync(dir, { recursive: true });
@@ -1428,15 +1451,15 @@ async function warpTests() {
     }
   }
   warpChecks.exports = !('formatDuration' in warpLib) && typeof warpLib.createController === 'function' && typeof warpLib.defaultProbe === 'function' && typeof warpLib.readCredential === 'function' && typeof warpLib.rotate === 'function' && typeof warpLib.status === 'function' && typeof warpLib.useSystem === 'function' && typeof warpLib.trace === 'function'
-    && typeof warpLib.traceViaProxy === 'function' && typeof warpLib.parseTraceFields === 'function' && typeof warpLib.systemMode === 'function' && typeof warpLib.clearSystemMode === 'function' && typeof networkLib.isSystemMode === 'function'
-    && typeof networkLib.leaveWarp === 'function' && typeof networkLib.ensureWarpDisconnected === 'function' && typeof networkLib.clearSystemMode === 'function'
+    && typeof warpLib.traceViaProxy === 'function' && typeof warpLib.parseTraceFields === 'function' && typeof warpLib.systemMode === 'function' && typeof warpLib.setSystemMode === 'function' && typeof warpLib.clearSystemMode === 'function' && typeof networkLib.isSystemMode === 'function'
+    && typeof networkLib.leaveWarp === 'function' && typeof networkLib.ensureWarpDisconnected === 'function' && typeof networkLib.clearSystemMode === 'function' && typeof networkLib.leavePsiphon === 'function' && typeof networkLib.ensurePsiphonProxyMode === 'function'
     && typeof warpLib.ipPrefix === 'function' && typeof warpLib.isFreshIp === 'function'
     && warpLib.ipPrefix('2a09:bac5:f88:3cd::61:28b') === '2a09:bac5:f88:3cd'
     && warpLib.isFreshIp('2a09:bac5:f8b:274b::3ea:20', '2a09:bac5:f88:3cd::61:28b') === true
     && warpLib.isFreshIp('2a09:bac5:f88:3cd::9999', '2a09:bac5:f88:3cd::61:28b') === false
     && warpLib.isFreshIp('104.28.197.10', '104.28.197.1') === true
     && warpLib.isFreshIp('104.28.197.1', '104.28.197.1') === false
-    && typeof warpLib.runShell === 'function' && Array.isArray(warpLib.IP_METHODS) && warpLib.IP_METHODS.join(',') === 'auto,warp,custom'
+    && typeof warpLib.runShell === 'function' && Array.isArray(warpLib.IP_METHODS) && warpLib.IP_METHODS.join(',') === 'auto,warp,psiphon,custom'
     && typeof networkLib.prepare === 'function' && typeof networkLib.rotate === 'function' && typeof networkLib.status === 'function' && typeof networkLib.useSystem === 'function' && typeof networkLib.configure === 'function' && typeof networkLib.readIpOptions === 'function'
     && warpLib.PROBE_MODEL === 'deepseek-v4.1-flash-free' && warpLib.GATEWAY_URL === 'https://opencode.ai/inference/openai/v1/chat/completions' && Array.isArray(warpLib.ROTATION_ENDPOINTS) && warpLib.ROTATION_ENDPOINTS.length >= 7;
   return warpChecks;

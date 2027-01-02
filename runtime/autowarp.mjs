@@ -18,7 +18,7 @@ import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);
 const freeLimitReset = require('./free-limit-reset.cjs');
 const SCRIPT = fileURLToPath(import.meta.url);
-const VERSION = '3.1.1';
+const VERSION = '3.2.0';
 const HOME = os.homedir();
 const APPDATA = process.env.APPDATA || path.join(HOME, 'AppData', 'Roaming');
 const LOCALAPPDATA = process.env.LOCALAPPDATA || path.join(HOME, 'AppData', 'Local');
@@ -37,6 +37,9 @@ const CONFIG_FILE = process.env.AUTOWARP_CONFIG || path.join(STATE_DIR, 'config.
 // para o proxy do WARP (ou direto quando o WARP está em modo túnel).
 const RELAY_PORT = 17891;
 const RELAY_MODE_PATH = '/__archive_relay/mode';
+// Proxy HTTP local do core do Psiphon (runtime/psiphon.cjs): o relay local sai por ele
+// quando o metodo de rede e psiphon.
+const PSIPHON_HTTP_PORT = 18121;
 
 // Lista compartilhada com o app (runtime/warp.cjs): %APPDATA%\ai.archive.desktop\warp-burned.json.
 // 'seen' guarda todo IP entregue nas últimas 6h; 'burned' guarda os que tomaram limite em 12h.
@@ -467,9 +470,9 @@ function burnStateFile() {
 // O daemon roda separado do app e le a escolha viva em archive-ui.json (mesmo arquivo que
 // agents-settings.cjs le em paths.config): 'auto' (padrao, VPN universal) delega a rotacao
 // a VPN detectada (runtime/vpn.cjs — WARP, Windscribe, Proton, Mullvad, IVPN); 'warp' forca
-// o WARP; 'custom' roda o ipCommand; com Internet normal (systemMode no warp-burned.json)
-// nao reconecta o WARP por conta propria.
-const IP_METHODS = ['auto', 'warp', 'custom'];
+// o WARP; 'psiphon' rotaciona o core local do Psiphon; 'custom' roda o ipCommand; com
+// Internet normal (systemMode no warp-burned.json) nao reconecta por conta propria.
+const IP_METHODS = ['auto', 'warp', 'psiphon', 'custom'];
 
 function archiveConfigDir() {
   if (process.env.ARCHIVE_CONFIG_ROOT) return process.env.ARCHIVE_CONFIG_ROOT;
@@ -630,6 +633,53 @@ async function markEgressBurned(cfg, tag) {
   return egress.ip;
 }
 
+// Metodo Psiphon: derruba o core local, sobe de novo em outra regiao e so aceita quando
+// a sonda pelo proxy do proprio Psiphon devolve um IP diferente do anterior. O estado
+// (ultima regiao/IP) fica no mesmo psiphon-state.json do runtime/psiphon.cjs.
+async function rotatePsiphonDaemon(cfg, tag) {
+  let psiphonLib;
+  try {
+    psiphonLib = require('./psiphon.cjs');
+  } catch (e) {
+    log(`${tag}: runtime/psiphon.cjs indisponivel (${e.message})`);
+    return { ip: '', attempts: 0 };
+  }
+  const userData = archiveConfigDir();
+  const saved = psiphonLib.readPsiphonState(userData) || {};
+  let previous = typeof saved.ip === 'string' ? saved.ip : '';
+  if (!previous) {
+    try {
+      previous = await psiphonLib.traceThroughProxy('http://127.0.0.1:' + psiphonLib.PSIPHON_HTTP, { secs: 6, timeoutMs: 9000 });
+    } catch {}
+  }
+  let lastRegion = String(saved.lastRegion || '').trim().toUpperCase();
+  let lastMessage = '';
+  for (let attempt = 1; attempt <= 4; attempt++) {
+    if (stopRequested()) return { ip: '', attempts: attempt - 1 };
+    const target = psiphonLib.nextRegion({ previous: lastRegion });
+    try { await psiphonLib.stopPsiphon(); } catch {}
+    let res = await psiphonLib.startPsiphon({ region: target, userData, waitMs: attempt === 1 ? 60000 : 45000 });
+    if (!res.ok && res.retryable && target) {
+      res = await psiphonLib.startPsiphon({ region: '', userData, waitMs: 45000 });
+    }
+    if (!res.ok) {
+      lastMessage = res.message || 'o Psiphon nao conectou';
+      log(`${tag}: Psiphon tentativa ${attempt}: ${lastMessage}`);
+      if (!res.retryable) break;
+      await interruptibleSleep(1200);
+      continue;
+    }
+    const ip = res.ip || '';
+    const region = res.region || target || lastRegion;
+    lastRegion = String(region || '').toUpperCase();
+    try { psiphonLib.writePsiphonState(userData, { lastRegion: res.region || '', ip, source: res.source || '' }); } catch {}
+    if (ip && ip !== previous) return { ip, attempts: attempt };
+    previous = previous || ip;
+    log(`${tag}: Psiphon reconectou (${region || 'melhor servidor'}) mas o IP nao mudou (${ip || '?'})`);
+  }
+  return { ip: '', attempts: 4, message: lastMessage };
+}
+
 // ---------- relay local do Archive ----------
 function postRelayMode(mode, upstream = 0) {
   return new Promise(resolve => {
@@ -652,6 +702,10 @@ async function syncRelayAfterRotation(cfg) {
   if (loadBurnState().systemMode === true) {
     const ok = await postRelayMode('direct', 0);
     return { ok, mode: 'direct', upstream: 0 };
+  }
+  if (readArchiveNet().ipMethod === 'psiphon') {
+    const ok = await postRelayMode('warp', PSIPHON_HTTP_PORT);
+    return { ok, mode: 'warp', upstream: PSIPHON_HTTP_PORT };
   }
   const port = await warpProxyPort(cfg);
   const mode = port > 0 ? 'warp' : 'direct';
@@ -1236,6 +1290,31 @@ async function handleEvent(cfg, state, ev) {
           lastRotation = { at: Date.now(), ip };
           state.stats.rotations = (state.stats.rotations || 0) + 1;
         }
+      } else if (net.ipMethod === 'psiphon') {
+        if (systemChosen) {
+          try { ip = (await traceEgress(cfg)).ip || ''; } catch {}
+          log(`${tag}: Internet normal ativa no painel Rede; Psiphon nao reconectado`);
+        } else {
+          log(`${tag}: metodo de rede Psiphon; rotacionando o core local`);
+          for (;;) {
+            if (stopRequested()) return;
+            const r = await rotatePsiphonDaemon(cfg, tag);
+            if (r.ip) {
+              ip = r.ip;
+              lastRotation = { at: Date.now(), ip };
+              state.stats.rotations = (state.stats.rotations || 0) + 1;
+              pxy.failStreak = 0;
+              log(`${tag}: Psiphon conectado com IP novo ${ip} (${r.attempts} tentativa(s))`);
+              break;
+            }
+            state.stats.failures = (state.stats.failures || 0) + 1;
+            pxy.failStreak = (pxy.failStreak || 0) + 1;
+            log(`${tag}: rotacao do Psiphon falhou${r.message ? ' (' + r.message + ')' : ''}; tento de novo em ${Math.round(cfg.rotateFailWaitMs / 1000)}s`);
+            await interruptibleSleep(cfg.rotateFailWaitMs);
+          }
+          const relay = await syncRelayAfterRotation(cfg);
+          if (relay.ok) log(`${tag}: relay local em modo ${relay.mode}${relay.upstream ? ' (upstream 127.0.0.1:' + relay.upstream + ')' : ''}`);
+        }
       } else if (systemChosen) {
         // Internet normal escolhida no painel Rede: o daemon nao reconecta o WARP por conta
         // propria; a continuacao sai pela rede direta.
@@ -1431,7 +1510,7 @@ async function statusReport() {
     console.log(`Saída: PROXY ativo ${st.proxy.url} (desde ${fmtDateTime(st.proxy.since)})`);
   } else {
     const method = readArchiveNet().ipMethod;
-    console.log('Saída: ' + (method === 'warp' ? 'WARP (opcional)' : method === 'custom' ? 'Comando próprio (ipCommand)' : 'VPN universal (auto, padrão)'));
+    console.log('Saída: ' + (method === 'warp' ? 'WARP (opcional)' : method === 'psiphon' ? 'Psiphon (egress grátis)' : method === 'custom' ? 'Comando próprio (ipCommand)' : 'VPN universal (auto, padrão)'));
   }
   const evs = (st.lastEvents || []).slice(-6);
   if (evs.length) {

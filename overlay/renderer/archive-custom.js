@@ -866,7 +866,7 @@
     try {
       const state = await api.rotate();
       const ok = state?.Reason === 'ok';
-      const via = state?.Method === 'custom' ? 'comando próprio' : state?.Method === 'auto' ? 'VPN detectada' : state?.Method && state.Method !== 'warp' ? String(state.Method).toUpperCase() : 'WARP';
+      const via = state?.Method === 'custom' ? 'comando próprio' : state?.Method === 'auto' ? 'VPN detectada' : state?.Method === 'psiphon' ? 'Psiphon' : state?.Method && state.Method !== 'warp' ? String(state.Method).toUpperCase() : 'WARP';
       if (state?.Reason === 'manual') toast(state.Message || 'Rotação manual neste método.', 12000);
       else toast(ok ? ('IP novo verificado (' + via + (state?.Address ? ': ' + state.Address : '') + ')') : ('Não foi possível trocar o IP: ' + (state?.Message || 'erro desconhecido')), ok ? 6000 : 14000);
       await warpStatus();
@@ -949,13 +949,13 @@
   function friendlyNetMessage(state) {
     const raw = String(state?.Message || '');
     if (/Status update:\s*Connected/i.test(raw)) return 'WARP conectado';
-    if (state?.Mode === 'system' || /Status update:\s*Disconnected/i.test(raw)) return 'Internet normal (sem WARP)';
+    if (state?.Mode === 'system' || /Status update:\s*Disconnected/i.test(raw)) return state?.Method === 'psiphon' ? 'Internet normal (sem Psiphon)' : 'Internet normal (sem WARP)';
     return raw || 'Sem estado da rede';
   }
 
   function netMethodLabel(state) {
     const method = state?.Method || settings?.ipMethod || 'auto';
-    const labels = { custom: 'MANUAL', auto: 'AUTO', warp: 'WARP', mullvad: 'MULLVAD', ivpn: 'IVPN', proton: 'PROTON', windscribe: 'WINDSCRIBE', kaspersky: 'KASPERSKY' };
+    const labels = { custom: 'MANUAL', auto: 'AUTO', warp: 'WARP', psiphon: 'PSIPHON', mullvad: 'MULLVAD', ivpn: 'IVPN', proton: 'PROTON', windscribe: 'WINDSCRIBE', kaspersky: 'KASPERSKY' };
     return labels[method] || String(method).toUpperCase();
   }
 
@@ -998,6 +998,7 @@
   const NET_METHOD_TEXT = {
     auto: 'VPN universal (padrão): detecta a VPN ativa no sistema e rotaciona pelo método dela — WARP, Windscribe (windscribe-cli ip rotate), Proton (reinício do app), Mullvad (mullvad reconnect), IVPN (reconnect) — e reconhece Kaspersky e outras pelo adaptador. Kaspersky e VPNs sem CLI são detectadas, mas a rotação fica no app delas ou no Comando próprio. O WARP entra como VPN padrão quando nenhuma outra está conectada.',
     warp: 'Cloudflare WARP (opcional): cliente oficial; cada rotação tenta reconectar, girar chaves, criar registro novo (nunca apaga o registro, então não desloga) e trocar o endpoint, exigindo um prefixo de IP diferente (o gateway trata o /64 inteiro como o mesmo IP). O Archive mantém o WARP em modo proxy HTTP e usa um relay HTTP local: o motor nasce apontando para ele; o relay sai pelo WARP ao rotacionar e direto em Internet normal, então voltar à internet normal não pede reiniciar. Trocar de método com o app aberto pede reiniciar o Archive Code.',
+    psiphon: 'Psiphon (egress grátis): o core local do Psiphon abre um proxy HTTP em 127.0.0.1:18121 e o Archive mantém o relay local apontando para ele — o motor nasce apontando para o relay, então Internet normal não pede reiniciar. Cada Rotacionar IP troca a região de saída (31 países) e exige IP novo; o psiphon-tunnel-core.exe vive em runtime\\bin da instalação. Trocar de método com o app aberto pede reiniciar o Archive Code quando o motor nasceu sem o relay.',
     custom: 'Comando próprio: o comando de troca roda em Rotacionar IP; o de restauração roda em Internet normal. O IP novo é confirmado pela sonda cdn-cgi/trace.'
   };
 
@@ -1070,14 +1071,18 @@
         try {
           const previous = settings?.ipMethod || '';
           apply(await api.save({ ipMethod: radio.value }));
-          // Reiniciar so faz sentido ao entrar no WARP vindo do comando proprio (o servico
-          // nasceu sem o env do relay) ou ao forcar WARP puro depois do auto. Sair para o
-          // comando proprio ja desconecta o WARP e libera a rota.
-          const enteringWarp = radio.value === 'warp' && (previous === 'custom' || previous === 'auto');
+          // Reiniciar so faz sentido ao entrar num metodo que usa o relay local (WARP/Psiphon)
+          // vindo do comando proprio ou do auto sem WARP (o servico nasceu sem o env do relay).
+          // Sair para o comando proprio ja desconecta o WARP/Psiphon e libera a rota.
+          const enteringRelayMethod = (radio.value === 'warp' || radio.value === 'psiphon') && (previous === 'custom' || previous === 'auto');
           const leavingWarp = radio.value === 'custom' && (previous === 'warp' || previous === 'auto');
-          const note = enteringWarp
+          const warpToPsiphon = radio.value === 'psiphon' && previous === 'warp';
+          const leftPsiphon = previous === 'psiphon' && radio.value === 'custom';
+          const note = enteringRelayMethod
             ? ' Reinicie o Archive Code para o método valer no motor.'
-            : (leavingWarp ? ' WARP desconectado: a rede direta fica livre para a VPN ou o comando próprio.' : '');
+            : (leavingWarp ? ' WARP desconectado: a rede direta fica livre para a VPN ou o comando próprio.'
+              : (warpToPsiphon ? ' WARP desconectado; o Psiphon assume a saída pelo relay local.'
+                : (leftPsiphon ? ' Psiphon parado: a rede direta fica livre.' : '')));
           toast('Método de rede: ' + radio.closest('label').textContent.trim() + '.' + note);
           await warpStatus();
         } catch (error) { toast(error.message || String(error)); syncNetPanel(settings); }
@@ -1114,6 +1119,7 @@
         <p class="archive-net-hint">Escolha o método. Os botões Rotacionar IP, Auto-rotação e Internet normal ficam na barrinha do compositor.</p>
         <label><input type="radio" name="archive-net-method" value="auto"> VPN universal (detectar automaticamente)</label>
         <label><input type="radio" name="archive-net-method" value="warp"> Cloudflare WARP (opcional)</label>
+        <label><input type="radio" name="archive-net-method" value="psiphon"> Psiphon (egress grátis)</label>
         <label><input type="radio" name="archive-net-method" value="custom"> Comando próprio</label>
         <p class="archive-net-desc"></p>
         <p class="archive-net-detected"></p>
@@ -1124,7 +1130,7 @@
           <div class="archive-net-downloads"><button type="button" class="archive-net-savecmd">Salvar comando</button></div>
         </div>
       </div>
-      <button type="button" class="archive-net-pill" aria-expanded="false" aria-haspopup="true" hidden title="Escolher método de troca de IP (WARP / VPN / comando)">
+      <button type="button" class="archive-net-pill" aria-expanded="false" aria-haspopup="true" hidden title="Escolher método de troca de IP (WARP / Psiphon / VPN / comando)">
         <span class="archive-net-label">Rede</span><span class="archive-net-state">...</span>
       </button>`;
     document.body.append(root);
@@ -1355,9 +1361,10 @@
           autoWarpHandled.add(key);
           if (autoWarpHandled.size > 300) autoWarpHandled.delete(autoWarpHandled.values().next().value);
           autoWarpLog('continuação enviada:', JSON.stringify({ key, address: verified.Address, previous: verified.PreviousAddress, strategy: verified.Strategy, attempts: verified.Attempts, probe: verified.Probe }));
+          const viaLabel = verified.Method === 'psiphon' ? 'Psiphon em ' : 'WARP em ';
           const trocado = verified.PreviousAddress && verified.Address && verified.PreviousAddress !== verified.Address
             ? 'IP trocado (' + verified.PreviousAddress + ' → ' + verified.Address + ')'
-            : 'WARP em ' + (verified.Address || '?');
+            : viaLabel + (verified.Address || '?');
           toast('Auto WARP: ' + trocado + '. Continuação enviada.', 20000);
           return;
         }

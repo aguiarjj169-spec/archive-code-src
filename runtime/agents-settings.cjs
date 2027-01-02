@@ -3,7 +3,7 @@ const path = require('node:path');
 const crypto = require('node:crypto');
 
 const DEFAULT_OPACITY = 0.72;
-const IP_METHODS = ['auto', 'warp', 'custom'];
+const IP_METHODS = ['auto', 'warp', 'psiphon', 'custom'];
 const EFFORTS = ['auto', 'low', 'medium', 'high', 'max'];
 const BACKGROUNDS = ['tropa', 'aurora', 'nebula', 'grid', 'mono', 'custom'];
 const LANGUAGES = ['pt', 'en', 'es'];

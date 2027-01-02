@@ -4,6 +4,7 @@ const { initialize, resolvePaths, environment } = require('./paths.cjs');
 const createSettings = require('./agents-settings.cjs');
 const warpLib = require('./warp.cjs');
 const vpnLib = require('./vpn.cjs');
+const psiphonLib = require('./psiphon.cjs');
 
 const proxyKeys = ['HTTP_PROXY', 'HTTPS_PROXY', 'http_proxy', 'https_proxy', 'ALL_PROXY', 'all_proxy'];
 const LOOPBACK = ['127.0.0.1', 'localhost', '::1'];
@@ -16,8 +17,10 @@ const RELAY_PORT = 17891;
 const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
 let warpController = null;
 let vpnController = null;
+let psiphonCtl = null;
 let configDir = '';
 let warpProxyState = { ready: false, error: '', port: 0 };
+let psiphonProxyState = { ready: false, error: '', port: 0 };
 let ipOptions = { ipMethod: 'auto', ipCommand: '', ipRestore: '', effort: 'auto' };
 
 // Relay HTTP local entre o motor e a saida escolhida. O motor nasce com HTTP_PROXY
@@ -241,6 +244,11 @@ function warpProxyAllowed() {
   return method === 'warp' || method === 'auto';
 }
 
+// O relay + proxy local do Psiphon so valem no metodo psiphon.
+function psiphonProxyAllowed() {
+  return readIpOptions().ipMethod === 'psiphon';
+}
+
 function applyRelayMode(mode, upstreamPort) {
   if (mode === 'warp') {
     if (systemModeActive()) { relayState.mode = 'direct'; return; }
@@ -295,6 +303,185 @@ function vpn() {
   return vpnController;
 }
 
+// Controlador do metodo Psiphon: mesma forma do controlador WARP (status/rotate/useSystem),
+// com o core local em 127.0.0.1:18121 e a mesma flag de Internet normal (warp-burned.json)
+// para o relay local sair direto sem reiniciar o app.
+function proxyPortFromUrl(url) {
+  const match = /:(\d+)\/?$/.exec(String(url || ''));
+  const port = Number(match?.[1]);
+  return Number.isInteger(port) && port > 0 && port <= 65535 ? port : 0;
+}
+
+function createPsiphonController() {
+  const ROTATE_ATTEMPTS = 4;
+  let pending = null;
+
+  function savedState() {
+    return psiphonLib.readPsiphonState(configDir) || {};
+  }
+
+  async function currentPort() {
+    if (await psiphonLib.listening(psiphonLib.PSIPHON_HTTP)) return psiphonLib.PSIPHON_HTTP;
+    if (process.platform === 'win32') {
+      const appPort = await psiphonLib.findAppPort().catch(() => 0);
+      if (appPort) return appPort;
+    }
+    return 0;
+  }
+
+  async function hasCore() {
+    if (psiphonLib.findCoreExe()) return true;
+    if (process.platform === 'win32') return (await psiphonLib.findAppPort().catch(() => 0)) > 0;
+    return false;
+  }
+
+  async function status() {
+    const state = savedState();
+    const lastIp = typeof state.ip === 'string' ? state.ip : '';
+    if (isSystemMode()) {
+      return {
+        Mode: 'system', Method: 'psiphon', Connected: false, Busy: !!pending,
+        Address: lastIp, PreviousAddress: lastIp, Changed: false, Reason: '',
+        Message: 'Internet normal ativada. O tráfego sai direto, fora do Psiphon.'
+      };
+    }
+    const port = await currentPort();
+    if (port) {
+      const region = String(state.lastRegion || '').toUpperCase();
+      return {
+        Mode: 'psiphon', Method: 'psiphon', Connected: true, Busy: !!pending,
+        Address: lastIp, PreviousAddress: lastIp, Changed: false, Reason: '',
+        Region: region, Source: state.source || '',
+        Message: 'Psiphon conectado' + (region ? ' (' + region + ')' : '')
+      };
+    }
+    if (!(await hasCore())) {
+      return {
+        Mode: 'unavailable', Method: 'psiphon', Connected: false, Busy: !!pending,
+        Address: lastIp, PreviousAddress: lastIp, Changed: false, Reason: 'no-core',
+        Message: 'Psiphon indisponível neste PC: psiphon-tunnel-core.exe não encontrado em runtime\\bin.'
+      };
+    }
+    return {
+      Mode: 'psiphon', Method: 'psiphon', Connected: false, Busy: !!pending,
+      Address: lastIp, PreviousAddress: lastIp, Changed: false, Reason: '',
+      Message: 'Psiphon parado. Use Rotacionar IP para conectar.'
+    };
+  }
+
+  async function ensure() {
+    while (pending) { try { await pending; } catch {} }
+    if (isSystemMode()) return { ok: false, skipped: true, message: 'Internet normal ativa.' };
+    const port = await currentPort();
+    if (port) {
+      const state = savedState();
+      return { ok: true, port, ip: state.ip || '', region: state.lastRegion || '', source: state.source || 'existing' };
+    }
+    const attempt = (async () => {
+      const wanted = String(savedState().lastRegion || '').trim().toUpperCase();
+      let res = await psiphonLib.startPsiphon({ region: wanted, userData: configDir });
+      if (!res.ok && wanted && res.retryable) {
+        res = await psiphonLib.startPsiphon({ region: '', userData: configDir, waitMs: 45000 });
+        if (res.ok) res = { ...res, fallbackFrom: wanted };
+      }
+      if (!res.ok) return { ok: false, message: res.message, retryable: !!res.retryable };
+      psiphonLib.writePsiphonState(configDir, { lastRegion: res.region || '', ip: res.ip || '', source: res.source || '' });
+      return { ok: true, port: proxyPortFromUrl(res.proxyUrl) || psiphonLib.PSIPHON_HTTP, ip: res.ip || '', region: res.region || '', source: res.source || '' };
+    })();
+    let wrapped;
+    wrapped = attempt.finally(() => { if (pending === wrapped) pending = null; });
+    pending = wrapped;
+    return wrapped;
+  }
+
+  async function rotate() {
+    if (pending) return pending;
+    const attempt = (async () => {
+      const state = savedState();
+      const previous = typeof state.ip === 'string' ? state.ip : '';
+      const base = { Mode: 'psiphon', Method: 'psiphon', PreviousAddress: previous };
+      // Rotacionar por este metodo tira a Internet normal (igual rotateWarp grava systemMode=false).
+      clearSystemMode();
+      if (!(await hasCore())) {
+        return { ...base, Connected: false, Busy: false, Address: previous, Changed: false, Reason: 'no-core', Attempts: 0,
+          Message: 'Psiphon indisponível neste PC: psiphon-tunnel-core.exe não encontrado em runtime\\bin.' };
+      }
+      let lastRegion = String(state.lastRegion || '').trim().toUpperCase();
+      let lastIp = previous;
+      let lastPort = 0;
+      let lastMessage = '';
+      let attempts = 0;
+      for (let attemptNo = 1; attemptNo <= ROTATE_ATTEMPTS; attemptNo++) {
+        attempts = attemptNo;
+        const target = psiphonLib.nextRegion({ previous: lastRegion });
+        await psiphonLib.stopPsiphon();
+        let res = await psiphonLib.startPsiphon({ region: target, userData: configDir, waitMs: attemptNo === 1 ? 60000 : 45000 });
+        if (!res.ok && res.retryable && target) {
+          const fallback = await psiphonLib.startPsiphon({ region: '', userData: configDir, waitMs: 45000 });
+          if (fallback.ok) res = { ...fallback, fallbackFrom: target };
+        }
+        if (!res.ok) {
+          lastMessage = res.message || 'O Psiphon não conectou.';
+          if (!res.retryable) break;
+          continue;
+        }
+        const ip = res.ip || '';
+        const region = res.region || '';
+        lastIp = ip || lastIp;
+        lastPort = proxyPortFromUrl(res.proxyUrl) || lastPort;
+        lastRegion = region || target || lastRegion;
+        psiphonLib.writePsiphonState(configDir, { lastRegion: region, ip, source: res.source || '' });
+        if (ip && ip !== previous) {
+          return { ...base, Connected: true, Busy: false, Address: ip, Changed: true, Reason: 'ok',
+            Attempts: attempts, Strategy: 'psiphon', Region: region, ProxyPort: lastPort,
+            Message: 'IP novo verificado (' + (region || 'melhor servidor') + ')' };
+        }
+      }
+      if (lastIp && lastIp === previous && lastPort) {
+        return { ...base, Connected: true, Busy: false, Address: lastIp, Changed: false, Reason: 'unchanged',
+          Attempts: attempts, Strategy: 'psiphon', ProxyPort: lastPort,
+          Message: 'O Psiphon reconectou mas o IP continuou o mesmo (' + lastIp + ').' };
+      }
+      return { ...base, Connected: false, Busy: false, Address: previous, Changed: false, Reason: 'network',
+        Attempts: attempts, Strategy: 'psiphon', Message: lastMessage || 'O Psiphon não conectou.' };
+    })();
+    let wrapped;
+    wrapped = attempt.finally(() => { if (pending === wrapped) pending = null; });
+    pending = wrapped;
+    return wrapped;
+  }
+
+  async function useSystem() {
+    if (pending) return Promise.reject(Error('Aguarde a troca de conexão terminar.'));
+    const attempt = (async () => {
+      await psiphonLib.stopPsiphon();
+      try {
+        if (warpController && typeof warpController.setSystemMode === 'function') warpController.setSystemMode(true);
+      } catch {}
+      const state = savedState();
+      let address = typeof state.ip === 'string' ? state.ip : '';
+      try { address = (warpController && typeof warpController.publicIp === 'function' ? await warpController.publicIp() : '') || address; } catch {}
+      if (address) psiphonLib.writePsiphonState(configDir, { lastRegion: state.lastRegion || '', ip: address, source: state.source || '' });
+      return {
+        Mode: 'system', Method: 'psiphon', Connected: false, Busy: false,
+        Address: address, PreviousAddress: address, Changed: false, Reason: '',
+        Message: 'Internet normal ativada. O tráfego sai direto, fora do Psiphon.'
+      };
+    })();
+    let wrapped;
+    wrapped = attempt.finally(() => { if (pending === wrapped) pending = null; });
+    pending = wrapped;
+    return wrapped;
+  }
+
+  return { status, rotate, useSystem, ensure };
+}
+
+function psiphon() {
+  if (!psiphonCtl) psiphonCtl = createPsiphonController();
+  return psiphonCtl;
+}
+
 // O motor do Archive (Bun) precisa do proxy HTTP em HTTP_PROXY/HTTPS_PROXY/ALL_PROXY;
 // socks5h:// e recusado pelo Bun (UnsupportedProxyProtocol). O WARP em modo proxy do
 // Infinity expoe HTTP CONNECT em 127.0.0.1:<porta> anunciada pelo proprio warp-cli.
@@ -312,6 +499,7 @@ function setProxyEnv(env, proxy) {
 function active(options) {
   const merged = options && typeof options === 'object' ? { ...readIpOptions(), ...options } : readIpOptions();
   if (merged.ipMethod === 'auto') return vpn();
+  if (merged.ipMethod === 'psiphon') return psiphon();
   return warp();
 }
 
@@ -321,6 +509,8 @@ function configure(profile, options = {}) {
   warpController = warpLib.createController({ profile, ipOptions: () => readIpOptions() });
   vpnController = vpnLib.createVpnController({ warp: warpController, findWarpExe: () => warpLib.findWarpCli() });
   warpProxyState = { ready: false, error: '', port: 0 };
+  psiphonProxyState = { ready: false, error: '', port: 0 };
+  psiphonCtl = null;
   return warpController;
 }
 
@@ -403,6 +593,54 @@ function clearSystemMode() {
   try {
     if (warpController && typeof warpController.clearSystemMode === 'function') warpController.clearSystemMode();
   } catch {}
+}
+
+// Sai do Psiphon ao trocar o metodo de rede: derruba o core (so processo chamado psiphon
+// na porta local) e devolve o relay para 'direct'. O relay continua de pe porque o motor
+// pode ter nascido apontando para ele quando o metodo era Psiphon.
+let leavePsiphonPending = null;
+
+function leavePsiphon() {
+  if (leavePsiphonPending) return leavePsiphonPending;
+  const attempt = (async () => {
+    try { await psiphonLib.stopPsiphon(); } catch {}
+    try { await syncRelayMode('direct'); } catch {}
+    psiphonProxyState = { ready: false, error: '', port: 0 };
+    return { stopped: true, relay: 'direct' };
+  })().finally(() => { if (leavePsiphonPending === attempt) leavePsiphonPending = null; });
+  leavePsiphonPending = attempt;
+  return attempt;
+}
+
+// Sobe o proxy local do Psiphon (reaproveita core/app oficial ja ativo) e aponta o relay
+// para ele. Single-flight: boot e troca de metodo compartilham a mesma tentativa.
+let psiphonProxyPending = null;
+
+function ensurePsiphonProxyMode() {
+  if (psiphonProxyPending) return psiphonProxyPending;
+  const attempt = (async () => {
+    const abort = () => systemModeActive() || !psiphonProxyAllowed();
+    if (abort()) return 0;
+    const res = await psiphon().ensure();
+    if (abort()) { try { await psiphonLib.stopPsiphon(); } catch {} return 0; }
+    if (!res.ok) {
+      if (res.skipped) return 0;
+      throw Error(res.message || 'O Psiphon não conectou.');
+    }
+    const port = Number(res.port) || 0;
+    if (!port) throw Error('O proxy local do Psiphon não abriu a porta 127.0.0.1:' + psiphonLib.PSIPHON_HTTP + '.');
+    if (abort()) { try { await psiphonLib.stopPsiphon(); } catch {} return 0; }
+    await syncRelayMode('warp', port);
+    psiphonProxyState = { ready: true, error: '', port };
+    return port;
+  })();
+  const pending = attempt.catch(error => {
+    if (systemModeActive() || !psiphonProxyAllowed()) return 0;
+    psiphonProxyState = { ...psiphonProxyState, ready: false, error: error?.message || String(error), port: 0 };
+    throw error;
+  }).finally(() => { if (psiphonProxyPending === pending) psiphonProxyPending = null; });
+  psiphonProxyPending = pending;
+  return pending;
 }
 
 // Garante o WARP em modo proxy HTTP local e devolve a porta que o relay usa para sair
@@ -521,12 +759,41 @@ async function prepare(options = {}) {
     } catch (error) {
       warpProxyState = { ready: false, error: error?.message || String(error), port: 0 };
     }
+  } else if (opts.ipMethod === 'psiphon') {
+    // Psiphon: mesmo esquema do WARP (relay local no env + proxy HTTP do core em 18121).
+    // O motor nasce apontando para o relay; trocar de metodo com o app aberto pede
+    // reiniciar quando o servico nasceu sem ele. Internet normal fica direto e nao sobe o core.
+    try {
+      await ensureWarpDisconnected(6000).catch(() => {});
+      const relayPort = await startRelay();
+      await syncRelayMode('direct');
+      setProxyEnv(env, 'http://127.0.0.1:' + relayPort);
+      psiphonProxyState = { ready: true, error: '', port: 0 };
+      const systemChosen = !!(warpController && typeof warpController.systemMode === 'function' && warpController.systemMode());
+      if (!systemChosen) {
+        const p = ensurePsiphonProxyMode();
+        p.catch(() => {}); // evita unhandled rejection
+        try {
+          await Promise.race([
+            p,
+            new Promise((_, rej) => setTimeout(() => rej(new Error('psiphon connect timeout')), 6000))
+          ]);
+        } catch (error) {
+          if (relayState.mode !== 'warp') {
+            setRelayMode('direct');
+            psiphonProxyState = { ...psiphonProxyState, ready: false, error: error?.message || String(error), port: 0 };
+          }
+        }
+      }
+    } catch (error) {
+      psiphonProxyState = { ready: false, error: error?.message || String(error), port: 0 };
+    }
   } else if (opts.ipMethod === 'custom') {
     // Metodo proprio: o WARP nao pode ficar conectado em segundo plano disputando a rota
     // com a VPN/ferramenta do operador; o relay nem entra no env deste metodo.
     try { await ensureWarpDisconnected(6000); } catch {}
   }
-  return { paths, env, warpProxy: { ...warpProxyState } };
+  return { paths, env, warpProxy: { ...warpProxyState }, psiphonProxy: { ...psiphonProxyState } };
 }
 
 async function status(overrides) {
@@ -535,6 +802,9 @@ async function status(overrides) {
   const autoWarp = merged.ipMethod === 'auto' && result && result.Method === 'warp';
   if ((merged.ipMethod === 'warp' || autoWarp) && warpProxyState.error && !warpProxyState.ready && !result.Connected) {
     return { ...result, Reason: 'start-failed', Message: warpProxyState.error };
+  }
+  if (merged.ipMethod === 'psiphon' && result && result.Method === 'psiphon' && psiphonProxyState.error && !psiphonProxyState.ready && !result.Connected) {
+    return { ...result, Reason: 'start-failed', Message: psiphonProxyState.error };
   }
   return result;
 }
@@ -549,6 +819,13 @@ async function rotate(overrides) {
       if (port) await syncRelayMode('warp', port);
     } catch {}
   }
+  if (options.ipMethod === 'psiphon' && result && result.Method === 'psiphon' && result.Connected) {
+    try {
+      const port = Number(result.ProxyPort) || psiphonLib.PSIPHON_HTTP;
+      await syncRelayMode('warp', port);
+      psiphonProxyState = { ready: true, error: '', port };
+    } catch {}
+  }
   return result;
 }
 
@@ -560,7 +837,7 @@ async function useSystem(overrides) {
   const options = { ...readIpOptions(), ...(overrides || {}) };
   const previousMode = relayState.mode;
   const previousUpstream = relayState.upstream;
-  const viaRelay = options.ipMethod === 'warp' || options.ipMethod === 'auto';
+  const viaRelay = options.ipMethod === 'warp' || options.ipMethod === 'auto' || options.ipMethod === 'psiphon';
   if (viaRelay) {
     systemRequested = true;
     await syncRelayMode('direct');
@@ -592,6 +869,9 @@ module.exports = {
   ensureWarpProxyMode,
   ensureWarpDisconnected,
   leaveWarp,
+  psiphonProxyAllowed,
+  ensurePsiphonProxyMode,
+  leavePsiphon,
   clearSystemMode,
   startRelay,
   setRelayMode,
