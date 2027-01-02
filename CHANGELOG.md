@@ -2,6 +2,20 @@
 
 Mudanças notáveis do Archive Code. As versões seguem o padrão `2.x.y` do aplicativo; o histórico completo de commits fica em `git log`.
 
+## 2.19.7 — 2027-01-02
+
+### Desempenho — digitação sem travar
+
+- **Observers do overlay ignoram digitação e streaming**: `mountObserver` (`archive-custom.js` → `mount()`), `domObserver` (`archive-infinity.js` → `syncAll()`) e o observer de `archive-providers.js` reagiam a toda mutação de `childList` do `document.body`; o editor do composer é um `contenteditable`, então cada tecla (e cada token da resposta em streaming) disparava um `mount()`/`syncAll()` completo. Agora os três descartam mutações dentro de `form[data-component="composer"]`, `[data-component="composer-editor"]`, `[contenteditable="true"]`, `textarea`, `input`, `[data-timeline-key]`, `[data-component="message"]` e `[data-slot="session-messages"]`, e rodam o trabalho com debounce (140–180 ms) em vez de a cada quadro.
+- **`archive-motion.js` sem observer morto no skin Infinity**: o observer de `document.body` que só alimentava wordmark/halo (inexistentes no skin Infinity) não é mais criado. Nos outros skins ele também ignora digitação/streaming e roda com debounce.
+- **`syncAll` não força layout por chamada**: a leitura de `clientWidth` da lateral a cada `syncAll` saiu; a marca `infCompact` é medida uma vez e o `ResizeObserver` cuida das mudanças de largura.
+- **Brilho do composer com metade dos repaints**: `gb-beam-spin` (animação de `--gb-beam` no `::after` do composer, ativa durante o foco/digitação) caiu de `steps(91)` para `steps(30)` em 3,8 s (~8 quadros/s) e de `steps(168)` para `steps(72)` fora do foco.
+- **`scheduleAutoWarpCheck` só agenda depois do mount**: a verificação do limite grátis não é mais remarcada a cada mutação do body; ela segue agendada pelo mount com debounce e pelo intervalo de 1 s.
+
+### Versão
+
+- **Versão 2.19.7** no app, runtime, MCP (`archive-skills`) e instalador.
+
 ## 2.19.6 — 2027-01-01
 
 ### Rede — VPN universal

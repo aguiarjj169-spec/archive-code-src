@@ -1,4 +1,4 @@
-# Archive Code 2.19.6
+# Archive Code 2.19.7
 
 Archive Code é o OpenCode 2.5.2 (Electron + CLI) com marca própria e alguns extras: interface no skin fiel ao Infinity com logo e wordmark `Archive Code`, VPN universal (método `auto`: detecta e rotaciona a VPN que você já usa — Windscribe, Proton, Mullvad, IVPN, WARP; Kaspersky detectada com troca manual; comando próprio como saída) com auto-rotação no limite grátis, ditado por voz offline, computer-use com visão da tela, agentes automáticos com skills, jailbreaks e a barra clássica da UI 2.5.4 no compositor. O motor é o OpenCode (MIT, `LICENSE`); o resto é este build. Nada aqui é oficial do OpenCode nem da Cloudflare.
 

@@ -18,9 +18,9 @@ using Microsoft.Win32;
 [assembly: AssemblyProduct("Archive Code")]
 [assembly: AssemblyDescription("Instalador do Archive Code: OpenCode modificado + VPN universal")]
 [assembly: AssemblyCompany("Archive Code")]
-[assembly: AssemblyVersion("2.19.6.0")]
-[assembly: AssemblyFileVersion("2.19.6.0")]
-[assembly: AssemblyInformationalVersion("2.19.6")]
+[assembly: AssemblyVersion("2.19.7.0")]
+[assembly: AssemblyFileVersion("2.19.7.0")]
+[assembly: AssemblyInformationalVersion("2.19.7")]
 
 namespace ArchiveSetup
 {
@@ -36,7 +36,7 @@ namespace ArchiveSetup
 
     internal static class Program
     {
-        public const string Version = "2.19.6";
+        public const string Version = "2.19.7";
         public const string ResourceName = "payload.zip";
 
         [STAThread]

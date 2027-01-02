@@ -1664,7 +1664,7 @@
       '<p class="gb-welcome-lead">Seu perfil está salvo. Boa sessão.</p>',
       '<div class="gb-welcome-update" data-gb-welcome-update data-state="idle">',
       '<img src="' + LOGO_SRC + '" alt="">',
-      '<span class="gb-welcome-update-copy"><span class="gb-welcome-update-title">Archive Code <span data-gb-welcome-version>v2.19.6</span></span><span class="gb-welcome-update-sub" data-gb-welcome-update-msg>Procurando atualizações…</span></span>',
+      '<span class="gb-welcome-update-copy"><span class="gb-welcome-update-title">Archive Code <span data-gb-welcome-version>v2.19.7</span></span><span class="gb-welcome-update-sub" data-gb-welcome-update-msg>Procurando atualizações…</span></span>',
       '<span class="gb-welcome-update-dot" aria-hidden="true"></span>',
       '</div>',
       '<div class="gb-welcome-summary" data-gb-welcome-summary></div>',
@@ -2174,8 +2174,6 @@
         mount.append(foot);
         wireSidebarActions(foot);
       }
-      if (!mount.dataset.infCompact && mount.clientWidth > 0 && mount.clientWidth < 150) mount.dataset.infCompact = '1';
-      if (mount.dataset.infCompact === '1' && mount.clientWidth >= 150) delete mount.dataset.infCompact;
       if (!sidebarObserver) {
         sidebarObserver = new ResizeObserver((entries) => {
           for (const entry of entries) {
@@ -2185,7 +2183,14 @@
           }
         });
       }
-      sidebarObserver.observe(mount);
+      // A largura so e lida uma vez, ao observar; o ResizeObserver cuida do resto. Ler
+      // clientWidth em todo syncAll forcava layout sincrono do documento inteiro.
+      if (mount.dataset.gbSbObserved !== '1') {
+        mount.dataset.gbSbObserved = '1';
+        const width = mount.clientWidth;
+        if (width > 0 && width < 150) mount.dataset.infCompact = '1';
+        sidebarObserver.observe(mount);
+      }
     }
     for (const aside of document.querySelectorAll('aside#vertical-tabs-sidebar')) {
       if (!aside.querySelector(':scope > .gb-v6-sb-rail')) aside.append(buildRail());
@@ -2255,13 +2260,24 @@
     hideSplash(false);
   }
 
-  const schedule = () => {
+  // A digitacao no editor de prompt e o streaming de resposta mexem no childList a cada
+  // tecla/token. O sync geral so procura estrutura do app (hero, composer, lateral, paineis);
+  // mutacao dentro do editor/chat nao muda nada disso. Ignora essas e roda com debounce.
+  const INF_MUTATION_IGNORED = '[data-component="composer"], [data-component="composer-editor"], [contenteditable="true"], textarea, input, [data-timeline-key], [data-component="message"], [data-slot="session-messages"]';
+  const infMutationRelevant = record => {
+    const el = record.target instanceof Element ? record.target : record.target?.parentElement;
+    return !el || !el.closest(INF_MUTATION_IGNORED);
+  };
+  let syncTimer = 0;
+  const schedule = (delay = 160) => {
     if (syncQueued) return;
     syncQueued = true;
-    requestAnimationFrame(syncAll);
+    syncTimer = setTimeout(() => { syncTimer = 0; syncAll(); }, delay);
   };
 
-  const domObserver = new MutationObserver(schedule);
+  const domObserver = new MutationObserver(records => {
+    if (records.some(infMutationRelevant)) schedule();
+  });
   domObserver.observe(document.body, { childList: true, subtree: true });
 
   syncAll();
@@ -2284,6 +2300,7 @@
     openWelcome,
     exportChat: exportChatTxt,
     destroy() {
+      clearTimeout(syncTimer);
       domObserver.disconnect();
       sidebarObserver?.disconnect();
       for (const hero of heroes.values()) hero.destroy();

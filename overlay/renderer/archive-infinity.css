@@ -455,11 +455,13 @@ html[data-archive-skin="infinity"] form[data-component="composer"]::after {
   mask-composite: exclude;
   mask-mode: match-source, match-source;
   transition: opacity .26s;
-  animation: 7s steps(168, end) infinite gb-beam-spin;
+  /* Degraus mais largos: o contorno gira igual, com metade dos repaints por segundo. */
+  animation: 7s steps(72, end) infinite gb-beam-spin;
 }
 html[data-archive-skin="infinity"] form[data-component="composer"]:focus-within::after {
   opacity: 1;
-  animation: 3.8s steps(91, end) infinite gb-beam-spin;
+  /* Foco = digitacao: 30 degraus em 3.8 s (~8 repaints/s) em vez de 91 (~24/s). */
+  animation: 3.8s steps(30, end) infinite gb-beam-spin;
 }
 html[data-archive-skin="infinity"] form[data-component="composer"]:focus-within {
   animation: none !important;

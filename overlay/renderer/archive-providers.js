@@ -255,11 +255,23 @@
       }
     }
   }
+  // So interessa a tela de Provedores: mutacao dentro do editor/chat (digitacao, streaming)
+  // e ignorada e o mount roda com debounce, nunca por quadro.
+  const PROVIDERS_IGNORED = '[data-component="composer"], [data-component="composer-editor"], [contenteditable="true"], textarea, input, [data-timeline-key], [data-component="message"], [data-slot="session-messages"]';
+  const providersRelevant = record => {
+    const el = record.target instanceof Element ? record.target : record.target?.parentElement;
+    return !el || !el.closest(PROVIDERS_IGNORED);
+  };
   let scheduled = false;
-  new MutationObserver(() => {
-    if (scheduled) return;
+  let providerTimer = 0;
+  new MutationObserver(records => {
+    if (scheduled || !records.some(providersRelevant)) return;
     scheduled = true;
-    requestAnimationFrame(() => { scheduled = false; mount(); });
+    clearTimeout(providerTimer);
+    providerTimer = setTimeout(() => {
+      scheduled = false;
+      if (document.querySelector('.settings-providers')) mount();
+    }, 180);
   }).observe(document.getElementById('root'), { childList: true, subtree: true });
   mount();
 })();

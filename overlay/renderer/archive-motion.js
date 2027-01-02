@@ -481,11 +481,21 @@
   applyFxFlag();
   if (!infinitySkin) mountWordmark();
 
-  const observer = new MutationObserver(() => {
-    if (!infinitySkin) mountWordmark();
-    halo?.sync();
+  // No skin Infinity o campo, o halo e o hero sao do archive-infinity.js e este observer
+  // nao teria nada para montar: nem registra. Nos outros skins, ignora mutacao dentro do
+  // editor/chat (digitacao e streaming) e reagenda com debounce.
+  const MOTION_IGNORED = '[data-component="composer"], [data-component="composer-editor"], [contenteditable="true"], textarea, input, [data-timeline-key], [data-component="message"], [data-slot="session-messages"]';
+  const motionRelevant = record => {
+    const el = record.target instanceof Element ? record.target : record.target?.parentElement;
+    return !el || !el.closest(MOTION_IGNORED);
+  };
+  let motionTimer = 0;
+  const observer = infinitySkin ? null : new MutationObserver(records => {
+    if (!records.some(motionRelevant)) return;
+    clearTimeout(motionTimer);
+    motionTimer = setTimeout(() => { mountWordmark(); halo?.sync(); }, 140);
   });
-  observer.observe(document.body, { childList: true, subtree: true });
+  observer?.observe(document.body, { childList: true, subtree: true });
 
   function toast(message) {
     document.getElementById('archive-toast')?.remove();

@@ -3691,21 +3691,32 @@
   // O campo de estrelas e o halo de matriz vem da camada archive-motion.js.
 
   let scheduled = false;
+  let mountTimer = 0;
   // Pausa o observer durante o mount: escritas do proprio mount nao reagendam o loop.
   let mountObserver = null;
   const mountNow = () => {
+    if (mountTimer) { clearTimeout(mountTimer); mountTimer = 0; }
     if (!scheduled) return;
     scheduled = false;
     if (mountObserver) mountObserver.disconnect();
     try { mount(); } finally { if (mountObserver) mountObserver.observe(document.body, { childList: true, subtree: true }); }
-  };
-  mountObserver = new MutationObserver(() => {
-    if (scheduled) return;
-    scheduled = true;
-    // rAF da prioridade ao frame; o timer cobre janela oculta/minimizada, onde o rAF fica pausado.
-    requestAnimationFrame(mountNow);
-    setTimeout(mountNow, 120);
     scheduleAutoWarpCheck();
+  };
+  // Digitacao no editor (contenteditable) e streaming de resposta mudam o childList a cada
+  // tecla/token; nada disso cria ou remove composer, lateral ou painel. O observer ignora
+  // mutacoes dentro do editor/chat e roda o mount com debounce curto depois de um surto
+  // de mudancas estruturais (rota nova, painel aberto), em vez de a cada quadro.
+  const MOUNT_IGNORED = '[data-component="composer"], [data-component="composer-editor"], [contenteditable="true"], textarea, input, [data-timeline-key], [data-component="message"], [data-slot="session-messages"]';
+  const mountRelevant = record => {
+    const el = record.target instanceof Element ? record.target : record.target?.parentElement;
+    return !el || !el.closest(MOUNT_IGNORED);
+  };
+  mountObserver = new MutationObserver(records => {
+    if (scheduled || !records.some(mountRelevant)) return;
+    scheduled = true;
+    // Timer cobre tambem janela oculta/minimizada, onde o rAF fica pausado.
+    mountTimer = setTimeout(mountNow, 140);
+    scheduleAutoWarpCheck(160);
   });
   // childList apenas: o streaming de texto mexe em characterData a cada token e nao muda
   // nenhum componente que o mount precise recriar (custo alto por token).
